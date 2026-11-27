@@ -1,7 +1,8 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() => runApp(const ProviderScope(child: WebApp()));
 
@@ -10,9 +11,8 @@ class WebApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ShadApp(
       title: 'Scanning SaaS',
-      debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       home: const DesktopHome(),
@@ -28,24 +28,25 @@ class DesktopHome extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppConfig config = ref.watch(appConfigProvider);
+    final ShadThemeData theme = ShadTheme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scanning SaaS')),
-      body: Row(
+    return AppShell(
+      title: 'Scanning SaaS',
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Expanded(
             flex: 2,
             child: Padding(
-              padding: const EdgeInsets.all(Astryx.space5),
+              padding: const EdgeInsets.all(Space.xl),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     '${config.apiBaseUrl}  ·  ${config.versionLabel}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: theme.textTheme.muted,
                   ),
-                  const SizedBox(height: Astryx.space4),
+                  const SizedBox(height: Space.lg),
                   const GunScanField(
                     helperText: 'A scan gun types here and presses Enter',
                   ),
@@ -53,7 +54,7 @@ class DesktopHome extends ConsumerWidget {
               ),
             ),
           ),
-          const VerticalDivider(width: 1),
+          const ShadSeparator.vertical(),
           const Expanded(child: ScanHistoryList()),
         ],
       ),

@@ -1,7 +1,7 @@
 import 'package:app_mobile/main.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   testWidgets('camera and gun scans share one list', (
@@ -9,7 +9,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const ProviderScope(child: MobileApp()));
 
-    await tester.enterText(find.byType(TextField), 'GUN-1');
+    await tester.enterText(find.byType(ShadInput), 'GUN-1');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 

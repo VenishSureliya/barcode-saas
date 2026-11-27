@@ -1,7 +1,7 @@
 import 'package:app_web/main.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   testWidgets('renders the desktop shell', (WidgetTester tester) async {
@@ -16,7 +16,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const ProviderScope(child: WebApp()));
 
-    await tester.enterText(find.byType(TextField), '123456');
+    await tester.enterText(find.byType(ShadInput), '123456');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 

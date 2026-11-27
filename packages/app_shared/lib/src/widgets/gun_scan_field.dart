@@ -1,8 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../providers/app_providers.dart';
-import '../theme/astryx_tokens.dart';
+import '../theme/app_theme.dart';
 
 /// Captures keyboard-wedge scanner input.
 ///
@@ -38,39 +39,24 @@ class _GunScanFieldState extends ConsumerState<GunScanField> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AstryxColors colors = theme.brightness == Brightness.dark
-        ? Astryx.dark
-        : Astryx.light;
-    final BorderRadius radius = BorderRadius.circular(Astryx.radiusElement);
+    final ShadThemeData theme = ShadTheme.of(context);
 
-    return TextField(
-      controller: _controller,
-      autofocus: true,
-      textInputAction: TextInputAction.done,
-      onSubmitted: _submit,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        helperText: widget.helperText,
-        filled: true,
-        fillColor: colors.backgroundSurface,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: Astryx.space3,
-          vertical: Astryx.space3,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(widget.label, style: theme.textTheme.small),
+        const SizedBox(height: Space.sm),
+        ShadInput(
+          controller: _controller,
+          autofocus: true,
+          placeholder: const Text('Scan or type a code, then press Enter'),
+          onSubmitted: _submit,
         ),
-        border: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: colors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: colors.borderEmphasized),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: colors.accent, width: 1.5),
-        ),
-      ),
+        if (widget.helperText case final String helper) ...<Widget>[
+          const SizedBox(height: Space.xs),
+          Text(helper, style: theme.textTheme.muted),
+        ],
+      ],
     );
   }
 }

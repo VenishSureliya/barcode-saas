@@ -1,6 +1,7 @@
 import 'package:app_shared/app_shared.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   group('AppTheme', () {
@@ -9,23 +10,27 @@ void main() {
       expect(AppTheme.dark().brightness, Brightness.dark);
     });
 
-    test('uses Astryx body surface tokens', () {
-      final ThemeData light = AppTheme.light();
-
-      expect(light.scaffoldBackgroundColor, Astryx.light.backgroundBody);
-      expect(light.colorScheme.onSurface, Astryx.light.textPrimary);
+    test('uses the shadcn neutral palette', () {
+      expect(
+        AppTheme.light().colorScheme.background,
+        const ShadNeutralColorScheme.light().background,
+      );
+      expect(
+        AppTheme.dark().colorScheme.background,
+        const ShadNeutralColorScheme.dark().background,
+      );
     });
 
-    test('touch ramp is larger than the desktop ramp', () {
-      final double desktop = AppTheme.light().textTheme.bodyLarge!.fontSize!;
-      final double touch = AppTheme.light(touch: true)
-          .textTheme
-          .bodyLarge!
-          .fontSize!;
+    test('shares one radius across components', () {
+      expect(AppTheme.light().radius, AppTheme.radius);
+      expect(AppTheme.dark().radius, AppTheme.radius);
+    });
 
-      expect(touch, greaterThan(desktop));
-      expect(desktop, AstryxType.desktop.base);
-      expect(touch, AstryxType.touch.base);
+    test('spacing steps are ordered', () {
+      expect(Space.xs, lessThan(Space.sm));
+      expect(Space.sm, lessThan(Space.md));
+      expect(Space.md, lessThan(Space.lg));
+      expect(Space.lg, lessThan(Space.xl));
     });
   });
 }

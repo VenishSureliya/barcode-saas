@@ -9,7 +9,7 @@ Android/iOS. Domain logic, state and widgets are shared; only platform chrome di
 pubspec.yaml              pub workspace root - one lockfile for everything
 analysis_options.yaml     shared strict lints, included by every package
 packages/core/            pure Dart. Models, config, ApiClient, ScanService. No Flutter.
-packages/app_shared/      Flutter layer. Astryx theme tokens, providers, shared widgets.
+packages/app_shared/      Flutter layer. shadcn_ui theme, providers, shared widgets.
 apps/web/                 desktop SaaS  -> Flutter web
 apps/mobile/              native app   -> Android / iOS
 scripts/                  build helpers
@@ -24,7 +24,7 @@ Dependency direction is one-way: `apps/* -> app_shared -> app_core`. Nothing poi
 |---|---|
 | `flutter analyze` | clean |
 | `dart test packages/core` | 7 passing |
-| `flutter test packages/app_shared` | 3 passing |
+| `flutter test packages/app_shared` | 4 passing |
 | `flutter test apps/web` / `apps/mobile` | 2 / 1 passing |
 | `flutter build web --release` | ✅ |
 | `flutter build apk --debug` | ✅ |
@@ -55,8 +55,8 @@ flutter build apk --debug
 - **No singletons.** Dependencies come from Riverpod providers, so tests swap them freely.
 - **Small diffs on `main`.** Short-lived branches, conventional commits
   (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`), CI must be green before merge.
-- **Every visual value comes from tokens.** Colours, radii and type sizes live in
-  `astryx_tokens.dart`; widgets never hard-code hex values.
+- **Every visual value comes from the theme.** Colours, radii and type sizes live in
+  `app_theme.dart`; widgets never hard-code hex values.
 
 ## Open setup items
 
@@ -64,6 +64,4 @@ flutter build apk --debug
    adding a client before the schema exists.
 2. **Name** - placeholders are `app_*` / `com.placeholder.app*`. Checklist in
    `docs/DECISIONS.md` §6.
-3. **GitHub** - repo not created yet; `gh auth login` needed first.
-4. **Figtree font** - Astryx's typeface. Drop the TTFs in `packages/app_shared/fonts/`
-   and register them in its pubspec to match Astryx exactly.
+3. **GitHub** - `gh` is authenticated as `VenishSureliya`; repo still to be created/pushed.

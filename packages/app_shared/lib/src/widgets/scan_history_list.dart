@@ -1,9 +1,10 @@
 import 'package:app_core/app_core.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../providers/app_providers.dart';
-import '../theme/astryx_tokens.dart';
+import '../theme/app_theme.dart';
 
 /// Renders the merged scan stream. Shared by every target so a scan reads the
 /// same on desktop and on a phone.
@@ -13,31 +14,37 @@ class ScanHistoryList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final List<ScanEvent> events = ref.watch(scanHistoryProvider);
+    final ShadThemeData theme = ShadTheme.of(context);
 
     if (events.isEmpty) {
-      return const Center(child: Text('No scans yet'));
+      return Center(child: Text('No scans yet', style: theme.textTheme.muted));
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(Astryx.space4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.xl,
+        vertical: Space.lg,
+      ),
       itemCount: events.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const ShadSeparator.horizontal(
+        margin: EdgeInsets.symmetric(vertical: Space.sm),
+      ),
       itemBuilder: (BuildContext context, int index) {
         final ScanEvent event = events[index];
-        return ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            event.source == ScanSource.gun
-                ? Icons.qr_code_scanner
-                : Icons.camera_alt_outlined,
-            size: 20,
-          ),
-          title: Text(event.value),
-          subtitle: Text(event.scannedAt.toIso8601String().substring(11, 19)),
-          trailing: Text(event.source.name),
+        return Row(
+          children: <Widget>[
+            Expanded(child: Text(event.value, style: theme.textTheme.p)),
+            Text(_clock(event.scannedAt), style: theme.textTheme.muted),
+            const SizedBox(width: Space.sm),
+            ShadBadge.secondary(child: Text(event.source.name)),
+          ],
         );
       },
     );
+  }
+
+  static String _clock(DateTime time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
   }
 }

@@ -44,31 +44,30 @@ before launch.
 
 ---
 
-## 2. UI: port Astryx tokens, not Astryx components
+## 2. UI: shadcn_ui (Astryx dropped)
 
-Astryx (`meta/astryx`) is **React 19 + StyleX**, distributed as npm packages
-(`@astryxdesign/core`, `@astryxdesign/theme-*`). It has no Flutter build and no plans for
-one. Its 150+ components cannot run inside a Flutter widget tree.
+The UI kit is **`shadcn_ui`** - the Flutter port of shadcn/ui, MIT-licensed. It ships
+~60 ready components (button, input, card, badge, dialog, table, toast, ...) plus the
+Lucide icon set, so components are imports instead of hand-built widgets.
 
-What is portable is the design language. `packages/app_shared/lib/src/theme/astryx_tokens.dart`
-reproduces the values from `@astryxdesign/theme-neutral@0.7.17` `theme.css`:
-semantic colours for light/dark, the radius scale, the spacing unit, and both type ramps -
-including Astryx's deliberate size increase on touch devices.
+Astryx (`meta/astryx`) was the original preference, but it is React 19 + StyleX with no
+Flutter build - none of its components could run inside a Flutter widget tree. Rather
+than re-implement its design language as custom Flutter widgets, we use a Flutter-native
+design system.
 
-**Options considered**
+**What stays ours.** `packages/app_shared/lib/src/theme/app_theme.dart` is the single
+theme entry point: brightness, colour scheme, radius and the 4px `Space` scale. Components
+read it via `ShadTheme.of(context)`, so palette or radius changes are one file. Any of
+shadcn's 13 palettes (neutral, zinc, slate, stone, ...) can be swapped without touching a
+widget.
 
-1. *Keep Flutter, mirror Astryx as tokens + hand-built widgets.* **Chosen.** Preserves one
-   codebase for desktop and mobile, which is the project's core requirement. A SaaS needs
-   roughly 20 components, not 150.
-2. *Switch web to React/Next + Astryx.* Gets the real components, but mobile then needs
-   React Native or a webview - losing the shared-code guarantee and the fast native scanner.
-3. *Flutter + a lookalike UI kit.* No Astryx fidelity and an extra dependency.
+**No Material in our code.** `ShadApp` sits on `package:flutter/widgets.dart`, and our files
+import only `flutter/widgets.dart` + `shadcn_ui`. `ShadInput` is built on `EditableText`,
+not `TextField`, so the scan field is fully shadcn-styled. Icons come from Lucide, not
+Material Icons (`uses-material-design: false`).
 
-**Cost of the choice:** every Astryx component you want (table, dialog, toast, date picker)
-is Flutter work rather than an import. Budget for it.
-
-**Would change our mind:** if the customer demands component-parity with Meta's internal
-tooling, or if the mobile scanner requirement disappears.
+**Cost of the choice:** shadcn_ui's component API differs from Material's, and custom
+composites are still Flutter work. Nothing else in the stack changes.
 
 ---
 

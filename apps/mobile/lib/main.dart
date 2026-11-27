@@ -1,6 +1,7 @@
 import 'package:app_shared/app_shared.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() => runApp(const ProviderScope(child: MobileApp()));
 
@@ -9,12 +10,10 @@ class MobileApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // `touch: true` selects Astryx's coarse-pointer type ramp.
-    return MaterialApp(
+    return ShadApp(
       title: 'Scanning SaaS',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(touch: true),
-      darkTheme: AppTheme.dark(touch: true),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       home: const MobileHome(),
     );
   }
@@ -25,29 +24,26 @@ class MobileApp extends StatelessWidget {
 class MobileHome extends ConsumerWidget {
   const MobileHome({super.key});
 
-  void _simulateCameraScan(BuildContext context, WidgetRef ref) {
-    final String code =
-        'DEMO${DateTime.now().millisecondsSinceEpoch.remainder(10000)}';
-    ref.read(scanServiceProvider).reportCameraScan(code);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Scanning SaaS')),
-      body: Padding(
-        padding: const EdgeInsets.all(Astryx.space4),
+    return AppShell(
+      title: 'Scanning SaaS',
+      child: Padding(
+        padding: const EdgeInsets.all(Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const GunScanField(label: 'Scan gun input'),
-            const SizedBox(height: Astryx.space3),
-            FilledButton.icon(
-              onPressed: () => _simulateCameraScan(context, ref),
-              icon: const Icon(Icons.camera_alt_outlined),
-              label: const Text('Simulate camera scan'),
+            const SizedBox(height: Space.md),
+            ShadButton(
+              onPressed: () => ref
+                  .read(scanServiceProvider)
+                  .reportCameraScan(
+                    'DEMO${DateTime.now().millisecondsSinceEpoch.remainder(10000)}',
+                  ),
+              child: const Text('Simulate camera scan'),
             ),
-            const SizedBox(height: Astryx.space4),
+            const SizedBox(height: Space.lg),
             const Expanded(child: ScanHistoryList()),
           ],
         ),
