@@ -1,0 +1,16 @@
+name: codebase
+description: Workspace root for the scanning SaaS (Flutter web for desktop, native Flutter for mobile).
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+# Dart pub workspace: one shared lockfile and one resolved dependency set.
+workspace:
+  - packages/core
+  - apps/web
+  - apps/mobile
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

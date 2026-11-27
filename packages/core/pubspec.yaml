@@ -1,0 +1,15 @@
+name: app_core
+description: Platform-agnostic models, configuration and services shared by every app target.
+publish_to: 'none'
+version: 0.1.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  http: ^1.2.0
+
+dev_dependencies:
+  test: ^1.25.0
