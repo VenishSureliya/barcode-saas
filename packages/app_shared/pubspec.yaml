@@ -1,0 +1,22 @@
+name: app_shared
+description: Flutter-facing shared layer - theme tokens, providers and common widgets.
+publish_to: 'none'
+version: 0.1.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  app_core:
+    path: ../core
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

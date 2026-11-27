@@ -1,140 +1,57 @@
-import 'dart:async';
-
-import 'package:app_core/app_core.dart';
+import 'package:app_shared/app_shared.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const MobileApp());
-}
+void main() => runApp(const ProviderScope(child: MobileApp()));
 
 class MobileApp extends StatelessWidget {
   const MobileApp({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // `touch: true` selects Astryx's coarse-pointer type ramp.
     return MaterialApp(
       title: 'Scanning SaaS',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
-      home: const MobileScanScreen(),
+      theme: AppTheme.light(touch: true),
+      darkTheme: AppTheme.dark(touch: true),
+      home: const MobileHome(),
     );
   }
 }
 
-/// Native mobile shell.
-///
-/// The camera path is stubbed here on purpose: `mobile_scanner` will call
-/// [ScanService.reportCameraScan], and Bluetooth gun input will arrive through
-/// the same service, so screens never branch on the input device.
-class MobileScanScreen extends StatefulWidget {
-  const MobileScanScreen({super.key});
+/// Native mobile shell. Camera scanning will call `reportCameraScan` on the
+/// same service, so this screen does not change when that lands.
+class MobileHome extends ConsumerWidget {
+  const MobileHome({super.key});
 
-  @override
-  State<MobileScanScreen> createState() => _MobileScanScreenState();
-}
-
-class _MobileScanScreenState extends State<MobileScanScreen> {
-  final AppConfig _config = AppConfig.fromEnvironment();
-  final ScanServiceController _scans = ScanServiceController();
-  final List<ScanEvent> _history = <ScanEvent>[];
-  final TextEditingController _input = TextEditingController();
-  StreamSubscription<ScanEvent>? _subscription;
-
-  @override
-  void initState() {
-    super.initState();
-    _subscription = _scans.scans.listen((ScanEvent event) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _history.insert(0, event));
-    });
+  void _simulateCameraScan(BuildContext context, WidgetRef ref) {
+    final String code =
+        'DEMO${DateTime.now().millisecondsSinceEpoch.remainder(10000)}';
+    ref.read(scanServiceProvider).reportCameraScan(code);
   }
 
   @override
-  void dispose() {
-    _subscription?.cancel();
-    unawaited(_scans.dispose());
-    _input.dispose();
-    super.dispose();
-  }
-
-  void _submit(String raw) {
-    if (raw.trim().isEmpty) {
-      return;
-    }
-    _scans.reportGunScan(raw);
-    _input.clear();
-  }
-
-  /// Placeholder for the camera pipeline: same event, same stream.
-  void _simulateCameraScan() {
-    final String code = 'DEMO${DateTime.now().millisecondsSinceEpoch % 10000}';
-    _scans.reportCameraScan(code);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scanning SaaS — mobile')),
+      appBar: AppBar(title: const Text('Scanning SaaS')),
       body: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(Astryx.space4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text('Version: ${_config.versionLabel}'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _input,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'Scan gun input',
-              ),
-              onSubmitted: _submit,
-            ),
-            const SizedBox(height: 12),
+            const GunScanField(label: 'Scan gun input'),
+            const SizedBox(height: Astryx.space3),
             FilledButton.icon(
-              onPressed: _simulateCameraScan,
+              onPressed: () => _simulateCameraScan(context, ref),
               icon: const Icon(Icons.camera_alt_outlined),
               label: const Text('Simulate camera scan'),
             ),
-            const SizedBox(height: 16),
-            Expanded(child: ScanHistory(events: _history)),
+            const SizedBox(height: Astryx.space4),
+            const Expanded(child: ScanHistoryList()),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Shared presentation of the merged scan stream.
-class ScanHistory extends StatelessWidget {
-  const ScanHistory({required this.events, super.key});
-
-  final List<ScanEvent> events;
-
-  @override
-  Widget build(BuildContext context) {
-    if (events.isEmpty) {
-      return const Center(child: Text('No scans yet'));
-    }
-    return ListView.separated(
-      itemCount: events.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (BuildContext context, int index) {
-        final ScanEvent event = events[index];
-        return ListTile(
-          dense: true,
-          leading: Icon(
-            event.source == ScanSource.gun
-                ? Icons.qr_code_scanner
-                : Icons.camera_alt_outlined,
-            size: 20,
-          ),
-          title: Text(event.value),
-          trailing: Text(event.source.name),
-        );
-      },
     );
   }
 }

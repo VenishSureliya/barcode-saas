@@ -1,18 +1,24 @@
 import 'package:app_mobile/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('renders the mobile scan screen', (WidgetTester tester) async {
-    await tester.pumpWidget(const MobileApp());
+  testWidgets('camera and gun scans share one list', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const ProviderScope(child: MobileApp()));
 
-    expect(find.textContaining('mobile'), findsWidgets);
-    expect(find.text('No scans yet'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), '123456');
+    await tester.enterText(find.byType(TextField), 'GUN-1');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 
-    expect(find.text('123456'), findsOneWidget);
+    await tester.tap(find.text('Simulate camera scan'));
+    await tester.pump();
+
+    expect(find.text('GUN-1'), findsOneWidget);
+    expect(find.textContaining('DEMO'), findsOneWidget);
+    expect(find.text('gun'), findsOneWidget);
+    expect(find.text('camera'), findsOneWidget);
   });
 }

@@ -12,17 +12,17 @@ class AppConfig {
 
   /// Reads values injected by the build; safe defaults for local development.
   factory AppConfig.fromEnvironment() => const AppConfig(
-        apiBaseUrl: String.fromEnvironment(
-          'API_BASE_URL',
-          defaultValue: 'http://localhost:8080',
-        ),
-        appVersion: String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0'),
-        buildNumber: String.fromEnvironment('BUILD_NUMBER', defaultValue: '1'),
-        updateManifestUrl: String.fromEnvironment(
-          'UPDATE_MANIFEST_URL',
-          defaultValue: 'https://example.invalid/api/app/version',
-        ),
-      );
+    apiBaseUrl: String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: 'http://localhost:8080',
+    ),
+    appVersion: String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0'),
+    buildNumber: String.fromEnvironment('BUILD_NUMBER', defaultValue: '1'),
+    updateManifestUrl: String.fromEnvironment(
+      'UPDATE_MANIFEST_URL',
+      defaultValue: 'https://example.invalid/api/app/version',
+    ),
+  );
 
   final String apiBaseUrl;
   final String appVersion;

@@ -83,8 +83,10 @@ void main() {
 
       parser.feed('X', now: start);
       parser.feed('Y', now: start.add(const Duration(milliseconds: 500)));
-      final String? completed =
-          parser.feed('\n', now: start.add(const Duration(milliseconds: 510)));
+      final String? completed = parser.feed(
+        '\n',
+        now: start.add(const Duration(milliseconds: 510)),
+      );
 
       expect(completed, 'Y');
     });

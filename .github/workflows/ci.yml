@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve workspace
+        run: flutter pub get
+
+      - name: Format check
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Domain tests
+        run: dart test packages/core
+
+      - name: Shared layer tests
+        run: flutter test packages/app_shared
+
+      - name: Web tests
+        run: flutter test apps/web
+
+      - name: Mobile tests
+        run: flutter test apps/mobile
+
+      - name: Build web
+        run: >-
+          flutter build web --release
+          --dart-define=API_BASE_URL=https://example.com

@@ -34,8 +34,7 @@ class ApiClient {
   Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, Object?> body,
-  ) =>
-      _send('POST', path, body: body);
+  ) => _send('POST', path, body: body);
 
   Future<void> close() async => _http.close();
 
@@ -54,10 +53,10 @@ class ApiClient {
     final response = switch (method) {
       'GET' => await _http.get(uri, headers: headers),
       'POST' => await _http.post(
-          uri,
-          headers: headers,
-          body: jsonEncode(body ?? const <String, Object?>{}),
-        ),
+        uri,
+        headers: headers,
+        body: jsonEncode(body ?? const <String, Object?>{}),
+      ),
       _ => throw ArgumentError.value(method, 'method'),
     };
 

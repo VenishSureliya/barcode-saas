@@ -11,9 +11,12 @@ environment:
 dependencies:
   app_core:
     path: ../../packages/core
+  app_shared:
+    path: ../../packages/app_shared
   cupertino_icons: ^1.0.8
   flutter:
     sdk: flutter
+  flutter_riverpod: ^3.0.0
   material_ui: ^1.1.0
 
 dev_dependencies:

@@ -9,6 +9,7 @@ environment:
 # Dart pub workspace: one shared lockfile and one resolved dependency set.
 workspace:
   - packages/core
+  - packages/app_shared
   - apps/web
   - apps/mobile
 
