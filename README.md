@@ -14,6 +14,7 @@ apps/web/                 desktop SaaS  -> Flutter web
 apps/mobile/              native app   -> Android / iOS
 scripts/                  build helpers
 docs/DECISIONS.md         why the stack looks like this (ADR-lite)
+docs/RELEASING.md         online setup, update tiers, free hosting
 ```
 
 Dependency direction is one-way: `apps/* -> app_shared -> app_core`. Nothing points back.
@@ -25,9 +26,13 @@ Dependency direction is one-way: `apps/* -> app_shared -> app_core`. Nothing poi
 | `flutter analyze` | clean |
 | `dart test packages/core` | 7 passing |
 | `flutter test packages/app_shared` | 4 passing |
-| `flutter test apps/web` / `apps/mobile` | 2 / 1 passing |
+| `flutter test apps/web` / `apps/mobile` | 3 / 1 passing |
 | `flutter build web --release` | ✅ |
-| `flutter build apk --debug` | ✅ |
+| `flutter build apk --release` | ✅ installed on Redmi Note 9 Pro |
+
+The dashboard demo is complete (KPIs, revenue chart, category split, activity tabs,
+restock list) in the blue/red brand theme. Data is mock data; nothing is wired to a
+backend yet.
 
 Toolchain: Flutter 3.50.1 · Dart 3.14.0 · Android SDK 36 · JDK 21.
 
@@ -53,15 +58,17 @@ flutter build apk --debug
 - **Interfaces where the seam is real.** `ScanService` is an interface because the input
   device varies. Everything else uses plain classes until a second implementation appears.
 - **No singletons.** Dependencies come from Riverpod providers, so tests swap them freely.
-- **Small diffs on `main`.** Short-lived branches, conventional commits
-  (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`), CI must be green before merge.
+- **No direct pushes to `main`.** Every feature, fix or update works on its own branch
+  (`feat/...`, `fix/...`, `chore/...`) and lands as a PR. `main` is merged only after the
+  owner says so, explicitly. CI must be green before merge.
+- **Conventional commits** (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).
 - **Every visual value comes from the theme.** Colours, radii and type sizes live in
   `app_theme.dart`; widgets never hard-code hex values.
 
 ## Open setup items
 
-1. **Backend** - see `docs/DECISIONS.md` §1. Nothing is wired yet on purpose; no point
-   adding a client before the schema exists.
-2. **Name** - placeholders are `app_*` / `com.placeholder.app*`. Checklist in
+1. **Backend** - see `docs/DECISIONS.md` §1. Nothing is wired yet on purpose; the demo
+   uses mock data.
+2. **Online updates** - plan and required accounts in `docs/RELEASING.md`.
+3. **Name** - placeholders are `app_*` / `com.placeholder.app*`. Checklist in
    `docs/DECISIONS.md` §6.
-3. **GitHub** - `gh` is authenticated as `VenishSureliya`; repo still to be created/pushed.
