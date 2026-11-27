@@ -1,6 +1,18 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Light/dark choice for the demo. Defaults to light; the top-bar toggle flips
+/// it. (Persisting the choice is part of the backend work, not this demo.)
+final NotifierProvider<DarkModeNotifier, bool> darkModeProvider =
+    NotifierProvider<DarkModeNotifier, bool>(DarkModeNotifier.new);
+
+class DarkModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
 /// Build-time configuration, resolved once for the whole app.
 final Provider<AppConfig> appConfigProvider = Provider<AppConfig>(
   (ref) => AppConfig.fromEnvironment(),

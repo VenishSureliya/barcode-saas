@@ -57,9 +57,15 @@ design system.
 
 **What stays ours.** `packages/app_shared/lib/src/theme/app_theme.dart` is the single
 theme entry point: brightness, colour scheme, radius and the 4px `Space` scale. Components
-read it via `ShadTheme.of(context)`, so palette or radius changes are one file. Any of
-shadcn's 13 palettes (neutral, zinc, slate, stone, ...) can be swapped without touching a
-widget.
+read it via `ShadTheme.of(context)`, so palette or radius changes are one file.
+
+**Brand tokens.** Blue `#07366E` is the accent (`primary`, links, focus ring, active nav)
+and red `#D61C20` is reserved for problems: destructive actions, out-of-stock, alerts.
+Light is the default theme with an off-white `#F7F8FA` page background and white cards;
+dark is opt-in via the top-bar toggle, using `#2E6BBF` because the deep blue has too little
+contrast on a dark surface. Charts use a blue ramp (`ChartPalette`) rather than random
+categorical hues, so red keeps its single meaning. Change the two constants in
+`BrandColor` to re-skin the app.
 
 **No Material in our code.** `ShadApp` sits on `package:flutter/widgets.dart`, and our files
 import only `flutter/widgets.dart` + `shadcn_ui`. `ShadInput` is built on `EditableText`,

@@ -10,15 +10,15 @@ void main() {
       expect(AppTheme.dark().brightness, Brightness.dark);
     });
 
-    test('uses the shadcn neutral palette', () {
-      expect(
-        AppTheme.light().colorScheme.background,
-        const ShadNeutralColorScheme.light().background,
-      );
-      expect(
-        AppTheme.dark().colorScheme.background,
-        const ShadNeutralColorScheme.dark().background,
-      );
+    test('uses the brand palette', () {
+      final ShadColorScheme light = AppTheme.light().colorScheme;
+      expect(light.primary, BrandColor.blue);
+      expect(light.destructive, BrandColor.red);
+      expect(light.background, const Color(0xFFF7F8FA));
+
+      final ShadColorScheme dark = AppTheme.dark().colorScheme;
+      expect(dark.primary, BrandColor.blueOnDark);
+      expect(dark.destructive, BrandColor.red);
     });
 
     test('shares one radius across components', () {
