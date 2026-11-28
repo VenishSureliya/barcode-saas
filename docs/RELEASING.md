@@ -73,6 +73,50 @@ One keystore for the lifetime of the product. Losing it means users must uninsta
 the next update. Generate it once, store it in GitHub Actions secrets, and keep an offline
 copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
 
+## Size budget
+
+The app is a dashboard and a scanner; it has no business being 50 MB. Measured on the
+first Shorebird release (0.1.0+2, arm64):
+
+| Build | Size | Notes |
+|---|---|---|
+| Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
+| arm64 APK, icon fonts trimmed | **16.4 MB** | ships to the Redmi; `libflutter.so` alone is 11.8 MB |
+| Dart patch | ~1 MB | replaces `libapp.so` only |
+
+Where the 16.4 MB goes: engine 11.8, app code 3.7, Android classes 0.5, assets 0.5.
+
+Rules that keep it there:
+
+- **One ABI per device, not all three.** `--target-platform android-arm64` removes the
+  armeabi-v7a and x86_64 copies of the engine, which is where 33 MB of the universal APK
+  went. Ship armv7 only if a 32-bit phone actually turns up.
+- **Subset the icon fonts.** `trimIconFonts()` in each `main()` makes the tree shaker cut
+  the six Lucide weights the dashboard never draws, from ~3.2 MB of glyphs to 5 KB.
+  Called once, no runtime cost.
+- **`--obfuscate --split-debug-info=build/symbols`** strips Dart symbol names. Keep the
+  symbols directory per release (CI artifact) or stack traces are unreadable.
+- **Patch with the same flags as the release**, or Shorebird refuses the patch
+  (`--build-flag-diffs`). No `--target-platform` on `patch`: it inherits the release.
+
+Commands:
+
+```powershell
+# release (once per native change)
+shorebird release android --artifact apk --target-platform android-arm64 `
+  --obfuscate --split-debug-info=build/symbols
+
+# patch (Dart only, same flags)
+shorebird patch android --release-version=0.1.0+2 `
+  --obfuscate --split-debug-info=build/symbols
+```
+
+Web is different because the browser downloads files on demand. A first visit pulls
+`main.dart.js` (2.7 MB, ~0.8 MB brotli) and CanvasKit (7 MB, cached by the browser); the
+remaining 30 MB in `build/web` is renderer variants no single browser asks for. With
+`--web-content-hash` the filenames change only when their bytes do, so a repeat visitor
+after a deploy downloads the diff, not the app.
+
 ## 2026 caveats
 
 - **Shorebird baseline.** The APK currently on the Redmi was built with plain Flutter, so
@@ -93,18 +137,32 @@ copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
 
 | Phase | Work | Blocked on |
 |---|---|---|
-| A | Web demo online via Cloudflare Pages | Cloudflare account |
+| A | Web demo online via Cloudflare Pages | done — https://stockly-demo-drv.pages.dev |
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
 | C | CI: PR checks, web deploy, migrations | repo secrets |
-| D | Shorebird baseline + patch drill on the Redmi | Shorebird account |
+| D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya` |
 | E | Tier 2 updater, signed APK releases, install flow | keystore + storage bucket |
 
 Each phase is its own branch and PR. Nothing merges to `main` without approval.
 
+## Shorebird setup (already done)
+
+| Value | Where |
+|---|---|
+| app id | `apps/mobile/shorebird.yaml` (not a secret, committed) |
+| organisation | `venish-sureliya`, org id `64092` |
+| patch signing | Shorebird-managed key |
+| release 0.1.0+1 | universal, 49.7 MB - superseded, never installed |
+| release 0.1.0+2 | arm64, 16.4 MB - the baseline on the Redmi |
+
+The CLI lives in `%USERPROFILE%\.shorebird` and carries its own Flutter (3.50.1, the
+version this repo pins). `shorebird` must be called from `apps/mobile`, and it needs
+`ANDROID_HOME` plus `JAVA_HOME` on PATH like any other Android build.
+
 ## Inputs needed
 
-- Cloudflare account (Pages project, API token for CI).
 - Supabase account + organisation, then a project and its DB password / access token.
-- Shorebird account (`shorebird login`), organisation name, CI token.
-- Signing keystore: I can generate it; you keep the file and passwords.
+- Shorebird CI token (only for release/patch from GitHub Actions; local CLI works now).
+- Signing keystore: I can generate it; you keep the file and passwords. Needed before
+  the first real customer install, not before the patch drill.
 - Decision: normal phones (one-tap Tier 2) or company-owned phones (device owner, silent).
