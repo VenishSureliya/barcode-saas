@@ -102,13 +102,20 @@ Rules that keep it there:
 Commands:
 
 ```powershell
+# The Supabase values are public and must match between release and patch,
+# otherwise a patched build talks to a different project.
+$defines = @(
+  '--dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co',
+  '--dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p'
+)
+
 # release (once per native change)
 shorebird release android --artifact apk --target-platform android-arm64 `
-  --obfuscate --split-debug-info=build/symbols
+  --obfuscate --split-debug-info=build/symbols @defines
 
 # patch (Dart only, same flags)
 shorebird patch android --release-version=0.1.0+2 `
-  --obfuscate --split-debug-info=build/symbols
+  --obfuscate --split-debug-info=build/symbols @defines
 ```
 
 Web is different because the browser downloads files on demand. A first visit pulls

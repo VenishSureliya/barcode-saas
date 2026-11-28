@@ -32,6 +32,10 @@ concurrency:
 env:
   PROJECT_NAME: stockly-demo
   PROJECT_HOST: stockly-demo-drv.pages.dev
+  # Public by design: the publishable key ships inside the web bundle and the
+  # APK. Row Level Security is what actually protects the data.
+  SUPABASE_URL: https://vvudnolnlddzeiybcjbq.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p
 
 jobs:
   deploy:
@@ -49,7 +53,10 @@ jobs:
 
       - name: Build web
         working-directory: apps/web
-        run: flutter build web --release --web-content-hash
+        run: >-
+          flutter build web --release --web-content-hash
+          --dart-define=SUPABASE_URL=${{ env.SUPABASE_URL }}
+          --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ env.SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

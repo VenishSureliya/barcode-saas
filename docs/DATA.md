@@ -1,4 +1,4 @@
-# Data model
+﻿# Data model
 
 Postgres on Supabase. One customer today, but every row is scoped by `org_id` so a
 second shop is a row, not a rewrite.
@@ -13,6 +13,7 @@ second shop is a row, not a rewrite.
 | `stock_movements` | the ledger: purchases, sales, returns, adjustments, waste |
 | `sales` / `sale_items` | what left the shop and for how much |
 | `suppliers` | who restocks what |
+| `invites` | one-time codes that tie a new login to a shop |
 | `heartbeat` | one row, read anonymously, keeps the free project from pausing |
 
 `product_stock` is a view, not a table. Stock on hand is `sum(qty)` over the ledger.
@@ -24,12 +25,14 @@ running total. Two employees scanning the same product at the same time can't ov
 each other, and the books can always be rebuilt from the ledger.
 
 **Money is integer paise.** `cost_paise`, `price_paise`, `total_paise`,
-`unit_price_paise`. Floats lose rupees once you sum enough rows. Formatting to `₹48.7L`
+`unit_price_paise`. Floats lose rupees once you sum enough rows. Formatting to `â‚¹48.7L`
 happens in the UI, not the database.
 
 **The ledger is append-only.** There are `select` and `insert` policies on
-`stock_movements`, and no `update` or `delete`. Corrections are new movements
-(`adjustment`), which leaves an audit trail for free.
+`stock_movements`, and no `update` or `delete` - and the same privileges are
+revoked from `authenticated`, so a stray write answers `permission denied`
+instead of a quiet `204`. Corrections are new movements (`adjustment`), which
+leaves an audit trail for free.
 
 ## Anonymous access
 
@@ -39,7 +42,7 @@ The publishable key is public: it ships inside the web bundle and the APK. So th
 tables and functions created later.
 
 RLS alone was not enough: with the grants in place, `anon` got `204` from
-`PATCH /heartbeat` — no rows touched, but the request was accepted. With the grants
+`PATCH /heartbeat` â€” no rows touched, but the request was accepted. With the grants
 revoked it gets `permission denied`. A table added later with a sloppy `using (true)`
 policy now fails closed instead of leaking.
 
@@ -90,6 +93,6 @@ until it is done.
 
 ## Not built yet
 
-- Creating the org and the first owner (needs auth; phase 2).
+- Editing roles, revoking invites, removing a member (the SQL exists, the UI does not).
 - The dashboard still renders mock data from `demo_data.dart`.
 - Realtime, offline queue, receipt printing.

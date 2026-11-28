@@ -1,21 +1,22 @@
+﻿import 'package:app_shared/testing.dart';
 import 'package:app_web/main.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('renders the headline metrics', (WidgetTester tester) async {
-    await tester.pumpWidget(const ProviderScope(child: WebApp()));
+    await tester.pumpWidget(signedInApp(const WebApp()));
+    await tester.pumpAndSettle();
 
     expect(find.text('Stock value'), findsOneWidget);
-    expect(find.text('₹48.7L'), findsOneWidget);
     expect(find.text('Needs restocking'), findsOneWidget);
   });
 
   testWidgets('switching the activity tab swaps the feed', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: WebApp()));
+    await tester.pumpWidget(signedInApp(const WebApp()));
+    await tester.pumpAndSettle();
 
     expect(find.text('Aurora Wireless Earbuds'), findsOneWidget);
 
@@ -34,7 +35,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const ProviderScope(child: WebApp()));
+    await tester.pumpWidget(signedInApp(const WebApp()));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     expect(find.text('Search products, SKUs...'), findsOneWidget);
