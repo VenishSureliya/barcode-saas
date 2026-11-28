@@ -27,12 +27,17 @@ Dependency direction is one-way: `apps/* -> app_shared -> app_core`. Nothing poi
 | `dart test packages/core` | 7 passing |
 | `flutter test packages/app_shared` | 4 passing |
 | `flutter test apps/web` / `apps/mobile` | 3 / 1 passing |
-| `flutter build web --release` | ✅ |
-| `flutter build apk --release` | ✅ installed on Redmi Note 9 Pro |
+| `flutter build web --release` | ✅ https://stockly-demo-drv.pages.dev |
+| `shorebird release android` | ✅ 16.4 MB arm64, installed on Redmi Note 9 Pro |
+| `shorebird patch android` | ✅ 71 KB patch applied over the air |
 
 The dashboard demo is complete (KPIs, revenue chart, category split, activity tabs,
 restock list) in the blue/red brand theme. Data is mock data; nothing is wired to a
 backend yet.
+
+The phone updates itself: Dart changes ship as a Shorebird patch and land on the next
+launch, with no cable and no reinstall. Web redeploys on every merge. Sizes and the
+release commands are in `docs/RELEASING.md`.
 
 Toolchain: Flutter 3.50.1 · Dart 3.14.0 · Android SDK 36 · JDK 21.
 

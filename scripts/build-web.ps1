@@ -7,7 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..\apps\web')
 try {
-  flutter build web --release --dart-define=API_BASE_URL=$ApiBaseUrl
+  # Content hashing keeps repeat visits to a few hundred KB: only files whose
+  # bytes changed are downloaded again after a deploy.
+  flutter build web --release --web-content-hash --dart-define=API_BASE_URL=$ApiBaseUrl
 } finally {
   Pop-Location
 }
