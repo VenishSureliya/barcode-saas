@@ -1,0 +1,28 @@
+name: Keep the database awake
+
+# Free Supabase projects pause after a week of low activity. One tiny query a day
+# counts as activity and costs nothing; a paused project costs a support ticket.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_URL: https://vvudnolnlddzeiybcjbq.supabase.co
+  # Publishable key: public by design, and the only row it can read is the heartbeat.
+  SUPABASE_KEY: sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the heartbeat row
+        run: |
+          body=$(curl --silent --show-error --fail-with-body \
+            --header "apikey: $SUPABASE_KEY" \
+            "$SUPABASE_URL/rest/v1/heartbeat?select=id")
+          echo "heartbeat: $body"
+          test "$body" = '[{"id":true}]'
