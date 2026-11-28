@@ -93,10 +93,7 @@ class _PageHeader extends StatelessWidget {
       children: <Widget>[
         Text('Dashboard', style: theme.pageTitle),
         const SizedBox(height: Space.xs),
-        Text(
-          "Here's what's moving across your inventory today.",
-          style: theme.muted,
-        ),
+        Text('Patched over the air — no reinstall needed.', style: theme.muted),
       ],
     );
 
