@@ -1,0 +1,74 @@
+# Data model
+
+Postgres on Supabase. One customer today, but every row is scoped by `org_id` so a
+second shop is a row, not a rewrite.
+
+## Shape
+
+| Table | Holds |
+|---|---|
+| `orgs` | the shop, its currency |
+| `profiles` | one row per employee, keyed by the auth user, with a role |
+| `products` | SKU, barcode, cost, price, reorder point |
+| `stock_movements` | the ledger: purchases, sales, returns, adjustments, waste |
+| `sales` / `sale_items` | what left the shop and for how much |
+| `suppliers` | who restocks what |
+| `heartbeat` | one row, read anonymously, keeps the free project from pausing |
+
+`product_stock` is a view, not a table. Stock on hand is `sum(qty)` over the ledger.
+
+## Three rules that matter
+
+**Stock is derived, never stored.** A scan inserts a movement; it never updates a
+running total. Two employees scanning the same product at the same time can't overwrite
+each other, and the books can always be rebuilt from the ledger.
+
+**Money is integer paise.** `cost_paise`, `price_paise`, `total_paise`,
+`unit_price_paise`. Floats lose rupees once you sum enough rows. Formatting to `₹48.7L`
+happens in the UI, not the database.
+
+**The ledger is append-only.** There are `select` and `insert` policies on
+`stock_movements`, and no `update` or `delete`. Corrections are new movements
+(`adjustment`), which leaves an audit trail for free.
+
+## Roles
+
+| Role | Can |
+|---|---|
+| `staff` | read products/sales/stock, record scans and sales |
+| `manager` | + create and edit products, suppliers, invite staff |
+| `owner` | + edit the org, change roles |
+
+Enforced by RLS, not by the app. The app is public code; the database is not.
+
+## Migrations
+
+SQL lives in `supabase/migrations/` and is the source of truth for the schema. The
+dashboard's table editor is a convenience, not the record.
+
+```powershell
+npx supabase@latest login                          # once per machine
+npx supabase@latest link --project-ref <ref>       # once per repo clone
+npx supabase@latest db push                        # apply new migrations
+npx supabase@latest migration list                 # local vs remote state
+```
+
+Rules for writing them:
+
+- Never edit a migration that has been pushed. Add another one.
+- Additive first: add a column, backfill, drop it in a later release. An app version
+  that is still installed must not break mid-rollout.
+- `supabase db diff -f <name>` needs Docker; hand-written SQL is fine and used here.
+
+## Keep-alive
+
+Free projects pause after seven days of low activity. `.github/workflows/keep-alive.yml`
+selects the `heartbeat` row once a day with the publishable key. Restoring a paused
+project is possible for a year, but it needs a dashboard visit and users see errors
+until it is done.
+
+## Not built yet
+
+- Creating the org and the first owner (needs auth; phase 2).
+- The dashboard still renders mock data from `demo_data.dart`.
+- Realtime, offline queue, receipt printing.
