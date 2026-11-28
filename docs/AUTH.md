@@ -1,4 +1,4 @@
-# Auth
+﻿# Auth
 
 Email and password. No public data, no anonymous reads except the heartbeat.
 Accounts are created by the person themselves, then tied to exactly one shop by
@@ -7,13 +7,13 @@ either creating it or redeeming an invite code.
 ## What the person sees
 
 ```
-signed out ──▶ Sign in / Create account
-                    │
-                    ▼   (session, but no profile yet)
-              One more step ──┬──▶ Start your shop   (you become owner)
-                              └──▶ Join a shop       (invite code)
-                    │
-                    ▼
+signed out â”€â”€â–¶ Sign in / Create account
+                    â”‚
+                    â–¼   (session, but no profile yet)
+              One more step â”€â”€â”¬â”€â”€â–¶ Start your shop   (you become owner)
+                              â””â”€â”€â–¶ Join a shop       (invite code)
+                    â”‚
+                    â–¼
                 Dashboard
 ```
 
@@ -73,10 +73,18 @@ flutter run -d chrome `
 ## Project settings that matter
 
 - **Confirm email: off, for now.** With it on, every new staff login waits for
-  an email that Supabase's built-in SMTP sends slowly and often into spam.
+  an email that Supabase's built-in SMTP sends slowly and often into spam - the
+  shared quota answered over_email_send_rate_limit on the first attempt.
   Access is already gated by invite codes, so the confirmation adds friction
   without adding protection. Turn it back on when a real sender (Resend) is
   wired in.
+- **Site URL** is https://stockly-demo-drv.pages.dev, so any link Auth sends
+  points at the app rather than localhost.
+
+Both live in supabase/config.jsonc and are applied with supabase config push,
+not clicked in the dashboard, so the settings are reviewable in git. The rest of
+that file is aligned with the project defaults on purpose: a push only changes
+what we mean to change.
 - **Sign-ups: on.** Staff need to create a login before redeeming a code. A
   fresh account sees only the onboarding screen; RLS gives it nothing else.
 

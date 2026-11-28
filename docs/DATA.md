@@ -29,8 +29,10 @@ each other, and the books can always be rebuilt from the ledger.
 happens in the UI, not the database.
 
 **The ledger is append-only.** There are `select` and `insert` policies on
-`stock_movements`, and no `update` or `delete`. Corrections are new movements
-(`adjustment`), which leaves an audit trail for free.
+`stock_movements`, and no `update` or `delete` - and the same privileges are
+revoked from `authenticated`, so a stray write answers `permission denied`
+instead of a quiet `204`. Corrections are new movements (`adjustment`), which
+leaves an audit trail for free.
 
 ## Anonymous access
 
