@@ -1,12 +1,12 @@
 {
-    "name": "app_web",
-    "short_name": "app_web",
+    "name": "Stockly",
+    "short_name": "Stockly",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F7F8FA",
+    "theme_color": "#07366E",
+    "description": "Scanning, stock and sales for one shop.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

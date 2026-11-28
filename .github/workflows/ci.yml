@@ -44,5 +44,5 @@ jobs:
       - name: Build web
         working-directory: apps/web
         run: >-
-          flutter build web --release
+          flutter build web --release --web-content-hash
           --dart-define=API_BASE_URL=https://example.com
