@@ -31,6 +31,27 @@ happens in the UI, not the database.
 `stock_movements`, and no `update` or `delete`. Corrections are new movements
 (`adjustment`), which leaves an audit trail for free.
 
+## Anonymous access
+
+The publishable key is public: it ships inside the web bundle and the APK. So the
+`anon` role is stripped of every privilege in `public` except `select` on
+`heartbeat` (`20261128072000_harden_anon.sql`), and default privileges are revoked for
+tables and functions created later.
+
+RLS alone was not enough: with the grants in place, `anon` got `204` from
+`PATCH /heartbeat` — no rows touched, but the request was accepted. With the grants
+revoked it gets `permission denied`. A table added later with a sloppy `using (true)`
+policy now fails closed instead of leaking.
+
+Verified from outside, with the publishable key and no session:
+
+| Request | Result |
+|---|---|
+| `GET /heartbeat` | `200 [{"id":true}]` |
+| `GET /products`, `/profiles` | `401 permission denied` |
+| `POST /products`, `POST/PATCH/DELETE /heartbeat` | `401 permission denied` |
+| `POST /rpc/current_org_id` | `401 permission denied` |
+
 ## Roles
 
 | Role | Can |
