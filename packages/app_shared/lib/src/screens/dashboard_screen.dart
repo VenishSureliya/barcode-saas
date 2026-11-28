@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../demo/demo_data.dart';
+import '../greeting.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/activity_feed.dart';
 import '../widgets/dashboard/category_breakdown.dart';
@@ -91,7 +92,7 @@ class _PageHeader extends StatelessWidget {
     final Widget intro = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('Dashboard', style: theme.pageTitle),
+        Text(greetingFor(DateTime.now()), style: theme.pageTitle),
         const SizedBox(height: Space.xs),
         Text(
           "Here's what's moving across your inventory today.",
