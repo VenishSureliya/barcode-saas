@@ -3,13 +3,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-void main() {
+Future<void> main() async {
   trimIconFonts();
-  runApp(const ProviderScope(child: WebApp()));
+  final bool ready = await startBackend();
+  runApp(ProviderScope(child: WebApp(backendReady: ready)));
 }
 
 class WebApp extends ConsumerWidget {
-  const WebApp({super.key});
+  const WebApp({this.backendReady = true, super.key});
+
+  /// False when the build carried no Supabase credentials; the app then says
+  /// so instead of failing on the first query.
+  final bool backendReady;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,7 +26,7 @@ class WebApp extends ConsumerWidget {
       title: 'Stockly',
       theme: theme,
       darkTheme: theme,
-      home: const AppShell(),
+      home: backendReady ? const AuthGate() : const BackendMissingScreen(),
     );
   }
 }

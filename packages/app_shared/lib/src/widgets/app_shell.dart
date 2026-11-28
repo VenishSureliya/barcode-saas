@@ -2,9 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../auth/account_dialog.dart';
+import '../auth/session.dart';
 import '../providers/app_providers.dart';
 import '../screens/dashboard_screen.dart';
 import '../theme/app_theme.dart';
+import 'brand_mark.dart';
 
 class _NavItem {
   const _NavItem(this.label, this.icon);
@@ -26,7 +29,11 @@ const List<_NavItem> _nav = <_NavItem>[
 /// It owns only navigation state. Screens stay unaware of the frame, so the
 /// same `DashboardScreen` renders in both layouts.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({required this.member, super.key});
+
+  /// The signed-in employee. The frame shows their shop and name; the screens
+  /// below it read data through providers.
+  final Membership member;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -58,11 +65,15 @@ class _AppShellState extends State<AppShell> {
             if (wide) {
               return Row(
                 children: <Widget>[
-                  _Sidebar(selected: _selected, onSelect: _select),
+                  _Sidebar(
+                    selected: _selected,
+                    onSelect: _select,
+                    member: widget.member,
+                  ),
                   Expanded(
                     child: Column(
                       children: <Widget>[
-                        const _TopBar(),
+                        _TopBar(member: widget.member),
                         Expanded(child: body),
                       ],
                     ),
@@ -73,7 +84,7 @@ class _AppShellState extends State<AppShell> {
 
             return Column(
               children: <Widget>[
-                const _TopBar(compact: true),
+                _TopBar(compact: true, member: widget.member),
                 Expanded(child: body),
                 _BottomBar(selected: _selected, onSelect: _select),
               ],
@@ -88,10 +99,15 @@ class _AppShellState extends State<AppShell> {
 // --- desktop rail -----------------------------------------------------------
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.selected, required this.onSelect});
+  const _Sidebar({
+    required this.selected,
+    required this.onSelect,
+    required this.member,
+  });
 
   final int selected;
   final ValueChanged<int> onSelect;
+  final Membership member;
 
   @override
   Widget build(BuildContext context) {
@@ -106,9 +122,9 @@ class _Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 18),
-            child: _Brand(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            child: BrandMark(subtitle: member.orgName),
           ),
           for (int i = 0; i < _nav.length; i++)
             _NavButton(
@@ -123,54 +139,12 @@ class _Sidebar extends StatelessWidget {
           ),
           const SizedBox(height: Space.lg),
           const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          const Padding(padding: EdgeInsets.all(Space.lg), child: _UserRow()),
+          Padding(
+            padding: const EdgeInsets.all(Space.lg),
+            child: _UserRow(member: member),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _Brand extends StatelessWidget {
-  const _Brand();
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(
-            LucideIcons.boxes,
-            size: 18,
-            color: theme.colorScheme.primaryForeground,
-          ),
-        ),
-        const SizedBox(width: Space.md - 2),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Stockly',
-                style: theme.textTheme.large.copyWith(
-                  color: theme.fg,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                ),
-              ),
-              Text('Inventory workspace', style: theme.tiny),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -284,48 +258,54 @@ class _PlanCard extends StatelessWidget {
 }
 
 class _UserRow extends StatelessWidget {
-  const _UserRow();
+  const _UserRow({required this.member});
+
+  final Membership member;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
 
-    return Row(
-      children: <Widget>[
-        ShadAvatar(
-          null,
-          size: const Size(32, 32),
-          placeholder: Text(
-            'VS',
-            style: theme.tiny.copyWith(
-              color: scheme.secondaryForeground,
-              fontWeight: FontWeight.w600,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showAccountDialog(context),
+      child: Row(
+        children: <Widget>[
+          ShadAvatar(
+            null,
+            size: const Size(32, 32),
+            placeholder: Text(
+              member.initials,
+              style: theme.tiny.copyWith(
+                color: scheme.secondaryForeground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: Space.sm + 2),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Venish Sureliya',
-                style: theme.bodyStrong,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text('Owner', style: theme.tiny),
-            ],
+          const SizedBox(width: Space.sm + 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  member.fullName,
+                  style: theme.bodyStrong,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(member.role.label, style: theme.tiny),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: Space.xs),
-        Icon(
-          LucideIcons.moreHorizontal,
-          size: 16,
-          color: scheme.mutedForeground,
-        ),
-      ],
+          const SizedBox(width: Space.xs),
+          Icon(
+            LucideIcons.moreHorizontal,
+            size: 16,
+            color: scheme.mutedForeground,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -333,9 +313,10 @@ class _UserRow extends StatelessWidget {
 // --- top and bottom bars ----------------------------------------------------
 
 class _TopBar extends ConsumerWidget {
-  const _TopBar({this.compact = false});
+  const _TopBar({this.compact = false, required this.member});
 
   final bool compact;
+  final Membership member;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -435,14 +416,17 @@ class _TopBar extends ConsumerWidget {
           ),
           if (!compact) ...<Widget>[
             const SizedBox(width: Space.sm),
-            ShadAvatar(
-              null,
-              size: const Size(30, 30),
-              placeholder: Text(
-                'VS',
-                style: theme.tiny.copyWith(
-                  color: scheme.secondaryForeground,
-                  fontWeight: FontWeight.w600,
+            GestureDetector(
+              onTap: () => showAccountDialog(context),
+              child: ShadAvatar(
+                null,
+                size: const Size(30, 30),
+                placeholder: Text(
+                  member.initials,
+                  style: theme.tiny.copyWith(
+                    color: scheme.secondaryForeground,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
