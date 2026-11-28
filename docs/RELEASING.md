@@ -75,16 +75,19 @@ copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
 
 ## Size budget
 
-The app is a dashboard and a scanner; it has no business being 50 MB. Measured on the
-first Shorebird release (0.1.0+2, arm64):
+The app is a dashboard and a scanner; it has no business being 50 MB. Measured on
+arm64 release builds:
 
 | Build | Size | Notes |
 |---|---|---|
 | Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
-| arm64 APK, icon fonts trimmed | **16.4 MB** | ships to the Redmi; `libflutter.so` alone is 11.8 MB |
+| arm64 APK, demo only (0.1.0+2) | 16.4 MB | `libflutter.so` alone is 11.8 MB |
+| arm64 APK, with auth (0.1.0+3) | **16.9 MB** | `supabase_flutter` adds 0.5 MB |
 | Dart patch | ~1 MB | replaces `libapp.so` only |
 
-Where the 16.4 MB goes: engine 11.8, app code 3.7, Android classes 0.5, assets 0.5.
+Where the 16.9 MB goes: engine 11.8, app code ~4.2, Android classes 0.5, assets 0.5.
+The auth cost is 0.5 MB - five native plugins, of which only `shared_preferences` and
+`url_launcher` actually ship code; the rest are Dart-side.
 
 Rules that keep it there:
 
@@ -119,7 +122,7 @@ shorebird patch android --release-version=0.1.0+2 `
 ```
 
 Web is different because the browser downloads files on demand. A first visit pulls
-`main.dart.js` (2.7 MB, ~0.8 MB brotli) and CanvasKit (7 MB, cached by the browser); the
+`main.dart.js` (2.9 MB, ~0.8 MB brotli) and CanvasKit (7 MB, cached by the browser); the
 remaining 30 MB in `build/web` is renderer variants no single browser asks for. With
 `--web-content-hash` the filenames change only when their bytes do, so a repeat visitor
 after a deploy downloads the diff, not the app.
