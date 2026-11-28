@@ -1,0 +1,60 @@
+import 'package:flutter/widgets.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../theme/app_theme.dart';
+
+/// The logo tile and wordmark. The only place the brand lockup is drawn.
+class BrandMark extends StatelessWidget {
+  const BrandMark({this.subtitle, this.size = 34, super.key});
+
+  /// Second line, usually the shop name. Omitted on narrow screens.
+  final String? subtitle;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Row(
+      children: <Widget>[
+        Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primary,
+            borderRadius: BorderRadius.circular(size * 0.26),
+          ),
+          child: Icon(
+            LucideIcons.boxes,
+            size: size * 0.53,
+            color: theme.colorScheme.primaryForeground,
+          ),
+        ),
+        const SizedBox(width: Space.md - 2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Stockly',
+                style: theme.textTheme.large.copyWith(
+                  color: theme.fg,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: theme.tiny,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

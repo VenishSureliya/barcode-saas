@@ -46,3 +46,5 @@ jobs:
         run: >-
           flutter build web --release --web-content-hash
           --dart-define=API_BASE_URL=https://example.com
+          --dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co
+          --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p
