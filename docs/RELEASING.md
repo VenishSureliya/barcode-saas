@@ -86,22 +86,24 @@ copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
 
 ## Size budget
 
-The app is a dashboard and a scanner; it has no business being 50 MB. Measured with
-`flutter build apk --release --target-platform android-arm64` on `main`, after
-`supabase_flutter` and the auth layer landed:
+The app is a dashboard and a scanner; it has no business being 50 MB. Measured on arm64
+release builds with the flags that ship (`--target-platform android-arm64 --obfuscate
+--split-debug-info=build/symbols`):
 
 | Build | Size | Notes |
 |---|---|---|
 | Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
-| arm64 APK, icon fonts trimmed | **17.8 MB** | 18,703,942 bytes; `libflutter.so` alone is 10.8 MB |
+| arm64 APK, demo only (0.1.0+2) | 16.4 MB | `libflutter.so` alone is 10.8 MB |
+| arm64 APK, auth + updates (0.1.0+3) | **16.9 MB** | 17,721,498 bytes |
 | Dart patch | ~1 MB | replaces `libapp.so` only |
 
-The first Shorebird release (0.1.0+2, before Supabase) measured 16.4 MB; the in-app
-updater adds 596 bytes to that same build (18,704,538 with it), so it costs nothing
-worth budgeting for. The web bundle grew 6 KB.
-
-Where the 17.8 MB goes: engine 10.8, app code 5.6, Android classes 0.8, assets 0.4
+Where the 16.9 MB goes: engine 10.8, app code 4.7, Android classes 0.8, assets 0.5
 (plus copies of `libdartjni.so` for the other ABIs that the JNI package always ships).
+
+The auth layer cost 0.5 MB (`supabase_flutter`: five native plugins, of which only
+`shared_preferences` and `url_launcher` actually ship code). The in-app updater adds
+596 bytes. Without `--obfuscate` the same build measures 17.8 MB (18,703,942 bytes) -
+symbol names are the difference, which is why releases keep the flag.
 
 Rules that keep it there:
 
@@ -139,7 +141,7 @@ shorebird patch android --release-version=0.1.0+2 `
 ```
 
 Web is different because the browser downloads files on demand. A first visit pulls
-`main.dart.js` (3.0 MB, ~0.9 MB brotli) and CanvasKit (7 MB, cached by the browser); the
+`main.dart.js` (3.0 MB, ~0.8 MB brotli) and CanvasKit (7 MB, cached by the browser); the
 remaining 30 MB in `build/web` is renderer variants no single browser asks for. With
 `--web-content-hash` the filenames change only when their bytes do, so a repeat visitor
 after a deploy downloads the diff, not the app.
