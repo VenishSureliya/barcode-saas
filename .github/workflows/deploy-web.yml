@@ -1,0 +1,70 @@
+name: Deploy web
+
+# Production deploy on merge to main; branch preview on every PR that touches
+# app code. Docs-only changes skip the build entirely.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/web/**
+      - packages/**
+      - pubspec.yaml
+      - pubspec.lock
+      - analysis_options.yaml
+      - .github/workflows/deploy-web.yml
+  pull_request:
+    paths:
+      - apps/web/**
+      - packages/**
+      - pubspec.yaml
+      - pubspec.lock
+      - analysis_options.yaml
+      - .github/workflows/deploy-web.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT_NAME: stockly-demo
+  PROJECT_HOST: stockly-demo-drv.pages.dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Resolve workspace
+        run: flutter pub get
+
+      - name: Build web
+        working-directory: apps/web
+        run: flutter build web --release
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy apps/web/build/web
+            --project-name=${{ env.PROJECT_NAME }}
+            --branch=${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'main' }}
+
+      - name: Write URL to the job summary
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "Preview: https://pr-${{ github.event.number }}.${{ env.PROJECT_HOST }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Production: https://${{ env.PROJECT_HOST }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
