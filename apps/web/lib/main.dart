@@ -3,7 +3,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-void main() => runApp(const ProviderScope(child: WebApp()));
+void main() {
+  trimIconFonts();
+  runApp(const ProviderScope(child: WebApp()));
+}
 
 class WebApp extends ConsumerWidget {
   const WebApp({super.key});
