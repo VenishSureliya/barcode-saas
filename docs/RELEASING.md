@@ -1,0 +1,110 @@
+# Releasing and updates
+
+How the demo becomes a live system, and which changes reach a phone without a cable.
+Prices and limits are the free tiers as of November 2026; confirm on the vendor page
+before relying on them.
+
+## The three tiers, concretely
+
+| Tier | What changes | Mechanism | Who acts | Limits |
+|---|---|---|---|---|
+| 0 | Logic, rules, roles, copy, reports | Supabase migrations / Edge Functions | nobody, instant | 500 MB DB, 50k MAU |
+| 1 | Dart/UI code (~95% of changes) | `shorebird patch android` | nobody, next launch | Dart only, 5k patch installs/mo |
+| 2 | Plugins, permissions, native, engine, assets | signed APK + in-app updater | one "Install" tap | Android requires consent |
+
+**Web is outside the tiers.** Every merge to `main` deploys the web build, so desktop is
+always current. No store, no versioning.
+
+**Tier 2 cannot be fully silent on a normal phone.** Android only allows unattended
+installs when the app is the device owner (company-owned phones provisioned with
+`adb shell dpm set-device-owner ...`), a system app, or installed from Play. For a normal
+phone the updater downloads, verifies and opens the system installer; the user taps
+Install once per release. That is an Android policy boundary, not a missing feature.
+
+## Hosting map (all free)
+
+| Piece | Service | Free tier | Catch |
+|---|---|---|---|
+| Database, auth, API | Supabase | 500 MB, 50k MAU, 5 GB egress, 2 projects | pauses after 7 days of low DB activity |
+| Web app | Cloudflare Pages | 500 builds/mo, unlimited bandwidth | needs a Cloudflare account |
+| APK + `latest.json` | Supabase Storage (1 GB) or Cloudflare R2 (10 GB) | public HTTPS bucket | object URLs must be public |
+| Dart patches | Shorebird Hobby | 5,000 patch installs/mo | patches cannot change native code |
+| CI | GitHub Actions | 2,000 min/mo (private repo) | builds use ~5-10 min each |
+
+Supabase pausing is the only real operational risk: a scheduled GitHub Action runs one
+trivial query every three days, which counts as activity and keeps the project awake.
+Paid plans remove the pause but cost $25/month.
+
+## Pipelines
+
+All of this lives in `.github/workflows/`, and nothing deploys from a feature branch.
+
+1. **Pull request** - format, analyze, all tests, web build. No deploy.
+2. **Merge to `main`** - deploy web to Cloudflare Pages, apply Supabase migrations,
+   build the release APK, publish it as a GitHub Release asset, refresh `latest.json`.
+3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
+   up on the next launch and run it the launch after.
+4. **Native/plugin change** - bump `versionCode`, tag, let CI build and upload, phones
+   show "Update available".
+
+### Tier 2 update contract
+
+`latest.json`, served over HTTPS next to the APK:
+
+```json
+{
+  "versionCode": 42,
+  "versionName": "0.4.2",
+  "apkUrl": "https://cdn.example.com/app-0.4.2.apk",
+  "sha256": "<hex digest>",
+  "notes": "Adds purchase orders"
+}
+```
+
+The app checks it on launch (and from a manual "Check for updates"), compares
+`versionCode`, downloads to app storage, verifies SHA-256 and the signing certificate,
+then opens `PackageInstaller`. It also needs `REQUEST_INSTALL_PACKAGES` and a one-time
+"Install unknown apps" permission. A bad or partial download is discarded, never
+installed.
+
+### Signing
+
+One keystore for the lifetime of the product. Losing it means users must uninstall before
+the next update. Generate it once, store it in GitHub Actions secrets, and keep an offline
+copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
+
+## 2026 caveats
+
+- **Shorebird baseline.** The APK currently on the Redmi was built with plain Flutter, so
+  it cannot receive patches. We install one Shorebird-built APK (still over USB, once);
+  after that Dart updates are OTA.
+- **Patch timing.** A patch downloads on one launch and applies on the next. The first
+  launch after publishing still runs the old code.
+- **Android developer verification.** Google is rolling out registration requirements
+  for sideloaded apps region by region (2026-2027). ADB installs stay exempt. When it
+  reaches India, register the package name and signing key; until then nothing changes.
+- **Play Store alternative.** $25 once, handles silent updates and verification for you.
+  Not required for one customer, but the least-friction path if the app is ever handed to
+  people who will not tap through sideload warnings.
+- **iOS.** Still unsolved: needs a Mac and $99/year, and Apple forbids in-app self-update.
+  TestFlight or Business Manager.
+
+## Rollout order
+
+| Phase | Work | Blocked on |
+|---|---|---|
+| A | Web demo online via Cloudflare Pages | Cloudflare account |
+| B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
+| C | CI: PR checks, web deploy, migrations | repo secrets |
+| D | Shorebird baseline + patch drill on the Redmi | Shorebird account |
+| E | Tier 2 updater, signed APK releases, install flow | keystore + storage bucket |
+
+Each phase is its own branch and PR. Nothing merges to `main` without approval.
+
+## Inputs needed
+
+- Cloudflare account (Pages project, API token for CI).
+- Supabase account + organisation, then a project and its DB password / access token.
+- Shorebird account (`shorebird login`), organisation name, CI token.
+- Signing keystore: I can generate it; you keep the file and passwords.
+- Decision: normal phones (one-tap Tier 2) or company-owned phones (device owner, silent).
