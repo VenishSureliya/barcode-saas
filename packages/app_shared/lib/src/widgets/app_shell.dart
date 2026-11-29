@@ -403,49 +403,51 @@ class _TopBar extends ConsumerWidget {
               onPressed: () {},
             ),
           themeToggle,
-          Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              ShadIconButton.ghost(
-                icon: Icon(
-                  LucideIcons.bell,
-                  size: 17,
-                  color: scheme.mutedForeground,
+          if (!compact)
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                ShadIconButton.ghost(
+                  icon: Icon(
+                    LucideIcons.bell,
+                    size: 17,
+                    color: scheme.mutedForeground,
+                  ),
+                  onPressed: () {},
                 ),
-                onPressed: () {},
-              ),
-              Positioned(
-                top: 9,
-                right: 9,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: scheme.destructive,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: scheme.background, width: 1.5),
+                Positioned(
+                  top: 9,
+                  right: 9,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: scheme.destructive,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.background, width: 1.5),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          if (!compact) ...<Widget>[
-            const SizedBox(width: Space.sm),
-            GestureDetector(
-              onTap: () => showAccountDialog(context),
-              child: ShadAvatar(
-                null,
-                size: const Size(30, 30),
-                placeholder: Text(
-                  member.initials,
-                  style: theme.tiny.copyWith(
-                    color: scheme.secondaryForeground,
-                    fontWeight: FontWeight.w600,
-                  ),
+              ],
+            ),
+          const SizedBox(width: Space.sm),
+          // On a phone the header is the only door: the bell had nothing
+          // behind it, the avatar opens the account sheet, where updates and
+          // sign-out live.
+          GestureDetector(
+            onTap: () => showAccountDialog(context),
+            child: ShadAvatar(
+              null,
+              size: const Size(30, 30),
+              placeholder: Text(
+                member.initials,
+                style: theme.tiny.copyWith(
+                  color: scheme.secondaryForeground,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
