@@ -52,9 +52,58 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
     await tester.pumpWidget(signedInApp(_app()));
-    await tester.pump();
+    final Finder bar = find.byKey(const ValueKey<String>('bar-23 Nov'));
+    // The gate resolves its providers over a couple of frames; stop as soon as
+    // the chart exists so the entrance has only just begun.
+    for (int i = 0; i < 6 && bar.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
 
     expect(tester.takeException(), isNull);
+    // The bars are already at full height on the first frame: no growth.
+    final double firstFrame = tester.getSize(bar).height;
+    await tester.pumpAndSettle();
+    expect(firstFrame, tester.getSize(bar).height);
+    expect(firstFrame, greaterThan(0));
+  });
+
+  testWidgets('the chart grows once when animations are allowed', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(signedInApp(_app()));
+    final Finder bar = find.byKey(const ValueKey<String>('bar-23 Nov'));
+    for (int i = 0; i < 6 && bar.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final double firstFrame = tester.getSize(bar).height;
+    await tester.pumpAndSettle();
+    expect(firstFrame, lessThan(tester.getSize(bar).height));
+  });
+
+  testWidgets('motion switches to zero duration when animations are off', (
+    WidgetTester tester,
+  ) async {
+    late BuildContext captured;
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    await tester.pumpWidget(
+      signedInApp(
+        ShadApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (BuildContext context) {
+              captured = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(Motion.reduced(captured), isTrue);
+    expect(Motion.of(captured, Motion.base), Duration.zero);
   });
 
   testWidgets('the dashboard survives 200 % text scaling', (

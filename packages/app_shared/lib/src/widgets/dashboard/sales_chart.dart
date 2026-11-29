@@ -156,6 +156,9 @@ class _SalesChartState extends State<SalesChart>
                                                 alignment:
                                                     Alignment.bottomCenter,
                                                 child: Container(
+                                                  key: ValueKey<String>(
+                                                    'bar-${points[i].label}',
+                                                  ),
                                                   height:
                                                       bottom *
                                                       points[i].value /
