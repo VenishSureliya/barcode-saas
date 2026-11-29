@@ -26,7 +26,7 @@ class VersionChip extends ConsumerWidget {
 
     if (manifest == null) {
       if (installed == null) return const SizedBox.shrink();
-      return Text('Version $installed', style: theme.tiny);
+      return Text(installed, style: theme.tiny);
     }
 
     final bool dark = theme.brightness == Brightness.dark;
