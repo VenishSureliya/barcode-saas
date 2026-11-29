@@ -52,9 +52,9 @@ void main() {
       ),
     );
 
-    expect(find.text('Version 0.1.0+3'), findsOneWidget);
+    expect(find.text('Installed 0.1.0+3'), findsOneWidget);
     expect(find.text('Faster scanning'), findsOneWidget);
-    expect(find.text('Version 0.1.0 is ready (16.9 MB)'), findsOneWidget);
+    expect(find.text('Version 0.1.0+4 is ready (16.9 MB)'), findsOneWidget);
     expect(find.text('Download and install'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -71,6 +71,7 @@ void main() {
       ),
     );
 
+    expect(find.text('Version 0.1.0+3'), findsOneWidget);
     expect(find.text('Check for updates'), findsOneWidget);
     expect(find.textContaining('Download and install'), findsNothing);
     expect(tester.takeException(), isNull);
