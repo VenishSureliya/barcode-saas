@@ -125,3 +125,48 @@ state. It now exists once, in `scanHistoryProvider`.
 3. Web: `<title>` and `name`/`short_name` in `apps/web/web/manifest.json`.
 4. Dart imports follow package names, so a rename touches every `package:app_core/` import.
    `dart fix` cannot do this - use a search/replace across `lib/` and `test/`.
+
+---
+
+## 7. Interaction rules: three durations, 48 px targets, text that may wrap
+
+**Motion.** `theme/motion.dart` holds the only three durations in the app: 100 ms for
+feedback, 180 ms for state changes and 260 ms for entrances, on the Material standard and
+emphasized curves. Widgets ask for `Motion.of(context, Motion.base)`, which returns
+`Duration.zero` when the platform reports reduced motion, so nothing needs a second
+code path. The revenue chart grows once on entry and then holds still - no loops,
+stagger or shimmer.
+
+**Targets.** Every tappable thing is at least 48x48 logical pixels. That includes text
+links and the version chip, which stays a small pill inside a 48 px target rather than
+growing to button size.
+
+**Text may wrap; it may not clip.** At 200 % scaling, rows with a label and a value
+stack, panels with a title and a trailing control stack their header, and the KPI grid
+drops to one column once `textScalerOf(context).scale(14) > 19`. Buttons use
+`ButtonLabel`, a `Flexible` + `FittedBox(scaleDown)` pair, because `ShadButton`'s inner
+row gives non-flex children unbounded width. `accessibility_test.dart` asserts no
+overflow at 320, 390 and 1280 px.
+
+**What would change our mind:** a motion spec from the owner that needs more than three
+timings, or evidence that stacking hurts more than it helps on the phones this shop
+actually uses.
+
+---
+
+## 8. Contrast: the accent is lifted per surface, and red keeps one meaning
+
+`#07366E` measures 5.6:1 on white but 3.58:1 on the dark `#08111E` background; `#D61C20`
+measures 3.37:1 there. Both fail WCAG AA for text. The palette therefore carries
+`blueOnDark #2E6BBF`, `redOnDark #FF7A7D` (6.9:1) and `linkOnDark #8FB6E6` (8.3:1), and
+screens ask `theme.dangerText` / `theme.link` instead of naming a hex. shadcn draws
+outline and ghost button labels in `primary`, so those two button themes override their
+label colour in dark; without it every secondary button fails AA.
+
+Red stays reserved for a problem or a destructive action and amber for the update chip,
+so a colour never carries meaning on its own. The contrast guideline in
+`accessibility_test.dart` renders the app in both themes and fails on any text pair
+below AA.
+
+**What would change our mind:** a palette that reaches AA on both surfaces without
+extra tokens, or a brand that accepts a documented exception for decorative text.
