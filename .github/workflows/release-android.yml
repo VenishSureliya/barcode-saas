@@ -52,6 +52,25 @@ jobs:
           echo "name=${raw%%+*}" >> "$GITHUB_OUTPUT"
           echo "code=${raw##*+}" >> "$GITHUB_OUTPUT"
 
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::No signing key. A debug-signed APK cannot update an installed release."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > apps/mobile/android/release.jks
+          cat > apps/mobile/android/key.properties <<EOF
+          storeFile=$GITHUB_WORKSPACE/apps/mobile/android/release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
       - name: Build APK
         working-directory: apps/mobile
         env:

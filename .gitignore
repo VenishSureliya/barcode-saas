@@ -23,6 +23,8 @@ apps/mobile/android/.gradle/
 apps/mobile/android/.kotlin/
 apps/mobile/android/local.properties
 apps/mobile/android/key.properties
+apps/mobile/android/*.jks
+apps/mobile/android/*.keystore
 apps/mobile/android/app/*.jks
 apps/mobile/android/app/*.keystore
 

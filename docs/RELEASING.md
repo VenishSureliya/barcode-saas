@@ -80,9 +80,44 @@ different key, so a hijacked download cannot replace the app. It needs
 
 ### Signing
 
-One keystore for the lifetime of the product. Losing it means users must uninstall before
-the next update. Generate it once, store it in GitHub Actions secrets, and keep an offline
-copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
+One keystore for the lifetime of the product. Losing it means every user must uninstall
+before the next update; changing it does the same. The same certificate signs Shorebird
+releases, Tier 2 APKs and anything uploaded to Play.
+
+The key was generated on 2026-11-29 and lives at `D:\stockly-signing\stockly-release.jks`
+(on this machine only; keep an offline copy). Certificate SHA-256:
+
+```
+C9:57:93:62:20:36:A0:D9:DF:83:23:2A:0B:8A:EA:67:41:E9:05:CE:51:DF:9E:E3:D2:A9:6B:FE:41:41:33:67
+```
+
+Alias `stockly`, PKCS#12, RSA 2048, valid ~33 years. `release-android.yml` rebuilds the
+keystore from four repository secrets on every run and refuses to build without them:
+
+| Secret | Contents |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | the `.jks`, base64-encoded |
+| `SIGNING_KEYSTORE_PASSWORD` | store password |
+| `SIGNING_KEY_ALIAS` | `stockly` |
+| `SIGNING_KEY_PASSWORD` | key password (same, PKCS#12) |
+
+For a local release build, write `apps/mobile/android/key.properties` (gitignored) and
+Gradle picks it up; without it the build silently falls back to the debug key, which is
+fine for `flutter run` and useless for updates because a debug key is unique per machine:
+
+```properties
+storeFile=D:\\stockly-signing\\stockly-release.jks
+storePassword=<store password>
+keyAlias=stockly
+keyPassword=<key password>
+```
+
+Check what an APK is signed with:
+
+```powershell
+& "$env:JAVA_HOME\bin\keytool.exe" -printcert -jarfile apps\mobile\build\app\outputs\flutter-apk\app-release.apk
+```
+
 
 ## Size budget
 
