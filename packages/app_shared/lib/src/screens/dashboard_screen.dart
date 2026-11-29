@@ -153,11 +153,12 @@ class _KpiGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        // One column on the narrowest phones, where two 140 px cards would
-        // squeeze a scaled-up metric; two above that, four on desktop.
+        // One column only on the narrowest phones or at 200 % text, where two
+        // 150 px cards would squeeze a scaled-up metric. Otherwise two.
+        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
         final int columns = wide
             ? 4
-            : constraints.maxWidth < 360
+            : constraints.maxWidth < 340 || largeText
             ? 1
             : 2;
         final double cardWidth =

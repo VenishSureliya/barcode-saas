@@ -42,7 +42,13 @@ class BackendMissingScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text('Backend not configured', style: theme.pageTitle),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Backend not configured',
+                      style: theme.pageTitle,
+                    ),
+                  ),
                   const SizedBox(height: Space.sm),
                   Text(
                     'This build has no Supabase credentials, so nobody can sign in. '
@@ -57,12 +63,21 @@ class BackendMissingScreen extends StatelessWidget {
                       color: theme.colorScheme.muted,
                       borderRadius: theme.radius,
                     ),
+                    // Values are placeholders: the real URL and the
+                    // 50-character key have no wrapping point, so they would
+                    // break mid-word on a phone.
                     child: Text(
                       'flutter run \\\n'
-                      '  --dart-define=SUPABASE_URL=https://<ref>.supabase.co \\\n'
-                      '  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_...',
-                      style: theme.tiny,
+                      '  --dart-define=SUPABASE_URL=<url> \\\n'
+                      '  --dart-define=SUPABASE_PUBLISHABLE_KEY=<key>',
+                      style: theme.tiny.copyWith(height: 1.55),
                     ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    'Both values are in the Supabase dashboard, under project '
+                    'settings.',
+                    style: theme.tiny,
                   ),
                 ],
               ),
