@@ -20,8 +20,8 @@ void main() {
 
     expect(find.text('Aurora Wireless Earbuds'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Stocked in'));
-    await tester.tap(find.text('Stocked in'));
+    await tester.ensureVisible(find.text('Stocked'));
+    await tester.tap(find.text('Stocked'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nimbus Office Chair'), findsOneWidget);

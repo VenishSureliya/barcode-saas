@@ -7,6 +7,7 @@ import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/ui/button_label.dart';
 
 /// Email and password, the one door into the app.
 ///
@@ -104,9 +105,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 children: <Widget>[
                   const BrandMark(),
                   const SizedBox(height: Space.xl),
-                  Text(
-                    _creating ? 'Create an account' : 'Sign in',
-                    style: theme.pageTitle,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      _creating ? 'Create an account' : 'Sign in',
+                      style: theme.pageTitle,
+                    ),
                   ),
                   const SizedBox(height: Space.xs),
                   Text(
@@ -116,66 +120,85 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     style: theme.muted,
                   ),
                   const SizedBox(height: Space.lg),
-                  _Field(
-                    label: 'Email',
-                    child: ShadInput(
-                      controller: _email,
-                      placeholder: const Text('you@shop.com'),
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      enabled: !_busy,
-                    ),
-                  ),
-                  const SizedBox(height: Space.md),
-                  _Field(
-                    label: 'Password',
-                    child: ShadInput(
-                      controller: _password,
-                      placeholder: const Text('At least 6 characters'),
-                      obscureText: true,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _submit(),
-                      enabled: !_busy,
+                  AutofillGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _Field(
+                          label: 'Email',
+                          child: ShadInput(
+                            controller: _email,
+                            placeholder: const Text('you@shop.com'),
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autocorrect: false,
+                            autofillHints: const <String>[AutofillHints.email],
+                            enabled: !_busy,
+                          ),
+                        ),
+                        const SizedBox(height: Space.md),
+                        _Field(
+                          label: 'Password',
+                          child: ShadInput(
+                            controller: _password,
+                            placeholder: const Text('At least 6 characters'),
+                            obscureText: true,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: _creating
+                                ? const <String>[AutofillHints.newPassword]
+                                : const <String>[AutofillHints.password],
+                            onSubmitted: (_) => _submit(),
+                            enabled: !_busy,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   if (_error != null) ...<Widget>[
                     const SizedBox(height: Space.md),
-                    Text(
-                      _error!,
-                      style: theme.body.copyWith(
-                        color: theme.colorScheme.destructive,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: theme.body.copyWith(color: theme.dangerText),
                       ),
                     ),
                   ],
                   if (_notice != null) ...<Widget>[
                     const SizedBox(height: Space.md),
-                    Text(_notice!, style: theme.body),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(_notice!, style: theme.body),
+                    ),
                   ],
                   const SizedBox(height: Space.lg),
                   ShadButton(
                     width: double.infinity,
+                    height: 48,
                     onPressed: _busy ? null : _submit,
-                    child: Text(_creating ? 'Create account' : 'Sign in'),
+                    child: ButtonLabel(
+                      _creating ? 'Create account' : 'Sign in',
+                    ),
                   ),
-                  const SizedBox(height: Space.md),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: Space.sm),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text(
                         _creating ? 'Already have an account?' : 'New here?',
                         style: theme.muted,
                       ),
-                      GestureDetector(
-                        onTap: _busy ? null : _toggleMode,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: Text(
-                            _creating ? ' Sign in' : ' Create an account',
-                            style: theme.bodyStrong.copyWith(
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
+                      ShadButton.link(
+                        onPressed: _busy ? null : _toggleMode,
+                        foregroundColor: theme.link,
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.sm,
+                          vertical: Space.sm,
+                        ),
+                        child: ButtonLabel(
+                          _creating ? 'Sign in' : 'Create an account',
                         ),
                       ),
                     ],

@@ -28,10 +28,12 @@ class BrandMark extends StatelessWidget {
             color: theme.colorScheme.primary,
             borderRadius: BorderRadius.circular(size * 0.26),
           ),
-          child: Icon(
-            LucideIcons.boxes,
-            size: size * 0.53,
-            color: theme.colorScheme.primaryForeground,
+          child: ExcludeSemantics(
+            child: Icon(
+              LucideIcons.boxes,
+              size: size * 0.53,
+              color: theme.colorScheme.primaryForeground,
+            ),
           ),
         ),
         const SizedBox(width: Space.md - 2),

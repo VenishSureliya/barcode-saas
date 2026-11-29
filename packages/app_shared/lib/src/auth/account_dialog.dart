@@ -5,6 +5,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../update/update_dialog.dart';
+import '../widgets/ui/button_label.dart';
+import '../widgets/ui/dialog_close_button.dart';
+import '../widgets/ui/initials_avatar.dart';
 import 'auth_providers.dart';
 import 'auth_repository.dart';
 import 'session.dart';
@@ -69,24 +72,25 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
       title: const Text('Your account'),
       description: Text(member.orgName),
       constraints: const BoxConstraints(maxWidth: 380),
+      closeIcon: const DialogCloseButton(),
+      closeIconPosition: ShadPosition.directional(
+        top: 8,
+        end: 8,
+        textDirection: Directionality.of(context),
+      ),
       actions: <Widget>[
-        ShadButton.outline(onPressed: _signOut, child: const Text('Sign out')),
+        ShadButton.outline(
+          height: 48,
+          onPressed: _signOut,
+          child: const ButtonLabel('Sign out'),
+        ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
             children: <Widget>[
-              ShadAvatar(
-                null,
-                size: const Size(38, 38),
-                placeholder: Text(
-                  member.initials,
-                  style: theme.bodyStrong.copyWith(
-                    color: theme.colorScheme.secondaryForeground,
-                  ),
-                ),
-              ),
+              InitialsAvatar(initials: member.initials, size: 38),
               const SizedBox(width: Space.md),
               Expanded(
                 child: Column(
@@ -118,42 +122,50 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
             const SizedBox(height: Space.md),
             if (_code == null)
               ShadButton.outline(
+                height: 48,
                 onPressed: _busy ? null : _createInvite,
-                child: const Text('Create invite code'),
+                child: const ButtonLabel('Create invite code'),
               )
             else
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Space.md,
-                        vertical: Space.sm + 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.muted,
-                        borderRadius: theme.radius,
-                      ),
-                      child: Text(
-                        _code!,
-                        style: theme.bodyStrong.copyWith(letterSpacing: 2),
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Invite code $_code',
+                      excludeSemantics: true,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.md,
+                          vertical: Space.sm + 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.muted,
+                          borderRadius: theme.radius,
+                        ),
+                        child: Text(
+                          _code!,
+                          style: theme.bodyStrong.copyWith(letterSpacing: 2),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: Space.sm),
                   ShadButton.outline(
                     size: ShadButtonSize.sm,
+                    height: 48,
                     onPressed: _copy,
-                    child: Text(_copied ? 'Copied' : 'Copy'),
+                    child: ButtonLabel(_copied ? 'Copied' : 'Copy'),
                   ),
                 ],
               ),
             if (_error != null) ...<Widget>[
               const SizedBox(height: Space.sm),
-              Text(
-                _error!,
-                style: theme.tiny.copyWith(
-                  color: theme.colorScheme.destructive,
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  style: theme.tiny.copyWith(color: theme.dangerText),
                 ),
               ),
             ],

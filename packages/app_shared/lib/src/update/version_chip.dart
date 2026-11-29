@@ -43,16 +43,22 @@ class VersionChip extends ConsumerWidget {
     return Semantics(
       button: true,
       label: label,
+      enabled: !status.isBusy,
+      excludeSemantics: true,
+      onTap: status.isBusy
+          ? null
+          : ref.read(updateStatusProvider.notifier).install,
       child: MouseRegion(
         cursor: status.isBusy
             ? SystemMouseCursors.basic
             : SystemMouseCursors.click,
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: status.isBusy
               ? null
               : ref.read(updateStatusProvider.notifier).install,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(6, 2, 8, 2),
+            padding: const EdgeInsets.fromLTRB(7, 5, 9, 5),
             decoration: BoxDecoration(
               color: surface,
               borderRadius: BorderRadius.circular(999),

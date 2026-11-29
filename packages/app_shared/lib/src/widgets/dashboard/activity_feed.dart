@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../demo/demo_data.dart';
 import '../../theme/app_theme.dart';
+import '../ui/button_label.dart';
 
 /// Recently sold and recently stocked, behind a tab switch.
 class ActivityFeed extends StatefulWidget {
@@ -28,15 +29,17 @@ class _ActivityFeedState extends State<ActivityFeed> {
     return ShadTabs<int>(
       controller: _controller,
       tabs: <ShadTab<int>>[
-        ShadTab<int>(
+        const ShadTab<int>(
           value: 0,
-          content: const _ActivityRows(entries: recentlySold),
-          child: const Text('Recently sold'),
+          height: 48,
+          content: _ActivityRows(entries: recentlySold),
+          child: ButtonLabel('Sold'),
         ),
-        ShadTab<int>(
+        const ShadTab<int>(
           value: 1,
-          content: const _ActivityRows(entries: recentlyStocked),
-          child: const Text('Stocked in'),
+          height: 48,
+          content: _ActivityRows(entries: recentlyStocked),
+          child: ButtonLabel('Stocked'),
         ),
       ],
     );
@@ -73,56 +76,79 @@ class _ActivityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
+    final String direction = entry.inbound ? 'Stocked in' : 'Sold';
+    // At 200 % text the right-hand column no longer fits beside the product,
+    // so amount and time move under it instead of overflowing.
+    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.sm + 2),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: scheme.muted,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              entry.inbound ? LucideIcons.packageCheck : LucideIcons.receipt,
-              size: 15,
-              color: scheme.mutedForeground,
-            ),
-          ),
-          const SizedBox(width: Space.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  entry.title,
-                  style: theme.bodyStrong,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return Semantics(
+      container: true,
+      label:
+          '$direction, ${entry.title}, ${entry.detail}, ${entry.trailing}, '
+          '${entry.time}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.sm + 2),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.muted,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  entry.detail,
-                  style: theme.tiny,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Icon(
+                  entry.inbound
+                      ? LucideIcons.packageCheck
+                      : LucideIcons.receipt,
+                  size: 15,
+                  color: scheme.mutedForeground,
+                ),
+              ),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      entry.title,
+                      style: theme.bodyStrong,
+                      maxLines: stacked ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      entry.detail,
+                      style: theme.tiny,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (stacked) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${entry.trailing} · ${entry.time}',
+                        style: theme.tiny,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (!stacked) ...<Widget>[
+                const SizedBox(width: Space.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(entry.trailing, style: theme.bodyStrong),
+                    const SizedBox(height: 2),
+                    Text(entry.time, style: theme.tiny),
+                  ],
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: Space.sm),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(entry.trailing, style: theme.bodyStrong),
-              const SizedBox(height: 2),
-              Text(entry.time, style: theme.tiny),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -11,6 +11,14 @@ abstract final class BrandColor {
   /// background to read.
   static const Color blueOnDark = Color(0xFF2E6BBF);
 
+  /// Red lifted for dark surfaces. `red` is a fill colour there, not a text
+  /// colour: on `#0E1A2B` it measures 3.37:1, below the 4.5:1 body-text floor.
+  static const Color redOnDark = Color(0xFFFF7A7D);
+
+  /// Blue for links and inline actions on dark surfaces. Same reason as
+  /// [redOnDark]: `blueOnDark` is a button fill, not body text.
+  static const Color linkOnDark = Color(0xFF8FB6E6);
+
   /// An update waiting to install. The only amber in the app, so it reads as
   /// "worth a tap" without borrowing red, which stays reserved for problems.
   static const Color amber = Color(0xFF7A4D00);
@@ -79,6 +87,16 @@ abstract final class AppTheme {
       selection: BrandColor.blueOnDark,
     ),
     radius: radius,
+    // shadcn draws outline and ghost labels in `primary`, which is a button
+    // fill on dark. Use the lighter link blue so the label clears 4.5:1.
+    outlineButtonTheme: const ShadButtonTheme(
+      foregroundColor: BrandColor.linkOnDark,
+      hoverForegroundColor: Color(0xFFE9EEF6),
+    ),
+    ghostButtonTheme: const ShadButtonTheme(
+      foregroundColor: BrandColor.linkOnDark,
+      hoverForegroundColor: Color(0xFFE9EEF6),
+    ),
   );
 }
 
@@ -120,14 +138,31 @@ abstract final class ChartPalette {
 extension DashTypography on ShadThemeData {
   Color get fg => colorScheme.foreground;
 
+  /// Red for text and icons. In dark mode the base brand red is a fill colour
+  /// only; this lifts it to 6.9:1 against the dark card.
+  Color get dangerText => brightness == Brightness.dark
+      ? BrandColor.redOnDark
+      : colorScheme.destructive;
+
+  /// Blue for inline links and text actions, readable on both surfaces.
+  Color get link => brightness == Brightness.dark
+      ? BrandColor.linkOnDark
+      : colorScheme.primary;
+
   TextStyle get pageTitle =>
       textTheme.h2.copyWith(color: fg, letterSpacing: -0.6);
 
   TextStyle get cardTitle =>
       textTheme.large.copyWith(color: fg, fontWeight: FontWeight.w600);
 
-  TextStyle get metric =>
-      textTheme.h3.copyWith(color: fg, fontWeight: FontWeight.w600);
+  /// Headline numbers use tabular figures so 1,248 and 11,998 keep the same
+  /// digit widths while values change.
+  TextStyle get metric => textTheme.h3.copyWith(
+    color: fg,
+    fontWeight: FontWeight.w600,
+    height: 1.05,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  );
 
   TextStyle get body => textTheme.small.copyWith(color: fg);
 
@@ -141,5 +176,6 @@ extension DashTypography on ShadThemeData {
     color: colorScheme.mutedForeground,
     fontSize: 12,
     height: 16 / 12,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 }

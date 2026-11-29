@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/ui/button_label.dart';
+import '../widgets/ui/dialog_close_button.dart';
 import 'update_service.dart';
 
 /// The update prompt: what is new, how big it is, and one button that
@@ -16,10 +18,17 @@ Future<void> showUpdateDialog(BuildContext context) => showShadDialog<void>(
       'Install it now, or later from your account panel.',
     ),
     constraints: const BoxConstraints(maxWidth: 420),
+    closeIcon: const DialogCloseButton(),
+    closeIconPosition: ShadPosition.directional(
+      top: 8,
+      end: 8,
+      textDirection: Directionality.of(context),
+    ),
     actions: <Widget>[
       ShadButton.outline(
+        height: 48,
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Later'),
+        child: const ButtonLabel('Later'),
       ),
     ],
     child: const UpdateCard(),
@@ -58,21 +67,24 @@ class UpdateCard extends ConsumerWidget {
         ),
         if (line.isNotEmpty) ...<Widget>[
           const SizedBox(height: Space.xs),
-          Text(
-            line,
-            style: theme.tiny.copyWith(
-              color: status.phase == UpdatePhase.failed
-                  ? scheme.destructive
-                  : scheme.mutedForeground,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              line,
+              style: theme.tiny.copyWith(
+                color: status.phase == UpdatePhase.failed
+                    ? theme.dangerText
+                    : scheme.mutedForeground,
+              ),
             ),
           ),
         ],
         if (manifest == null) ...<Widget>[
           const SizedBox(height: Space.sm),
           ShadButton.outline(
-            size: ShadButtonSize.sm,
+            height: 48,
             onPressed: status.isBusy ? null : controller.check,
-            child: Text(
+            child: ButtonLabel(
               status.phase == UpdatePhase.checking
                   ? 'Checking'
                   : 'Check for updates',
@@ -87,12 +99,18 @@ class UpdateCard extends ConsumerWidget {
           ],
           if (status.phase == UpdatePhase.downloading) ...<Widget>[
             const SizedBox(height: Space.sm),
-            ShadProgress(value: status.progress, minHeight: 4),
+            ShadProgress(
+              value: status.progress,
+              minHeight: 4,
+              semanticsLabel: 'Download progress',
+              semanticsValue: '${(status.progress * 100).round()} percent',
+            ),
           ],
           const SizedBox(height: Space.md),
           ShadButton(
+            height: 48,
             onPressed: status.isBusy ? null : controller.install,
-            child: Text(
+            child: ButtonLabel(
               status.phase == UpdatePhase.downloading
                   ? 'Downloading ${(status.progress * 100).round()}%'
                   : 'Download and install',

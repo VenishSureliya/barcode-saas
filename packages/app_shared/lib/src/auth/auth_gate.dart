@@ -7,6 +7,7 @@ import '../screens/sign_in_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/ui/button_label.dart';
 import 'auth_providers.dart';
 import 'session.dart';
 
@@ -66,10 +67,14 @@ class _Splash extends StatelessWidget {
             const SizedBox(height: Space.xl),
             const SizedBox(
               width: 180,
-              child: ShadProgress(value: null, minHeight: 4),
+              child: ShadProgress(
+                value: null,
+                minHeight: 4,
+                semanticsLabel: 'Loading',
+              ),
             ),
             const SizedBox(height: Space.md),
-            Text(label, style: theme.tiny),
+            Semantics(liveRegion: true, child: Text(label, style: theme.tiny)),
           ],
         ),
       ),
@@ -97,20 +102,26 @@ class _Broken extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(
-                  LucideIcons.plugZap,
-                  size: 26,
-                  color: theme.colorScheme.destructive,
-                ),
+                Icon(LucideIcons.plugZap, size: 26, color: theme.dangerText),
                 const SizedBox(height: Space.md),
-                Text('Cannot start the app', style: theme.cardTitle),
+                Semantics(
+                  header: true,
+                  child: Text('Cannot start the app', style: theme.cardTitle),
+                ),
                 const SizedBox(height: Space.xs),
-                Text(message, style: theme.muted, textAlign: TextAlign.center),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    style: theme.muted,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
                 const SizedBox(height: Space.lg),
                 ShadButton.outline(
-                  size: ShadButtonSize.sm,
+                  height: 48,
                   onPressed: onRetry,
-                  child: const Text('Try again'),
+                  child: const ButtonLabel('Try again'),
                 ),
               ],
             ),

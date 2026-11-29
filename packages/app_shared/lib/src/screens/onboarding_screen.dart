@@ -8,6 +8,8 @@ import '../auth/auth_repository.dart';
 import '../auth/session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
+import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/button_label.dart';
 
 /// Shown once, between creating a login and belonging to a shop.
 ///
@@ -35,7 +37,10 @@ class OnboardingScreen extends ConsumerWidget {
                 children: <Widget>[
                   const BrandMark(),
                   const SizedBox(height: Space.xl),
-                  Text('One more step', style: theme.pageTitle),
+                  Semantics(
+                    header: true,
+                    child: Text('One more step', style: theme.pageTitle),
+                  ),
                   const SizedBox(height: Space.xs),
                   Text(
                     'Signed in as ${account?.email ?? 'this account'}, but not '
@@ -48,21 +53,21 @@ class OnboardingScreen extends ConsumerWidget {
                   const SizedBox(height: Space.md),
                   const _JoinShopCard(),
                   const SizedBox(height: Space.md),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
                       Text('Wrong account?', style: theme.muted),
-                      GestureDetector(
-                        onTap: () => ref.read(authRepositoryProvider).signOut(),
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: Text(
-                            ' Sign out',
-                            style: theme.bodyStrong.copyWith(
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
+                      ShadButton.link(
+                        onPressed: () =>
+                            ref.read(authRepositoryProvider).signOut(),
+                        foregroundColor: theme.link,
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.sm,
+                          vertical: Space.sm,
                         ),
+                        child: const ButtonLabel('Sign out'),
                       ),
                     ],
                   ),
@@ -142,8 +147,9 @@ class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
         const SizedBox(height: Space.md),
         ShadButton(
           width: double.infinity,
+          height: 48,
           onPressed: _busy ? null : _submit,
-          child: const Text('Create shop'),
+          child: const ButtonLabel('Create shop'),
         ),
       ],
     );
@@ -217,8 +223,9 @@ class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
         const SizedBox(height: Space.md),
         ShadButton.outline(
           width: double.infinity,
+          height: 48,
           onPressed: _busy ? null : _submit,
-          child: const Text('Join shop'),
+          child: const ButtonLabel('Join shop'),
         ),
       ],
     );
@@ -242,26 +249,21 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return Container(
-      padding: const EdgeInsets.all(Space.lg),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.card,
-        border: Border.all(color: theme.colorScheme.border),
-        borderRadius: theme.radius,
-      ),
+    return AppPanel(
+      title: title,
+      subtitle: description,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(title, style: theme.cardTitle),
-          const SizedBox(height: Space.xs),
-          Text(description, style: theme.tiny),
-          const SizedBox(height: Space.md),
           ...children,
           if (error != null) ...<Widget>[
             const SizedBox(height: Space.sm),
-            Text(
-              error!,
-              style: theme.body.copyWith(color: theme.colorScheme.destructive),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                style: theme.body.copyWith(color: theme.dangerText),
+              ),
             ),
           ],
         ],

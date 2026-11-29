@@ -9,6 +9,8 @@ import '../widgets/dashboard/category_breakdown.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
 import '../widgets/dashboard/stat_card.dart';
+import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/button_label.dart';
 
 /// Front-end-only inventory dashboard. Every value comes from `demo_data.dart`.
 class DashboardScreen extends StatelessWidget {
@@ -92,7 +94,10 @@ class _PageHeader extends StatelessWidget {
     final Widget intro = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(greetingFor(DateTime.now()), style: theme.pageTitle),
+        Semantics(
+          header: true,
+          child: Text(greetingFor(DateTime.now()), style: theme.pageTitle),
+        ),
         const SizedBox(height: Space.xs),
         Text(
           "Here's what's moving across your inventory today.",
@@ -103,17 +108,17 @@ class _PageHeader extends StatelessWidget {
 
     final List<Widget> actions = <Widget>[
       ShadButton.outline(
-        size: ShadButtonSize.sm,
+        height: 48,
         leading: const Icon(LucideIcons.calendarDays, size: 15),
         trailing: const Icon(LucideIcons.chevronDown, size: 14),
         onPressed: () {},
-        child: const Text('Last 12 weeks'),
+        child: const ButtonLabel('Last 12 weeks'),
       ),
       ShadButton(
-        size: ShadButtonSize.sm,
+        height: 48,
         leading: const Icon(LucideIcons.plus, size: 15),
         onPressed: () {},
-        child: const Text('Add product'),
+        child: const ButtonLabel('Add product'),
       ),
     ];
 
@@ -148,7 +153,13 @@ class _KpiGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final int columns = wide ? 4 : 2;
+        // One column on the narrowest phones, where two 140 px cards would
+        // squeeze a scaled-up metric; two above that, four on desktop.
+        final int columns = wide
+            ? 4
+            : constraints.maxWidth < 360
+            ? 1
+            : 2;
         final double cardWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
 
@@ -165,54 +176,6 @@ class _KpiGrid extends StatelessWidget {
   }
 }
 
-/// Shared card chrome: title, optional subtitle/trailing, then content.
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.title,
-    required this.subtitle,
-    this.trailing,
-    required this.child,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget? trailing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return ShadCard(
-      padding: const EdgeInsets.all(20),
-      rowMainAxisSize: MainAxisSize.max,
-      columnCrossAxisAlignment: CrossAxisAlignment.stretch,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(title, style: theme.cardTitle),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: theme.tiny),
-                  ],
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: Space.lg),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
 class _RevenuePanel extends StatelessWidget {
   const _RevenuePanel();
 
@@ -220,7 +183,7 @@ class _RevenuePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return _Panel(
+    return AppPanel(
       title: 'Revenue',
       subtitle: 'Weekly, last 12 weeks',
       trailing: const ShadBadge.secondary(
@@ -241,7 +204,7 @@ class _RevenuePanel extends StatelessWidget {
             spacing: Space.sm,
             runSpacing: 2,
             children: <Widget>[
-              Text('₹1.11Cr', style: theme.metric),
+              Text('₹1.07Cr', style: theme.metric),
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text('vs ₹98.6L previous', style: theme.tiny),
@@ -263,7 +226,7 @@ class _CategoryPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return _Panel(
+    return AppPanel(
       title: 'Stock by category',
       subtitle: 'Share of ₹48.7L on hand',
       child: Column(
@@ -271,7 +234,7 @@ class _CategoryPanel extends StatelessWidget {
         children: <Widget>[
           const CategoryBreakdown(),
           const SizedBox(height: Space.sm),
-          const ShadSeparator.horizontal(),
+          const ShadSeparator.horizontal(margin: EdgeInsets.zero),
           const SizedBox(height: Space.sm),
           Text('1,248 SKUs across 5 categories', style: theme.tiny),
         ],
@@ -285,13 +248,13 @@ class _ActivityPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Panel(
+    return AppPanel(
       title: 'Recent activity',
       subtitle: 'Every scan, sale and delivery',
       trailing: ShadButton.ghost(
-        size: ShadButtonSize.sm,
+        height: 48,
         onPressed: () {},
-        child: const Text('View all'),
+        child: const ButtonLabel('View all'),
       ),
       child: const ActivityFeed(),
     );
@@ -303,7 +266,7 @@ class _RestockPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Panel(
+    return AppPanel(
       title: 'Needs restocking',
       subtitle: 'Below reorder point',
       trailing: const ShadBadge.destructive(child: Text('5 products')),
