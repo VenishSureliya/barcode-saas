@@ -49,8 +49,11 @@ class UpdateCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        // "Installed" once a newer build is on offer, so the two versions in
+        // the card can never be mistaken for each other.
         Text(
-          'Version ${status.current?.label ?? '...'}',
+          '${manifest == null ? 'Version' : 'Installed'} '
+          '${status.current?.label ?? '...'}',
           style: theme.bodyStrong,
         ),
         if (line.isNotEmpty) ...<Widget>[
@@ -108,7 +111,8 @@ class UpdateCard extends ConsumerWidget {
       UpdatePhase.checking => 'Checking for updates...',
       UpdatePhase.upToDate => 'You are on the latest version.',
       UpdatePhase.available =>
-        'Version ${status.manifest?.versionName} is ready$weight',
+        'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
+            ' is ready$weight',
       UpdatePhase.downloading => 'Downloading, do not close the app.',
       UpdatePhase.installing => status.message ?? 'Android is installing it.',
       UpdatePhase.failed => status.message ?? 'Could not check for updates.',
