@@ -46,7 +46,12 @@ All of this lives in `.github/workflows/`, and nothing deploys from a feature br
 4. **Native/plugin change** - bump `version` in `apps/mobile/pubspec.yaml`, tag
    `app-v<version>`, and `.github/workflows/release-android.yml` builds the APK, writes
    `latest.json`, and deploys both to the `stockly-releases` Pages site. Phones show
-   "Update available".
+   "Update available". The tag message is copied into `notes`, so write it for the person
+   holding the phone:
+
+   ```powershell
+   git tag -a "app-v0.1.0+5" -m "Faster scanning; the sales screen remembers your last filter"
+   ```
 
 The `stockly-releases` Pages project is created once, not per release. If it is ever
 deleted, recreate it and deploy an empty folder before the next tag:

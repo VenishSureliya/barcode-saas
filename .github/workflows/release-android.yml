@@ -30,6 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Full history, because a shallow fetch turns an annotated tag into a
+          # lightweight one and the tag message - the release notes shown in the
+          # app - would be lost.
+          fetch-depth: 0
 
       - name: Require a tag
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
