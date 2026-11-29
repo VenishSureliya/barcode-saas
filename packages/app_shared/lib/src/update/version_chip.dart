@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import '../widgets/ui/app_pressable.dart';
 import 'update_service.dart';
 
 /// The build number below the wordmark, replaced by an amber chip once a newer
@@ -40,53 +42,54 @@ class VersionChip extends ConsumerWidget {
         ? 'Installing...'
         : 'Update available';
 
-    return Semantics(
-      button: true,
-      label: label,
+    return AppPressable(
+      onTap: () => ref.read(updateStatusProvider.notifier).install(),
       enabled: !status.isBusy,
-      excludeSemantics: true,
-      onTap: status.isBusy
-          ? null
-          : ref.read(updateStatusProvider.notifier).install,
-      child: MouseRegion(
-        cursor: status.isBusy
-            ? SystemMouseCursors.basic
-            : SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: status.isBusy
-              ? null
-              : ref.read(updateStatusProvider.notifier).install,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(7, 5, 9, 5),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: foreground.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(LucideIcons.download, size: 11, color: foreground),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.tiny.copyWith(
-                      color: foreground,
-                      fontSize: 11,
-                      height: 1.3,
-                      fontWeight: FontWeight.w600,
+      label: label,
+      builder: (BuildContext context, PressableState state) {
+        return ConstrainedBox(
+          // The pill is small by design; the target around it is not.
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.standard,
+              padding: const EdgeInsets.fromLTRB(7, 5, 9, 5),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: state.focused
+                      ? theme.colorScheme.ring
+                      : foreground.withValues(alpha: 0.25),
+                  width: state.focused ? 2 : 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(LucideIcons.download, size: 11, color: foreground),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.tiny.copyWith(
+                        color: foreground,
+                        fontSize: 11,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

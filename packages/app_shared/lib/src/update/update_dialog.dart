@@ -13,7 +13,7 @@ import 'update_service.dart';
 Future<void> showUpdateDialog(BuildContext context) => showShadDialog<void>(
   context: context,
   builder: (BuildContext context) => ShadDialog(
-    title: const Text('Update available'),
+    title: Semantics(header: true, child: const Text('Update available')),
     description: const Text(
       'Install it now, or later from your account panel.',
     ),

@@ -69,7 +69,7 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
     if (member == null) return const SizedBox.shrink();
 
     return ShadDialog(
-      title: const Text('Your account'),
+      title: Semantics(header: true, child: const Text('Your account')),
       description: Text(member.orgName),
       constraints: const BoxConstraints(maxWidth: 380),
       closeIcon: const DialogCloseButton(),
@@ -112,7 +112,10 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
             const SizedBox(height: Space.lg),
             const ShadSeparator.horizontal(margin: EdgeInsets.zero),
             const SizedBox(height: Space.lg),
-            Text('Invite a teammate', style: theme.cardTitle),
+            Semantics(
+              header: true,
+              child: Text('Invite a teammate', style: theme.cardTitle),
+            ),
             const SizedBox(height: Space.xs),
             Text(
               'They create a login, then redeem this code. It works once and '
