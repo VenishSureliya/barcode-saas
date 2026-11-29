@@ -54,7 +54,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Version 0.1.0+4'), findsOneWidget);
+    expect(find.text('0.1.0+4'), findsOneWidget);
     expect(find.text('Update available'), findsNothing);
   });
 
