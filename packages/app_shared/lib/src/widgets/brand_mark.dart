@@ -5,10 +5,13 @@ import '../theme/app_theme.dart';
 
 /// The logo tile and wordmark. The only place the brand lockup is drawn.
 class BrandMark extends StatelessWidget {
-  const BrandMark({this.subtitle, this.size = 34, super.key});
+  const BrandMark({this.subtitle, this.footer, this.size = 34, super.key});
 
   /// Second line, usually the shop name. Omitted on narrow screens.
   final String? subtitle;
+
+  /// Under the subtitle, e.g. the build number or an update chip.
+  final Widget? footer;
   final double size;
 
   @override
@@ -50,6 +53,11 @@ class BrandMark extends StatelessWidget {
                   style: theme.tiny,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                ),
+              if (footer != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.xs),
+                  child: footer!,
                 ),
             ],
           ),

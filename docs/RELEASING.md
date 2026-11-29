@@ -79,7 +79,10 @@ full on every release, so the URL never changes:
 
 The app checks on launch and from "Check for updates" in the account panel, compares
 `versionCode`, streams the download, verifies SHA-256 and discards anything that does not
-match, then opens the system installer. Android itself refuses an APK signed with a
+match, then opens the system installer. The build number sits under the wordmark in the
+header and the sidebar; the moment a newer one is published it turns into an amber
+"Update available" chip that runs the same download-then-install in one tap.
+Android itself refuses an APK signed with a
 different key, so a hijacked download cannot replace the app. It needs
 `REQUEST_INSTALL_PACKAGES` and a one-time "Install unknown apps" permission.
 

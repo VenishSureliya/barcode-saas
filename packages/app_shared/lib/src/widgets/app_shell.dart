@@ -7,6 +7,7 @@ import '../auth/session.dart';
 import '../providers/app_providers.dart';
 import '../screens/dashboard_screen.dart';
 import '../theme/app_theme.dart';
+import '../update/version_chip.dart';
 import 'brand_mark.dart';
 
 class _NavItem {
@@ -124,7 +125,10 @@ class _Sidebar extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-            child: BrandMark(subtitle: member.orgName),
+            child: BrandMark(
+              subtitle: member.orgName,
+              footer: const VersionChip(),
+            ),
           ),
           for (int i = 0; i < _nav.length; i++)
             _NavButton(
@@ -358,11 +362,22 @@ class _TopBar extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: Space.sm),
-            Text(
-              'Stockly',
-              style: theme.textTheme.large.copyWith(
-                color: theme.fg,
-                fontWeight: FontWeight.w600,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Stockly',
+                    style: theme.textTheme.large.copyWith(
+                      color: theme.fg,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
+                  ),
+                  const VersionChip(),
+                ],
               ),
             ),
           ] else

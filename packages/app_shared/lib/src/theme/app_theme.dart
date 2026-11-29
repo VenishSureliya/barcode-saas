@@ -10,6 +10,13 @@ abstract final class BrandColor {
   /// Blue lifted for dark surfaces, where `blue` is too close to the
   /// background to read.
   static const Color blueOnDark = Color(0xFF2E6BBF);
+
+  /// An update waiting to install. The only amber in the app, so it reads as
+  /// "worth a tap" without borrowing red, which stays reserved for problems.
+  static const Color amber = Color(0xFF7A4D00);
+  static const Color amberSurface = Color(0xFFFFF1C2);
+  static const Color amberOnDark = Color(0xFFF3C868);
+  static const Color amberSurfaceOnDark = Color(0xFF3B2E0B);
 }
 
 /// The app's single shadcn configuration.

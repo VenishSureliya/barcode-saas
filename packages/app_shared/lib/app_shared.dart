@@ -17,6 +17,7 @@ export 'src/theme/app_theme.dart';
 export 'src/update/app_installer.dart';
 export 'src/update/update_dialog.dart';
 export 'src/update/update_service.dart';
+export 'src/update/version_chip.dart';
 export 'src/widgets/app_shell.dart';
 export 'src/widgets/brand_mark.dart';
 export 'src/widgets/gun_scan_field.dart';
