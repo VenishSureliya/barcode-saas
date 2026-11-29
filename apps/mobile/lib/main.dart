@@ -26,7 +26,9 @@ class MobileApp extends ConsumerWidget {
       title: 'Stockly',
       theme: theme,
       darkTheme: theme,
-      home: backendReady ? const AuthGate() : const BackendMissingScreen(),
+      home: backendReady
+          ? const UpdateWatcher(child: AuthGate())
+          : const BackendMissingScreen(),
     );
   }
 }

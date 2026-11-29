@@ -9,3 +9,5 @@ export 'src/models/scan_event.dart';
 export 'src/services/api_client.dart';
 export 'src/services/keyboard_wedge_parser.dart';
 export 'src/services/scan_service.dart';
+export 'src/update/update_downloader.dart';
+export 'src/update/update_manifest.dart';

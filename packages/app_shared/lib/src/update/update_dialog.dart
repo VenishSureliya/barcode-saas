@@ -1,0 +1,178 @@
+import 'package:app_core/app_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../theme/app_theme.dart';
+import 'update_service.dart';
+
+/// The update prompt: what is new, how big it is, and one button that
+/// downloads and hands the APK to Android.
+Future<void> showUpdateDialog(BuildContext context) => showShadDialog<void>(
+  context: context,
+  builder: (BuildContext context) => ShadDialog(
+    title: const Text('Update available'),
+    description: const Text(
+      'Install it now, or later from your account panel.',
+    ),
+    constraints: const BoxConstraints(maxWidth: 420),
+    actions: <Widget>[
+      ShadButton.outline(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Later'),
+      ),
+    ],
+    child: const UpdateCard(),
+  ),
+);
+
+/// Version, status line and one action. Used in the account panel and in the
+/// update dialog, so there is one place to get the wording right.
+///
+/// One action at a time - "Check for updates" until a manifest is known, then
+/// "Download and install" - so the card fits a 320 px phone without squeezing.
+class UpdateCard extends ConsumerWidget {
+  const UpdateCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+    final UpdateStatus status = ref.watch(updateStatusProvider);
+    if (status.phase == UpdatePhase.unsupported) return const SizedBox.shrink();
+
+    final UpdateController controller = ref.read(updateStatusProvider.notifier);
+    final UpdateManifest? manifest = status.manifest;
+    final String line = _statusLine(status);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          'Version ${status.current?.label ?? '...'}',
+          style: theme.bodyStrong,
+        ),
+        if (line.isNotEmpty) ...<Widget>[
+          const SizedBox(height: Space.xs),
+          Text(
+            line,
+            style: theme.tiny.copyWith(
+              color: status.phase == UpdatePhase.failed
+                  ? scheme.destructive
+                  : scheme.mutedForeground,
+            ),
+          ),
+        ],
+        if (manifest == null) ...<Widget>[
+          const SizedBox(height: Space.sm),
+          ShadButton.outline(
+            size: ShadButtonSize.sm,
+            onPressed: status.isBusy ? null : controller.check,
+            child: Text(
+              status.phase == UpdatePhase.checking
+                  ? 'Checking'
+                  : 'Check for updates',
+            ),
+          ),
+        ],
+        if (manifest != null &&
+            status.phase != UpdatePhase.installing) ...<Widget>[
+          if (manifest.notes.isNotEmpty) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            Text(manifest.notes, style: theme.tiny),
+          ],
+          if (status.phase == UpdatePhase.downloading) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            ShadProgress(value: status.progress, minHeight: 4),
+          ],
+          const SizedBox(height: Space.md),
+          ShadButton(
+            onPressed: status.isBusy ? null : controller.install,
+            child: Text(
+              status.phase == UpdatePhase.downloading
+                  ? 'Downloading ${(status.progress * 100).round()}%'
+                  : 'Download and install',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static String _statusLine(UpdateStatus status) {
+    final String size = status.manifest?.sizeLabel ?? '';
+    final String weight = size.isEmpty ? '' : ' ($size)';
+    return switch (status.phase) {
+      UpdatePhase.unsupported || UpdatePhase.idle => '',
+      UpdatePhase.checking => 'Checking for updates...',
+      UpdatePhase.upToDate => 'You are on the latest version.',
+      UpdatePhase.available =>
+        'Version ${status.manifest?.versionName} is ready$weight',
+      UpdatePhase.downloading => 'Downloading, do not close the app.',
+      UpdatePhase.installing => status.message ?? 'Android is installing it.',
+      UpdatePhase.failed => status.message ?? 'Could not check for updates.',
+    };
+  }
+}
+
+/// Separator plus [UpdateCard], or nothing at all where the updater cannot run,
+/// so the account panel has no dangling divider on the web build.
+class UpdateSection extends ConsumerWidget {
+  const UpdateSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(updateStatusProvider).phase == UpdatePhase.unsupported) {
+      return const SizedBox.shrink();
+    }
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(height: Space.lg),
+        ShadSeparator.horizontal(margin: EdgeInsets.zero),
+        SizedBox(height: Space.lg),
+        UpdateCard(),
+      ],
+    );
+  }
+}
+
+/// Checks once per launch and opens the prompt the first time an update is
+/// found. A dismissal is respected for the rest of the session.
+class UpdateWatcher extends ConsumerStatefulWidget {
+  const UpdateWatcher({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<UpdateWatcher> createState() => _UpdateWatcherState();
+}
+
+class _UpdateWatcherState extends ConsumerState<UpdateWatcher> {
+  bool _prompted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(updateStatusProvider.notifier).check();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<UpdateStatus>(updateStatusProvider, (
+      UpdateStatus? previous,
+      UpdateStatus next,
+    ) {
+      if (_prompted || next.phase != UpdatePhase.available) return;
+      _prompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showUpdateDialog(context);
+      });
+    });
+    return widget.child;
+  }
+}

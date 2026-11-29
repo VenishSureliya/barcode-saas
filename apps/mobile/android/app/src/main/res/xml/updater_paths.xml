@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only place FileProvider may hand out a file: the download cache the
+     updater writes into. Nothing else on disk is reachable this way. -->
+<paths>
+    <cache-path name="updates" path="." />
+</paths>

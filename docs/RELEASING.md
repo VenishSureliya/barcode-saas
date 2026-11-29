@@ -27,7 +27,7 @@ Install once per release. That is an Android policy boundary, not a missing feat
 |---|---|---|---|
 | Database, auth, API | Supabase | 500 MB, 50k MAU, 5 GB egress, 2 projects | pauses after 7 days of low DB activity |
 | Web app | Cloudflare Pages | 500 builds/mo, unlimited bandwidth | needs a Cloudflare account |
-| APK + `latest.json` | Supabase Storage (1 GB) or Cloudflare R2 (10 GB) | public HTTPS bucket | object URLs must be public |
+| APK + `latest.json` | Cloudflare Pages (`stockly-releases`) | free, 25 MiB per file | the 18 MB APK leaves ~7 MB of headroom |
 | Dart patches | Shorebird Hobby | 5,000 patch installs/mo | patches cannot change native code |
 | CI | GitHub Actions | 2,000 min/mo (private repo) | builds use ~5-10 min each |
 
@@ -40,32 +40,43 @@ Paid plans remove the pause but cost $25/month.
 All of this lives in `.github/workflows/`, and nothing deploys from a feature branch.
 
 1. **Pull request** - format, analyze, all tests, web build. No deploy.
-2. **Merge to `main`** - deploy web to Cloudflare Pages, apply Supabase migrations,
-   build the release APK, publish it as a GitHub Release asset, refresh `latest.json`.
+2. **Merge to `main`** - deploy web to Cloudflare Pages and apply Supabase migrations.
 3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
    up on the next launch and run it the launch after.
-4. **Native/plugin change** - bump `versionCode`, tag, let CI build and upload, phones
-   show "Update available".
+4. **Native/plugin change** - bump `version` in `apps/mobile/pubspec.yaml`, tag
+   `app-v<version>`, and `.github/workflows/release-android.yml` builds the APK, writes
+   `latest.json`, and deploys both to the `stockly-releases` Pages site. Phones show
+   "Update available".
+
+The `stockly-releases` Pages project is created once, not per release. If it is ever
+deleted, recreate it and deploy an empty folder before the next tag:
+
+```powershell
+npx wrangler pages project create stockly-releases --production-branch=main
+```
 
 ### Tier 2 update contract
 
-`latest.json`, served over HTTPS next to the APK:
+`latest.json`, served over HTTPS next to the APK. The stable address is
+`https://stockly-releases.pages.dev/latest.json` - a tiny Pages site that is replaced in
+full on every release, so the URL never changes:
 
 ```json
 {
   "versionCode": 42,
   "versionName": "0.4.2",
-  "apkUrl": "https://cdn.example.com/app-0.4.2.apk",
+  "apkUrl": "https://stockly-releases.pages.dev/stockly.apk",
   "sha256": "<hex digest>",
+  "sizeBytes": 17720902,
   "notes": "Adds purchase orders"
 }
 ```
 
-The app checks it on launch (and from a manual "Check for updates"), compares
-`versionCode`, downloads to app storage, verifies SHA-256 and the signing certificate,
-then opens `PackageInstaller`. It also needs `REQUEST_INSTALL_PACKAGES` and a one-time
-"Install unknown apps" permission. A bad or partial download is discarded, never
-installed.
+The app checks on launch and from "Check for updates" in the account panel, compares
+`versionCode`, streams the download, verifies SHA-256 and discards anything that does not
+match, then opens the system installer. Android itself refuses an APK signed with a
+different key, so a hijacked download cannot replace the app. It needs
+`REQUEST_INSTALL_PACKAGES` and a one-time "Install unknown apps" permission.
 
 ### Signing
 
@@ -75,16 +86,22 @@ copy. The same certificate must sign Shorebird releases and Tier 2 APKs.
 
 ## Size budget
 
-The app is a dashboard and a scanner; it has no business being 50 MB. Measured on the
-first Shorebird release (0.1.0+2, arm64):
+The app is a dashboard and a scanner; it has no business being 50 MB. Measured with
+`flutter build apk --release --target-platform android-arm64` on `main`, after
+`supabase_flutter` and the auth layer landed:
 
 | Build | Size | Notes |
 |---|---|---|
 | Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
-| arm64 APK, icon fonts trimmed | **16.4 MB** | ships to the Redmi; `libflutter.so` alone is 11.8 MB |
+| arm64 APK, icon fonts trimmed | **17.8 MB** | 18,703,942 bytes; `libflutter.so` alone is 10.8 MB |
 | Dart patch | ~1 MB | replaces `libapp.so` only |
 
-Where the 16.4 MB goes: engine 11.8, app code 3.7, Android classes 0.5, assets 0.5.
+The first Shorebird release (0.1.0+2, before Supabase) measured 16.4 MB; the in-app
+updater adds 596 bytes to that same build (18,704,538 with it), so it costs nothing
+worth budgeting for. The web bundle grew 6 KB.
+
+Where the 17.8 MB goes: engine 10.8, app code 5.6, Android classes 0.8, assets 0.4
+(plus copies of `libdartjni.so` for the other ABIs that the JNI package always ships).
 
 Rules that keep it there:
 
@@ -103,10 +120,13 @@ Commands:
 
 ```powershell
 # The Supabase values are public and must match between release and patch,
-# otherwise a patched build talks to a different project.
+# otherwise a patched build talks to a different project. The manifest URL is
+# what makes the update button appear; without it the app updates only through
+# Shorebird.
 $defines = @(
   '--dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co',
-  '--dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p'
+  '--dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p',
+  '--dart-define=UPDATE_MANIFEST_URL=https://stockly-releases.pages.dev/latest.json'
 )
 
 # release (once per native change)
@@ -119,7 +139,7 @@ shorebird patch android --release-version=0.1.0+2 `
 ```
 
 Web is different because the browser downloads files on demand. A first visit pulls
-`main.dart.js` (2.7 MB, ~0.8 MB brotli) and CanvasKit (7 MB, cached by the browser); the
+`main.dart.js` (3.0 MB, ~0.9 MB brotli) and CanvasKit (7 MB, cached by the browser); the
 remaining 30 MB in `build/web` is renderer variants no single browser asks for. With
 `--web-content-hash` the filenames change only when their bytes do, so a repeat visitor
 after a deploy downloads the diff, not the app.
@@ -148,7 +168,7 @@ after a deploy downloads the diff, not the app.
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
 | C | CI: PR checks, web deploy, migrations | repo secrets |
 | D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya` |
-| E | Tier 2 updater, signed APK releases, install flow | keystore + storage bucket |
+| E | Tier 2 updater, signed APK releases, install flow | keystore (updater and release workflow are in place) |
 
 Each phase is its own branch and PR. Nothing merges to `main` without approval.
 

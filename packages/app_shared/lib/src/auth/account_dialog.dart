@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../update/update_dialog.dart';
 import 'auth_providers.dart';
 import 'auth_repository.dart';
 import 'session.dart';
@@ -157,6 +158,7 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
               ),
             ],
           ],
+          const UpdateSection(),
         ],
       ),
     );
