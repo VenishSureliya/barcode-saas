@@ -45,6 +45,16 @@ What each release job proves by itself, with no device involved:
 
 A failure there stops the job before anyone is told to update.
 
+Run the same check by hand at any time (it is the same script the jobs call):
+
+```powershell
+$env:MANIFEST_URL='https://stockly-releases.pages.dev/latest.json'
+$env:EXPECTED_CERT_SHA256='c95793622036a0d9df83232a0b8aea6741e905ce51df9ee3d2a96bfe41413367'
+$env:VERSION_CODE='8'
+$env:ANDROID_HOME='D:\dev\android-sdk'   # or set APKSIGNER
+bash scripts/verify-release.sh
+```
+
 **Rolling back without a phone.** A bad Dart patch is rolled back from the console or with
 `shorebird patches rollback --release-version 0.1.0+8`; the phone returns to the previous
 patch on its next launch. A bad native release cannot be undone remotely if the app no
