@@ -46,8 +46,7 @@ jobs:
       - name: Build web
         working-directory: apps/web
         run: >-
-          flutter build web --release --web-content-hash
-          --dart-define=API_BASE_URL=https://example.com
+          flutter build web --release --web-content-hash --no-web-resources-cdn
           --dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co
           --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p
 

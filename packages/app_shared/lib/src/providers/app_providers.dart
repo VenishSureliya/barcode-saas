@@ -26,16 +26,6 @@ final Provider<ScanServiceController> scanServiceProvider =
       return service;
     });
 
-/// Backend client. Auth is wired in through `tokenProvider` when sessions
-/// exist; nothing else in the app needs to know how the token is obtained.
-final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
-  final ApiClient client = ApiClient(
-    baseUrl: ref.watch(appConfigProvider).apiBaseUrl,
-  );
-  ref.onDispose(client.close);
-  return client;
-});
-
 /// Newest-first scan history for the current session.
 final NotifierProvider<ScanHistoryNotifier, List<ScanEvent>>
 scanHistoryProvider = NotifierProvider<ScanHistoryNotifier, List<ScanEvent>>(

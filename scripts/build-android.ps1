@@ -1,12 +1,11 @@
 # Builds the Android client. Use -Release once signing is configured.
-# Usage: .\scripts\build-android.ps1 -ApiBaseUrl https://api.example.com [-Release] `
+# Usage: .\scripts\build-android.ps1 [-Release] `
 #          [-ManifestUrl https://stockly-releases.pages.dev/latest.json]
 #
 # The Supabase values are public by design (they ship inside the APK), so they
 # live here rather than in an untracked file. Without them the app opens on
 # "Backend not configured".
 param(
-  [string]$ApiBaseUrl = 'http://10.0.2.2:8080',
   [string]$SupabaseUrl = 'https://vvudnolnlddzeiybcjbq.supabase.co',
   [string]$SupabasePublishableKey = 'sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p',
   [string]$ManifestUrl = '',
@@ -19,7 +18,6 @@ try {
   # One element per argument: a single string with spaces is passed to the
   # native command as one argument and Flutter ignores the rest.
   $defines = @(
-    "--dart-define=API_BASE_URL=$ApiBaseUrl"
     "--dart-define=SUPABASE_URL=$SupabaseUrl"
     "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SupabasePublishableKey"
   )
