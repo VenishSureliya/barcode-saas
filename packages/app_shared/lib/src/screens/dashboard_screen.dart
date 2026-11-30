@@ -6,13 +6,18 @@ import '../greeting.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/activity_feed.dart';
 import '../widgets/dashboard/category_breakdown.dart';
+import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
-import '../widgets/dashboard/stat_card.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/button_label.dart';
 
 /// Front-end-only inventory dashboard. Every value comes from `demo_data.dart`.
+///
+/// The page is built around one reading order: the week's revenue (the widest
+/// surface, tinted), the numbers behind it (a ledger column), then the two
+/// questions a shopkeeper asks next - how is stock split, and what moved - and
+/// finally what to reorder. Four equal cards would flatten that order.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
@@ -35,40 +40,43 @@ class DashboardScreen extends StatelessWidget {
                 children: <Widget>[
                   _PageHeader(wide: wide),
                   SizedBox(height: wide ? Space.xl : Space.lg),
-                  _KpiGrid(wide: wide, gap: gap),
-                  SizedBox(height: gap),
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Expanded(flex: 2, child: _RevenuePanel()),
+                        Expanded(
+                          flex: 7,
+                          child: const _RevenuePanel(wide: true),
+                        ),
                         SizedBox(width: gap),
-                        const Expanded(child: _CategoryPanel()),
+                        const Expanded(flex: 4, child: _LedgerPanel()),
                       ],
                     )
                   else ...<Widget>[
-                    const _RevenuePanel(),
+                    const _RevenuePanel(wide: false),
                     SizedBox(height: gap),
-                    _CategoryPanel(),
+                    const _LedgerPanel(),
                   ],
                   SizedBox(height: gap),
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
+                        Expanded(child: _CategoryPanel()),
+                        SizedBox(width: gap),
                         Expanded(child: _ActivityPanel()),
-                        SizedBox(width: gap),
-                        Expanded(child: _RestockPanel()),
                       ],
                     )
                   else ...<Widget>[
-                    _ActivityPanel(),
+                    _CategoryPanel(),
                     SizedBox(height: gap),
-                    _RestockPanel(),
+                    _ActivityPanel(),
                   ],
+                  SizedBox(height: gap),
+                  const _RestockPanel(),
                   SizedBox(height: Space.xl),
                   Text(
-                    'Demo data · updated 2 min ago · all amounts in INR',
+                    'Demo data · all amounts in INR',
                     textAlign: TextAlign.center,
                     style: theme.tiny,
                   ),
@@ -90,10 +98,13 @@ class _PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final String today = DateFormat('EEEE, d MMMM').format(DateTime.now());
 
     final Widget intro = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        Text('$today · updated 2 min ago', style: theme.eyebrow),
+        const SizedBox(height: Space.sm),
         Semantics(
           header: true,
           child: Text(greetingFor(DateTime.now()), style: theme.pageTitle),
@@ -143,42 +154,10 @@ class _PageHeader extends StatelessWidget {
   }
 }
 
-class _KpiGrid extends StatelessWidget {
-  const _KpiGrid({required this.wide, required this.gap});
+class _RevenuePanel extends StatelessWidget {
+  const _RevenuePanel({required this.wide});
 
   final bool wide;
-  final double gap;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        // One column only on the narrowest phones or at 200 % text, where two
-        // 150 px cards would squeeze a scaled-up metric. Otherwise two.
-        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
-        final int columns = wide
-            ? 4
-            : constraints.maxWidth < 340 || largeText
-            ? 1
-            : 2;
-        final double cardWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
-
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: <Widget>[
-            for (final Kpi kpi in kpis)
-              SizedBox(width: cardWidth, child: StatCard(kpi)),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _RevenuePanel extends StatelessWidget {
-  const _RevenuePanel();
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +165,8 @@ class _RevenuePanel extends StatelessWidget {
 
     return AppPanel(
       title: 'Revenue',
-      subtitle: 'Weekly, last 12 weeks',
+      eyebrow: 'Last 12 weeks',
+      tone: PanelTone.wash,
       trailing: const ShadBadge.secondary(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -198,24 +178,37 @@ class _RevenuePanel extends StatelessWidget {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: Space.sm,
-            runSpacing: 2,
+            spacing: Space.md,
+            runSpacing: Space.xs,
             children: <Widget>[
-              Text('₹1.07Cr', style: theme.metric),
+              Text('₹1.07Cr', style: theme.hero),
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.only(bottom: 5),
                 child: Text('vs ₹98.6L previous', style: theme.tiny),
               ),
             ],
           ),
           const SizedBox(height: Space.lg),
-          const SalesChart(points: salesTrend),
+          SalesChart(points: salesTrend, plotHeight: wide ? 230 : 170),
         ],
       ),
+    );
+  }
+}
+
+class _LedgerPanel extends StatelessWidget {
+  const _LedgerPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AppPanel(
+      title: 'Shop ledger',
+      eyebrow: 'Live',
+      child: MetricLedger(),
     );
   }
 }
@@ -225,19 +218,26 @@ class _CategoryPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
+    final num onHand = categories.fold<num>(
+      0,
+      (num sum, CategoryStock category) => sum + category.value,
+    );
 
     return AppPanel(
       title: 'Stock by category',
-      subtitle: 'Share of ₹48.7L on hand',
+      subtitle: '${compactMoney(onHand)} on hand · 1,248 SKUs',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const CategoryBreakdown(),
-          const SizedBox(height: Space.sm),
-          const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          const SizedBox(height: Space.sm),
-          Text('1,248 SKUs across 5 categories', style: theme.tiny),
+          const SizedBox(height: Space.lg),
+          ShadButton.outline(
+            width: double.infinity,
+            height: 48,
+            leading: const Icon(LucideIcons.boxes, size: 16),
+            onPressed: () {},
+            child: const ButtonLabel('View inventory'),
+          ),
         ],
       ),
     );
@@ -267,11 +267,11 @@ class _RestockPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppPanel(
+    return const AppPanel(
       title: 'Needs restocking',
-      subtitle: 'Below reorder point',
-      trailing: const ShadBadge.destructive(child: Text('5 products')),
-      child: const RestockList(),
+      subtitle: 'Below their reorder point',
+      trailing: ShadBadge.destructive(child: Text('5 products')),
+      child: RestockList(),
     );
   }
 }

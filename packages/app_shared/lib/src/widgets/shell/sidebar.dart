@@ -45,18 +45,35 @@ class Sidebar extends StatelessWidget {
               footer: const VersionChip(),
             ),
           ),
-          for (int i = 0; i < appDestinations.length; i++)
-            _RailItem(
-              destination: appDestinations[i],
-              active: selected == i,
-              onTap: () => onSelect(i),
-            ),
-          const Spacer(),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.lg),
-            child: _PlanCard(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, Space.xs, 20, Space.sm),
+            child: Text('Workspace', style: theme.eyebrow),
           ),
-          const SizedBox(height: Space.lg),
+          Expanded(
+            // At 200 % text the five destinations and the plan card no longer
+            // fit a laptop-height rail. The list scrolls instead of pushing
+            // the account row off screen; at normal text there is nothing to
+            // scroll, so it looks exactly like a fixed rail.
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (int i = 0; i < appDestinations.length; i++)
+                    _RailItem(
+                      destination: appDestinations[i],
+                      active: selected == i,
+                      onTap: () => onSelect(i),
+                    ),
+                  const SizedBox(height: Space.lg),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: Space.lg),
+                    child: _PlanCard(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.md),
           const ShadSeparator.horizontal(margin: EdgeInsets.zero),
           Padding(
             padding: const EdgeInsets.all(Space.lg),
@@ -119,6 +136,19 @@ class _RailItem extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
+              // A fixed-width slot, so the label does not shift as the
+              // selection moves. The rule is the anchor; the tint is secondary.
+              AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                width: 3,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: active ? scheme.primary : const Color(0x00000000),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(width: Space.sm + 1),
               Icon(destination.icon, size: 17, color: foreground),
               const SizedBox(width: Space.md - 2),
               Expanded(
@@ -157,10 +187,13 @@ class _PlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Text('Plan', style: theme.eyebrow),
+          const SizedBox(height: Space.sm),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               Expanded(child: Text('Free plan', style: theme.bodyStrong)),
-              Text('82%', style: theme.tiny),
+              Text('82%', style: theme.figure.copyWith(fontSize: 15)),
             ],
           ),
           const SizedBox(height: Space.sm),

@@ -149,6 +149,12 @@ extension DashTypography on ShadThemeData {
       ? BrandColor.linkOnDark
       : colorScheme.primary;
 
+  /// A barely-tinted blue surface. Used for the one panel that should lead a
+  /// page, so the eye lands there before it starts reading cards.
+  Color get wash => brightness == Brightness.dark
+      ? const Color(0xFF13253C)
+      : const Color(0xFFEFF4FB);
+
   TextStyle get pageTitle =>
       textTheme.h2.copyWith(color: fg, letterSpacing: -0.6);
 
@@ -176,6 +182,35 @@ extension DashTypography on ShadThemeData {
     color: colorScheme.mutedForeground,
     fontSize: 12,
     height: 16 / 12,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  );
+
+  /// Label above a value: ledger rows and panel eyebrows. Sentence case with
+  /// letter-spacing rather than uppercase, so it stays quiet next to the
+  /// sentence-case copy everywhere else.
+  TextStyle get eyebrow => textTheme.small.copyWith(
+    color: colorScheme.mutedForeground,
+    fontSize: 11,
+    height: 1.4,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.35,
+  );
+
+  /// The one number a screen is built around. Tabular, so a changing value does
+  /// not shift the layout as its digits move.
+  TextStyle get hero => textTheme.h1.copyWith(
+    color: fg,
+    fontWeight: FontWeight.w600,
+    height: 1,
+    letterSpacing: -1.4,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+  );
+
+  /// A number inside a ledger row: fixed-width digits, weight equal to the
+  /// label beside it so the column reads as a column.
+  TextStyle get figure => textTheme.small.copyWith(
+    color: fg,
+    fontWeight: FontWeight.w600,
     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 }

@@ -13,10 +13,14 @@ import '../../theme/motion.dart';
 /// so this is layout instead. The bars grow once on first paint, then stay
 /// still; the whole plot is one semantics node with a written summary, because
 /// a screen reader cannot interrogate painted bars.
+///
+/// The average is drawn as a dashed rule rather than another series: it answers
+/// "is this week normal?" without adding a legend or a second colour.
 class SalesChart extends StatefulWidget {
-  const SalesChart({required this.points, super.key});
+  const SalesChart({required this.points, this.plotHeight = 190, super.key});
 
   final List<SalesPoint> points;
+  final double plotHeight;
 
   @override
   State<SalesChart> createState() => _SalesChartState();
@@ -67,29 +71,29 @@ class _SalesChartState extends State<SalesChart>
       0,
       (num sum, SalesPoint point) => sum + point.value,
     );
+    final num average = total / points.length;
     final SalesPoint best = points.reduce(
       (SalesPoint a, SalesPoint b) => a.value >= b.value ? a : b,
     );
-    final SalesPoint latest = points.last;
 
     // Axis labels grow with the text setting, so the gutter widens and the plot
     // gets a little taller instead of the labels wrapping under themselves.
     final double textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final double axisWidth = (46 * textScale).clamp(46, 96);
-    final double plotHeight = 190 * textScale.clamp(1, 1.35);
+    final double axisWidth = (42 * textScale).clamp(42, 96);
+    final double plotHeight = widget.plotHeight * textScale.clamp(1, 1.35);
 
     return Semantics(
       label: 'Weekly revenue, last ${points.length} weeks',
       value:
-          'Total ${money(total)}. Best week ${best.label} at '
-          '${money(best.value)}. Latest ${latest.label} at '
-          '${money(latest.value)}.',
+          'Total ${money(total)}. Average ${money(average)}. '
+          'Best week ${best.label} at ${money(best.value)}.',
       child: ExcludeSemantics(
         child: RepaintBoundary(
           child: AnimatedBuilder(
             animation: _grow,
             builder: (BuildContext context, Widget? child) {
               return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   SizedBox(
                     height: plotHeight,
@@ -102,9 +106,9 @@ class _SalesChartState extends State<SalesChart>
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: <Widget>[
-                              for (int step = 4; step >= 0; step--)
+                              for (int step = 2; step >= 0; step--)
                                 Text(
-                                  compactMoney(peak * step / 4),
+                                  compactMoney(peak * step / 2),
                                   maxLines: 1,
                                   softWrap: false,
                                   style: theme.tiny.copyWith(fontSize: 11),
@@ -116,28 +120,27 @@ class _SalesChartState extends State<SalesChart>
                         Expanded(
                           child: LayoutBuilder(
                             builder: (BuildContext context, BoxConstraints constraints) {
-                              final double bottom = constraints.maxHeight;
+                              final double height = constraints.maxHeight;
                               return Stack(
                                 children: <Widget>[
-                                  for (int step = 0; step <= 4; step++)
+                                  for (int step = 0; step <= 2; step++)
                                     Positioned(
-                                      top: bottom * step / 4,
+                                      top: height * step / 2,
                                       left: 0,
                                       right: 0,
                                       child: Container(
                                         height: 1,
-                                        color: scheme.border,
+                                        color: step == 2
+                                            ? scheme.border
+                                            : scheme.border.withValues(
+                                                alpha: 0.55,
+                                              ),
                                       ),
                                     ),
-                                  Positioned(
-                                    bottom: 0,
-                                    left: 0,
-                                    right: 0,
-                                    child: Container(
-                                      height: 1,
-                                      color: scheme.input,
-                                    ),
-                                  ),
+                                  // The average sits above the bars as a
+                                  // reference rule: the bars stay solid,
+                                  // and the eye can still see the line it
+                                  // is being compared with.
                                   Row(
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: <Widget>[
@@ -160,19 +163,22 @@ class _SalesChartState extends State<SalesChart>
                                                     'bar-${points[i].label}',
                                                   ),
                                                   height:
-                                                      bottom *
+                                                      height *
                                                       points[i].value /
                                                       peak *
                                                       _grow.value,
                                                   decoration: BoxDecoration(
+                                                    // The current week is
+                                                    // the accent; history
+                                                    // steps back one tone.
                                                     color:
                                                         i == points.length - 1
                                                         ? palette[0]
-                                                        : palette[1],
+                                                        : palette[2],
                                                     borderRadius:
                                                         const BorderRadius.vertical(
                                                           top: Radius.circular(
-                                                            3,
+                                                            4,
                                                           ),
                                                         ),
                                                   ),
@@ -182,6 +188,27 @@ class _SalesChartState extends State<SalesChart>
                                           ),
                                         ),
                                     ],
+                                  ),
+                                  Positioned(
+                                    top: height * (1 - average / peak),
+                                    left: 0,
+                                    right: 0,
+                                    child: _DashedRule(
+                                      color: scheme.mutedForeground.withValues(
+                                        alpha: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: height * (1 - average / peak) - 14,
+                                    left: 0,
+                                    child: Text(
+                                      'avg',
+                                      style: theme.tiny.copyWith(
+                                        fontSize: 10,
+                                        color: scheme.mutedForeground,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               );
@@ -226,6 +253,23 @@ class _SalesChartState extends State<SalesChart>
                           },
                     ),
                   ),
+                  const SizedBox(height: Space.md),
+                  // The dashed rule is only useful if its value is written
+                  // down; these two figures are that sentence.
+                  Wrap(
+                    spacing: Space.lg,
+                    runSpacing: Space.xs,
+                    children: <Widget>[
+                      Text(
+                        'Average ${compactMoney(average)}',
+                        style: theme.tiny,
+                      ),
+                      Text(
+                        'Best ${best.label} · ${compactMoney(best.value)}',
+                        style: theme.tiny,
+                      ),
+                    ],
+                  ),
                 ],
               );
             },
@@ -234,4 +278,37 @@ class _SalesChartState extends State<SalesChart>
       ),
     );
   }
+}
+
+/// A one-pixel rule broken into 3 px dashes.
+class _DashedRule extends StatelessWidget {
+  const _DashedRule({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 1,
+      width: double.infinity,
+      child: CustomPaint(painter: _DashPainter(color)),
+    );
+  }
+}
+
+class _DashPainter extends CustomPainter {
+  const _DashPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()..color = color;
+    for (double x = 0; x < size.width; x += 6) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, 3, 1), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter oldDelegate) => oldDelegate.color != color;
 }

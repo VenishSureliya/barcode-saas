@@ -226,3 +226,37 @@ and their reasons live in the script's docstring.
 **What would change our mind:** a supplied square or 1:1 mark, which would let
 every target use one framing instead of five.
 
+---
+
+## 11. Dashboard: hierarchy, not a card grid
+
+The first dashboard was four equal KPI cards over four equal panels. Every
+surface had the same weight, so nothing led the page and the reader had to scan
+all eight to find out whether anything needed doing. The layout now has a
+reading order:
+
+1. **Revenue** - the widest surface, faintly tinted, because "how did the week
+   go?" is the first question. The chart marks the current week in the accent,
+   puts the average on a dashed rule and writes both the average and the best
+   week underneath, so the plot is never the only way to read it.
+2. **Shop ledger** - the four numbers as rows with right-aligned, tabular
+   figures, the way they would appear on a stock sheet. Label and memo stay
+   left; the movement sits under the value.
+3. **Stock by category** - one part-to-whole ribbon instead of five progress
+   bars, with the exact value and share in a one-column legend.
+4. **Recent activity** - a timeline, because sales and deliveries are a
+   sequence; the tab still separates the two directions.
+5. **Needs restocking** - a full-width queue of tiles rather than a table, so
+   five items are visible at once on a desktop.
+
+Two constraints shaped it. Amber stays reserved for the update chip, so a
+restock tile uses red for empty and a blue cover meter for low; and the meter
+measures what is left, never urgency, so a longer bar cannot mean a worse
+problem. The category ribbon and every ledger and restock row are separate
+semantics sentences, tested in `packages/app_shared/test/dashboard_test.dart`,
+because layout alone is invisible to a screen reader.
+
+**What would change our mind:** real data with more than five categories or a
+second store, where the ribbon and the queue would both need a different
+comparison (stacked over time, or grouped by supplier).
+
