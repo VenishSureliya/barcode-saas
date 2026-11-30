@@ -42,7 +42,7 @@ class BrandMark extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'Stockly',
+                'GStock',
                 style: theme.textTheme.large.copyWith(
                   color: theme.fg,
                   fontWeight: FontWeight.w600,

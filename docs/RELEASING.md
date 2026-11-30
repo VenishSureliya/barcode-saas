@@ -27,7 +27,7 @@ Install once per release. That is an Android policy boundary, not a missing feat
 |---|---|---|---|
 | Database, auth, API | Supabase | 500 MB, 50k MAU, 5 GB egress, 2 projects | pauses after 7 days of low DB activity |
 | Web app | Cloudflare Pages | 500 builds/mo, unlimited bandwidth | needs a Cloudflare account |
-| APK + `latest.json` | Cloudflare Pages (`stockly-releases`) | free, 25 MiB per file | the 18 MB APK leaves ~7 MB of headroom |
+| APK + `latest.json` | Cloudflare Pages (`stockly-releases`) | free, 25 MiB per file | the 17 MB APK leaves ~8 MB of headroom |
 | Dart patches | Shorebird Hobby | 5,000 patch installs/mo | patches cannot change native code |
 | CI | GitHub Actions | 2,000 min/mo (private repo) | builds use ~5-10 min each |
 
@@ -200,6 +200,10 @@ after a deploy downloads the diff, not the app.
 
 ## 2026 caveats
 
+- **Package id.** Up to `0.1.0+6` the APK was `com.placeholder.app_mobile`; from
+  `0.1.0+7` it is `com.gstock.app`. Android treats those as different apps, so install
+  +7 once (the old app's update prompt still works) and then uninstall the old entry.
+  Every later release updates normally.
 - **Shorebird baseline.** The APK currently on the Redmi was built with plain Flutter, so
   it cannot receive patches. We install one Shorebird-built APK (still over USB, once);
   after that Dart updates are OTA.

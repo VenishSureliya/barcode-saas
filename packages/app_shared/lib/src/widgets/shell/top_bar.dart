@@ -164,7 +164,7 @@ class _CompactBrand extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'Stockly',
+                'GStock',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.large.copyWith(

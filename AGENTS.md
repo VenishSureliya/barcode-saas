@@ -1,6 +1,6 @@
 # Project instructions
 
-Monorepo for Stockly: one Flutter codebase that ships as Flutter Web (desktop)
+Monorepo for GStock: one Flutter codebase that ships as Flutter Web (desktop)
 and a native Android app. Read `~/.config/opencode/skill-registry.md` first; it
 is the single source of truth for skill selection. This file only narrows that
 registry to this repository.

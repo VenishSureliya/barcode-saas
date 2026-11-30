@@ -141,7 +141,7 @@ jobs:
               "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
               "sizeBytes": apk.stat().st_size,
               "notes": os.environ.get("NOTES", "").strip()
-                       or "Stockly %s" % os.environ["VERSION_NAME"],
+                       or "GStock %s" % os.environ["VERSION_NAME"],
           }
           pathlib.Path("dist/latest.json").write_text(json.dumps(manifest, indent=2))
           print(json.dumps(manifest, indent=2))

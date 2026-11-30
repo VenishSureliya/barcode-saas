@@ -1,4 +1,4 @@
-package com.placeholder.app_mobile
+package com.gstock.app
 
 import android.content.Intent
 import android.os.Build

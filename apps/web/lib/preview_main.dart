@@ -21,7 +21,7 @@ class _Preview extends ConsumerWidget {
         : AppTheme.light();
 
     return ShadApp(
-      title: 'Stockly preview',
+      title: 'GStock preview',
       theme: theme,
       darkTheme: theme,
       home: const AuthGate(),

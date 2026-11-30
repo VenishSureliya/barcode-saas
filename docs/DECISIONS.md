@@ -170,3 +170,30 @@ below AA.
 
 **What would change our mind:** a palette that reaches AA on both surfaces without
 extra tokens, or a brand that accepts a documented exception for decorative text.
+
+---
+
+## 9. Product name: GStock
+
+The product, launcher label, web title and wordmark are **GStock**. The identifier is
+`com.gstock.app` on both platforms (Android `applicationId` and `namespace`, iOS
+`PRODUCT_BUNDLE_IDENTIFIER`). This replaced `com.placeholder.app_mobile` /
+`com.placeholder.appMobile` at `0.1.0+7`.
+
+Android ties updates to that identifier: the +6 installs are a different app and cannot
+receive +7 as an update. They are replaced once by installing +7 and removing the old
+entry. That is the whole cost of renaming now, and it only grows with installs.
+
+Two kinds of names were deliberately left alone:
+
+- **Internal Dart packages** (`app_core`, `app_shared`, `app_mobile`) are not visible to
+  a customer; renaming them touches every import and the workspace list for no gain.
+- **Live infrastructure** keeps its original name: the Cloudflare Pages projects
+  (`stockly-demo`, `stockly-releases`), the manifest and APK paths compiled into
+  published builds, the Supabase `project_id`, the Shorebird app id and the keystore
+  alias. Changing those is a migration with its own release, not a find-and-replace;
+  the old manifest URL in particular must keep answering or installed phones stop
+  seeing updates.
+
+**What would change our mind:** a registered domain that fixes a different reverse-DNS
+id, or a Play listing that requires a fresh package name.

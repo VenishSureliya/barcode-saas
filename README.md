@@ -1,4 +1,4 @@
-# Scanning SaaS
+# GStock
 
 One codebase, two targets: **Flutter web** for desktop and **native Flutter** for
 Android/iOS. Domain logic, state and widgets are shared; only platform chrome differs.
@@ -90,7 +90,6 @@ nothing: run the four suites above (CI runs them one by one).
 1. **Backend** - auth, shop creation and invites are live on Supabase; the dashboard
    still reads mock data. Schema and RLS are in `supabase/migrations/`.
 2. **Online updates** - plan and required accounts in `docs/RELEASING.md`.
-3. **Name / package id** - the Android package is still `com.placeholder.app_mobile`
-   because changing it makes the next APK a different app: every installed phone
-   must uninstall first. The launcher label is already `Stockly`. Checklist in
-   `docs/DECISIONS.md` §6.
+3. **Package id** - `com.gstock.app` since `0.1.0+7`. The previous installs are
+   `com.placeholder.app_mobile`, which Android treats as a different app: install
+   +7 once, then remove the old one. Later releases update normally.

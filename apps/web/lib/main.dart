@@ -23,7 +23,7 @@ class WebApp extends ConsumerWidget {
         : AppTheme.light();
 
     return ShadApp(
-      title: 'Stockly',
+      title: 'GStock',
       theme: theme,
       darkTheme: theme,
       home: backendReady ? const AuthGate() : const BackendMissingScreen(),

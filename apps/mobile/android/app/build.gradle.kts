@@ -17,7 +17,7 @@ if (keyPropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.placeholder.app_mobile"
+    namespace = "com.gstock.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -32,7 +32,7 @@ android {
         // it costs one uninstall + reinstall per phone, so it is a release
         // decision, not a rename. `namespace` only scopes generated R class
         // names and can change freely.
-        applicationId = "com.placeholder.app_mobile"
+        applicationId = "com.gstock.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

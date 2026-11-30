@@ -1,6 +1,6 @@
 {
-    "name": "Stockly",
-    "short_name": "Stockly",
+    "name": "GStock",
+    "short_name": "GStock",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F8FA",
