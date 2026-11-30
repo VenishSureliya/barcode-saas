@@ -52,6 +52,28 @@ jobs:
             exit 1
           fi
 
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          # The patch is built into the same signed app the release shipped, so
+          # it needs the same key. Without key.properties the Gradle guard stops
+          # the build rather than fall back to the debug key.
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::No signing key. A patch must be built with the key its release was signed with."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > apps/mobile/android/release.jks
+          cat > apps/mobile/android/key.properties <<EOF
+          storeFile=$GITHUB_WORKSPACE/apps/mobile/android/release.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
       - name: Install Shorebird
         uses: shorebirdtech/setup-shorebird@8b1059ddb56a926f0146edf4133cc647775c162f # v1.4.1
 
