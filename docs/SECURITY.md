@@ -39,8 +39,10 @@ third-party requests.
 
 Supabase encrypts its volumes and backups. The access boundary is Row Level
 Security in Postgres, not the client: every table has RLS enabled, `anon` holds
-no table privileges, and inserts are scoped with `current_org_id()`. The ledger
-tables are append-only, enforced by revoked grants as well as by policy, so a
+no table privileges, and inserts are scoped with `current_org_id()`. Ledger
+inserts also prove the product belongs to the caller's shop, and column grants
+make a profile's id and org unchangeable even for its owner. The ledger tables
+are append-only, enforced by revoked grants as well as by policy, so a
 misconfigured policy fails closed.
 
 There is no local business database. Nothing is cached on disk that the server
@@ -75,3 +77,11 @@ until it expires or is revoked.
 End-to-end encryption of shop data. It would push key management onto a shop
 owner with one phone, break server-side reporting and RLS, and protect against a
 threat (a malicious Supabase operator) that this deployment does not face.
+
+## Accepted for now
+
+- **Email confirmation is off.** Anyone can create an account with any address,
+  but every new account starts with an empty shop of its own; joining a real
+  shop needs a 48-bit invite code, so an unverified address reaches no data.
+  Turning confirmation on needs a production SMTP sender, which is its own
+  setup step and a way to lock the owner out if it is wrong.
