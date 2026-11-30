@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The adaptive icon's back layer; matches the art's white. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

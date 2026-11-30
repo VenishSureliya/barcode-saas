@@ -197,3 +197,32 @@ Two kinds of names were deliberately left alone:
 
 **What would change our mind:** a registered domain that fixes a different reverse-DNS
 id, or a Play listing that requires a fresh package name.
+
+---
+
+## 10. App icon: one source, generated per platform
+
+The launcher icon, iOS app icon, web icons and favicon all come from
+`branding/app-icon.png` through `scripts/generate-icons.py`. Nothing under
+`apps/` is hand-edited: five platforms at fifteen sizes drift apart within a
+release or two, and a mismatch between the Android launcher and the home-screen
+web app is visible to the same person on the same desk.
+
+Two choices are worth recording:
+
+- **White, not navy.** The supplied art is a navy mark with a red orbit on white.
+  Inverting it onto a navy tile would read better on some launchers and would
+  also make the red mean "brand" and "problem" in the same session, which §8
+  cannot survive. The tile keeps the art's own ground.
+- **An adaptive icon, not just legacy PNGs.** Android 8+ masks whatever it is
+  given, and the mark is 2:1 — dropped into a legacy slot it gets shrunk again by
+  the launcher. `mipmap-anydpi-v26` puts the mark inside the 66 dp safe zone, so
+  a circle and a squircle both frame it without clipping.
+
+The generator scales the mark per target (80% legacy/iOS/web, 56% adaptive
+foreground, 68% maskable and round) because the safe zones differ; the numbers
+and their reasons live in the script's docstring.
+
+**What would change our mind:** a supplied square or 1:1 mark, which would let
+every target use one framing instead of five.
+
