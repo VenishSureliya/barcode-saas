@@ -1,5 +1,6 @@
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/testing.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -7,6 +8,19 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Widget _app() => ShadApp(theme: AppTheme.light(), home: const AuthGate());
 
 Widget _darkApp() => ShadApp(theme: AppTheme.dark(), home: const AuthGate());
+
+/// The text-field flag sits on a merged child, because the label node is the
+/// merge boundary; walk down to find it.
+bool _containsTextField(SemanticsNode node) {
+  if (node.flagsCollection.isTextField) return true;
+
+  bool found = false;
+  node.visitChildren((SemanticsNode child) {
+    found = _containsTextField(child);
+    return !found;
+  });
+  return found;
+}
 
 void main() {
   testWidgets('dashboard meets the tap-target, label and contrast guidelines', (
@@ -254,6 +268,71 @@ void main() {
     await tester.pumpAndSettle();
 
     await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+    handle.dispose();
+  });
+
+  // A text field without a name is announced as "text box" alone, and the
+  // placeholder disappears behind typed text, so the drawn label has to reach
+  // the field's own semantics node.
+  testWidgets('sign-in fields carry the label drawn above them', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      signedOutApp(ShadApp(theme: AppTheme.light(), home: const AuthGate())),
+    );
+    await tester.pumpAndSettle();
+
+    final List<SemanticsNode> fields = find
+        .byType(ShadInput)
+        .evaluate()
+        .map(
+          (Element element) =>
+              tester.getSemantics(find.byWidget(element.widget)),
+        )
+        .toList();
+
+    expect(fields, hasLength(2));
+    expect(fields[0].label, contains('Email'));
+    expect(fields[1].label, contains('Password'));
+    for (final SemanticsNode node in fields) {
+      expect(_containsTextField(node), isTrue);
+    }
+    // The drawn label is now part of the field, so it must not be announced a
+    // second time as its own node.
+    expect(find.bySemanticsLabel('Email'), findsOneWidget);
+    expect(find.bySemanticsLabel('Password'), findsOneWidget);
+
+    handle.dispose();
+  });
+
+  testWidgets('the invite form names each field', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      onboardingApp(ShadApp(theme: AppTheme.light(), home: const AuthGate())),
+    );
+    await tester.pumpAndSettle();
+
+    final List<String> labels = find
+        .byType(ShadInput)
+        .evaluate()
+        .map(
+          (Element element) =>
+              tester.getSemantics(find.byWidget(element.widget)).label,
+        )
+        .toList();
+
+    expect(labels, hasLength(4));
+    expect(labels[0], contains('Shop name'));
+    expect(labels[1], contains('Your full name'));
+    expect(labels[2], contains('Invite code'));
+    expect(labels[3], contains('Your full name'));
 
     handle.dispose();
   });

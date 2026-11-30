@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../providers/app_providers.dart';
 import '../theme/app_theme.dart';
+import 'ui/field_semantics.dart';
 
 /// Captures keyboard-wedge scanner input.
 ///
@@ -44,13 +45,18 @@ class _GunScanFieldState extends ConsumerState<GunScanField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(widget.label, style: theme.textTheme.small),
+        ExcludeSemantics(
+          child: Text(widget.label, style: theme.textTheme.small),
+        ),
         const SizedBox(height: Space.sm),
-        ShadInput(
-          controller: _controller,
-          autofocus: true,
-          placeholder: const Text('Scan or type a code, then press Enter'),
-          onSubmitted: _submit,
+        FieldSemantics(
+          label: widget.label,
+          child: ShadInput(
+            controller: _controller,
+            autofocus: true,
+            placeholder: const Text('Scan or type a code, then press Enter'),
+            onSubmitted: _submit,
+          ),
         ),
         if (widget.helperText case final String helper) ...<Widget>[
           const SizedBox(height: Space.xs),

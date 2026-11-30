@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/field_semantics.dart';
 
 /// Shown once, between creating a login and belonging to a shop.
 ///
@@ -132,17 +133,23 @@ class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
       description: 'You become the owner and can invite your staff.',
       error: _error,
       children: <Widget>[
-        ShadInput(
-          controller: _shop,
-          placeholder: const Text('Shop name'),
-          enabled: !_busy,
+        FieldSemantics(
+          label: 'Shop name',
+          child: ShadInput(
+            controller: _shop,
+            placeholder: const Text('Shop name'),
+            enabled: !_busy,
+          ),
         ),
         const SizedBox(height: Space.sm),
-        ShadInput(
-          controller: _name,
-          placeholder: const Text('Your full name'),
-          enabled: !_busy,
-          onSubmitted: (_) => _submit(),
+        FieldSemantics(
+          label: 'Your full name',
+          child: ShadInput(
+            controller: _name,
+            placeholder: const Text('Your full name'),
+            enabled: !_busy,
+            onSubmitted: (_) => _submit(),
+          ),
         ),
         const SizedBox(height: Space.md),
         ShadButton(
@@ -207,18 +214,24 @@ class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
       description: 'Ask the owner for a code. It works once.',
       error: _error,
       children: <Widget>[
-        ShadInput(
-          controller: _code,
-          placeholder: const Text('Invite code'),
-          enabled: !_busy,
-          textCapitalization: TextCapitalization.characters,
+        FieldSemantics(
+          label: 'Invite code',
+          child: ShadInput(
+            controller: _code,
+            placeholder: const Text('Invite code'),
+            enabled: !_busy,
+            textCapitalization: TextCapitalization.characters,
+          ),
         ),
         const SizedBox(height: Space.sm),
-        ShadInput(
-          controller: _name,
-          placeholder: const Text('Your full name'),
-          enabled: !_busy,
-          onSubmitted: (_) => _submit(),
+        FieldSemantics(
+          label: 'Your full name',
+          child: ShadInput(
+            controller: _name,
+            placeholder: const Text('Your full name'),
+            enabled: !_busy,
+            onSubmitted: (_) => _submit(),
+          ),
         ),
         const SizedBox(height: Space.md),
         ShadButton.outline(

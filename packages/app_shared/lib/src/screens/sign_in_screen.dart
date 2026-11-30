@@ -8,6 +8,7 @@ import '../auth/auth_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/field_semantics.dart';
 
 /// Email and password, the one door into the app.
 ///
@@ -227,9 +228,11 @@ class _Field extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(label, style: theme.tiny),
+        // The field itself now carries this words for a screen reader; leaving
+        // the visual label in the tree would announce it twice.
+        ExcludeSemantics(child: Text(label, style: theme.tiny)),
         const SizedBox(height: Space.xs + 2),
-        child,
+        FieldSemantics(label: label, child: child),
       ],
     );
   }
