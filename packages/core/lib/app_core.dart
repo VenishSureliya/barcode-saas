@@ -5,8 +5,14 @@
 library;
 
 export 'src/config/app_config.dart';
+export 'src/format/money.dart';
 export 'src/models/scan_event.dart';
 export 'src/services/keyboard_wedge_parser.dart';
 export 'src/services/scan_service.dart';
+export 'src/tenancy/entities.dart';
+export 'src/tenancy/invariants.dart';
+export 'src/tenancy/permissions.dart';
+export 'src/tenancy/requests.dart';
+export 'src/tenancy/role.dart';
 export 'src/update/update_downloader.dart';
 export 'src/update/update_manifest.dart';

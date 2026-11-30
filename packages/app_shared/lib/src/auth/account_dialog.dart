@@ -1,76 +1,43 @@
-﻿import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../providers/app_providers.dart';
+import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../update/update_dialog.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/initials_avatar.dart';
 import 'auth_providers.dart';
-import 'auth_repository.dart';
 import 'session.dart';
 
-/// Who you are, which shop you are in, and the two things you can do here:
-/// hand out an invite code, or sign out.
+/// Who you are, which business you are in, and the things that belong to the
+/// account rather than to a screen: the update check and signing out.
+///
+/// Invite keys are generated on the Team screen, where the people who will use
+/// them are listed, instead of being hidden behind the avatar.
 Future<void> showAccountDialog(BuildContext context) => showShadDialog<void>(
   context: context,
   builder: (BuildContext context) => const _AccountDialog(),
 );
 
-class _AccountDialog extends ConsumerStatefulWidget {
+class _AccountDialog extends ConsumerWidget {
   const _AccountDialog();
 
   @override
-  ConsumerState<_AccountDialog> createState() => _AccountDialogState();
-}
-
-class _AccountDialogState extends ConsumerState<_AccountDialog> {
-  String? _code;
-  String? _error;
-  bool _busy = false;
-  bool _copied = false;
-
-  Future<void> _createInvite() async {
-    final Membership? member = ref.read(membershipProvider).value;
-    if (member == null || _busy) return;
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final String code = await ref
-          .read(authRepositoryProvider)
-          .createInvite(orgId: member.orgId);
-      if (mounted) setState(() => _code = code);
-    } on AuthFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: _code!));
-    if (mounted) setState(() => _copied = true);
-  }
-
-  Future<void> _signOut() async {
-    Navigator.of(context).pop();
-    await ref.read(authRepositoryProvider).signOut();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Membership? member = ref.watch(membershipProvider).value;
-    if (member == null) return const SizedBox.shrink();
+    final Session? session = ref.watch(sessionProvider).value;
+    final Membership? member = ref.watch(currentMembershipProvider);
+    if (session == null || member == null) return const SizedBox.shrink();
+
+    final bool developer =
+        ref.watch(amIPlatformAdminProvider).value ?? false;
 
     return ShadDialog(
       title: Semantics(header: true, child: const Text('Your account')),
-      description: Text(member.orgName),
+      description: Text(member.businessName),
       constraints: const BoxConstraints(maxWidth: 380),
       closeIcon: const DialogCloseButton(),
       closeIconPosition: ShadPosition.directional(
@@ -81,7 +48,10 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
-          onPressed: _signOut,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            await ref.read(authRepositoryProvider).signOut();
+          },
           child: const ButtonLabel('Sign out'),
         ),
       ],
@@ -90,88 +60,65 @@ class _AccountDialogState extends ConsumerState<_AccountDialog> {
         children: <Widget>[
           Row(
             children: <Widget>[
-              InitialsAvatar(initials: member.initials, size: 38),
+              InitialsAvatar(initials: session.initials, size: 38),
               const SizedBox(width: Space.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      member.fullName,
+                      session.fullName,
                       style: theme.bodyStrong,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(member.role.label, style: theme.tiny),
+                    Text(
+                      session.account.email ?? member.role.label,
+                      style: theme.tiny,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-          if (member.canInvite) ...<Widget>[
-            const SizedBox(height: Space.lg),
-            const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-            const SizedBox(height: Space.lg),
-            Semantics(
-              header: true,
-              child: Text('Invite a teammate', style: theme.cardTitle),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              'They create a login, then redeem this code. It works once and '
-              'expires in 14 days.',
-              style: theme.tiny,
-            ),
-            const SizedBox(height: Space.md),
-            if (_code == null)
-              ShadButton.outline(
-                height: 48,
-                onPressed: _busy ? null : _createInvite,
-                child: const ButtonLabel('Create invite code'),
-              )
-            else
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      label: 'Invite code $_code',
-                      excludeSemantics: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.md,
-                          vertical: Space.sm + 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.muted,
-                          borderRadius: theme.radius,
-                        ),
-                        child: Text(
-                          _code!,
-                          style: theme.bodyStrong.copyWith(letterSpacing: 2),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  ShadButton.outline(
-                    size: ShadButtonSize.sm,
-                    height: 48,
-                    onPressed: _copy,
-                    child: ButtonLabel(_copied ? 'Copied' : 'Copy'),
-                  ),
-                ],
-              ),
-            if (_error != null) ...<Widget>[
-              const SizedBox(height: Space.sm),
-              Semantics(
-                liveRegion: true,
+          const SizedBox(height: Space.md),
+          Row(
+            children: <Widget>[
+              ShadBadge.secondary(child: Text(member.role.label)),
+              const SizedBox(width: Space.sm),
+              Expanded(
                 child: Text(
-                  _error!,
-                  style: theme.tiny.copyWith(color: theme.dangerText),
+                  member.businessName,
+                  style: theme.muted,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
+          ),
+          if (session.memberships.length > 1) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            Text(
+              'You belong to ${session.memberships.length} businesses. Switch '
+              'from the business name in the top bar.',
+              style: theme.tiny,
+            ),
+          ],
+          if (developer) ...<Widget>[
+            const SizedBox(height: Space.lg),
+            const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+            const SizedBox(height: Space.lg),
+            ShadButton.outline(
+              height: 48,
+              leading: const Icon(LucideIcons.terminal, size: 15),
+              onPressed: () {
+                Navigator.of(context).pop();
+                ref.read(developerConsoleProvider.notifier).open();
+              },
+              child: const ButtonLabel('Developer console'),
+            ),
           ],
           const UpdateSection(),
         ],

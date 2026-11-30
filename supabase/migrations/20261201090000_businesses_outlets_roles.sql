@@ -366,13 +366,36 @@ as $$
   )
 $$;
 
+-- An owner may read the name of a person who works in one of their businesses.
+-- An employee may not read the team, and nobody may read a stranger: the join
+-- request carries the name it needs.
+create function public.shares_owned_business(person uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1
+      from public.memberships mine
+      join public.memberships theirs on theirs.business_id = mine.business_id
+     where mine.user_id = auth.uid()
+       and mine.active
+       and mine.role = 'owner'
+       and theirs.user_id = person
+  )
+$$;
+
 revoke execute on function public.my_business_ids() from public, anon;
 revoke execute on function public.is_member(uuid) from public, anon;
 revoke execute on function public.is_owner(uuid) from public, anon;
 revoke execute on function public.is_platform_admin() from public, anon;
+revoke execute on function public.shares_owned_business(uuid) from public, anon;
 grant execute on function public.my_business_ids() to authenticated;
 grant execute on function public.is_member(uuid) to authenticated;
 grant execute on function public.is_owner(uuid) to authenticated;
+grant execute on function public.shares_owned_business(uuid) to authenticated;
 
 -- The only thing a client may know about the developer table is whether it is
 -- the developer. It reveals nothing about anyone else.
@@ -414,27 +437,18 @@ create policy businesses_update on public.businesses
 
 create policy profiles_read on public.profiles
   for select to authenticated
-  using (
-    id = auth.uid()
-    or exists (
-      select 1
-        from public.memberships m
-       where m.user_id = profiles.id
-         and m.active
-         and m.business_id in (select public.my_business_ids())
-    )
-  );
+  using (id = auth.uid() or public.shares_owned_business(profiles.id));
 
 create policy profiles_update on public.profiles
   for update to authenticated
   using (id = auth.uid())
   with check (id = auth.uid());
 
--- Memberships are read, never written directly: joining, leaving and
--- deactivation go through the functions below so their invariants hold.
+-- A person always reads their own place. The team list is for owners, so an
+-- employee cannot enumerate colleagues.
 create policy memberships_read on public.memberships
   for select to authenticated
-  using (business_id in (select public.my_business_ids()));
+  using (user_id = auth.uid() or public.is_owner(business_id));
 
 create policy outlets_read on public.outlets
   for select to authenticated
@@ -493,7 +507,10 @@ create policy movements_insert on public.stock_movements
 
 create policy sales_read on public.sales
   for select to authenticated
-  using (business_id in (select public.my_business_ids()));
+  using (
+    business_id in (select public.my_business_ids())
+    and (created_by = auth.uid() or public.is_owner(business_id))
+  );
 
 create policy sales_insert on public.sales
   for insert to authenticated
@@ -515,7 +532,7 @@ create policy sale_items_read on public.sale_items
       select 1
         from public.sales s
        where s.id = sale_items.sale_id
-         and s.business_id in (select public.my_business_ids())
+         and (s.created_by = auth.uid() or public.is_owner(s.business_id))
     )
   );
 
@@ -526,7 +543,7 @@ create policy sale_items_insert on public.sale_items
       select 1
         from public.sales s
        where s.id = sale_items.sale_id
-         and s.business_id in (select public.my_business_ids())
+         and (s.created_by = auth.uid() or public.is_owner(s.business_id))
     )
     and exists (
       select 1
@@ -770,6 +787,74 @@ begin
     'business_name', business_name,
     'role', found_key.role
   );
+end;
+$$;
+
+-- What an invitee can see about their own request. They are not a member yet,
+-- so the business row is unreadable to them under RLS; the name comes from this
+-- definer function instead.
+create function public.my_join_requests()
+returns table (
+  request_id uuid,
+  business_id uuid,
+  business_name text,
+  role public.business_role,
+  status public.request_status,
+  requested_at timestamptz,
+  note text
+)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in first.';
+  end if;
+
+  return query
+  select r.id,
+         r.business_id,
+         b.name,
+         r.role,
+         r.status,
+         r.requested_at,
+         r.note
+    from public.join_requests r
+    join public.businesses b on b.id = r.business_id
+   where r.user_id = auth.uid()
+   order by r.requested_at desc;
+end;
+$$;
+
+create function public.revoke_business_key(key_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  key public.business_keys;
+begin
+  select * into key
+    from public.business_keys k
+   where k.id = key_id
+     for update;
+
+  if not found then
+    raise exception 'That key does not exist.';
+  end if;
+  if not public.is_owner(key.business_id) then
+    raise exception 'Only an owner can revoke a key.';
+  end if;
+  if key.used_at is not null then
+    raise exception 'That key has already been used.';
+  end if;
+
+  update public.business_keys
+     set revoked_at = now()
+   where id = key.id
+     and revoked_at is null;
 end;
 $$;
 
@@ -1232,6 +1317,8 @@ returns table (
   outlet_count bigint,
   owner_count bigint,
   employee_count bigint,
+  owner_names text,
+  outlet_names text,
   last_sale_at timestamptz
 )
 language plpgsql
@@ -1254,6 +1341,19 @@ begin
          (select count(*) from public.outlets o where o.business_id = b.id),
          (select count(*) from public.memberships m where m.business_id = b.id and m.role = 'owner' and m.active),
          (select count(*) from public.memberships m where m.business_id = b.id and m.role = 'employee' and m.active),
+         (
+           select string_agg(p.full_name, ', ' order by p.full_name)
+             from public.memberships m
+             join public.profiles p on p.id = m.user_id
+            where m.business_id = b.id
+              and m.role = 'owner'
+              and m.active
+         ),
+         (
+           select string_agg(o.name, ', ' order by o.name)
+             from public.outlets o
+            where o.business_id = b.id
+         ),
          (select max(s.sold_at) from public.sales s where s.business_id = b.id)
     from public.businesses b
    order by b.created_at desc;
@@ -1488,6 +1588,8 @@ create trigger outlets_audit
 
 revoke execute on function public.create_business(text, text, text) from public, anon;
 revoke execute on function public.redeem_business_key(text, text) from public, anon;
+revoke execute on function public.my_join_requests() from public, anon;
+revoke execute on function public.revoke_business_key(uuid) from public, anon;
 revoke execute on function public.decide_join_request(uuid, boolean, text) from public, anon;
 revoke execute on function public.request_product_change(uuid, public.change_kind, uuid, jsonb) from public, anon;
 revoke execute on function public.decide_change_request(uuid, boolean, text) from public, anon;
@@ -1501,6 +1603,8 @@ revoke execute on function public.admin_decide_leave(uuid, boolean, text) from p
 
 grant execute on function public.create_business(text, text, text) to authenticated;
 grant execute on function public.redeem_business_key(text, text) to authenticated;
+grant execute on function public.my_join_requests() to authenticated;
+grant execute on function public.revoke_business_key(uuid) to authenticated;
 grant execute on function public.decide_join_request(uuid, boolean, text) to authenticated;
 grant execute on function public.request_product_change(uuid, public.change_kind, uuid, jsonb) to authenticated;
 grant execute on function public.decide_change_request(uuid, boolean, text) to authenticated;

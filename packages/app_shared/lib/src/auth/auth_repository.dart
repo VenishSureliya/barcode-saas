@@ -1,4 +1,5 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:app_core/app_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
 import 'session.dart';
 
@@ -12,7 +13,7 @@ class AuthFailure implements Exception {
   String toString() => message;
 }
 
-/// The only place in the app that speaks Supabase.
+/// The only place in the app that speaks Supabase Auth.
 ///
 /// Screens call these methods and show [AuthFailure.message]; no widget ever
 /// handles a [PostgrestException] or an [AuthException].
@@ -24,11 +25,11 @@ class AuthRepository {
   GoTrueClient get _auth => _client.auth;
 
   /// Signed out is `null`. Replays the session restored from disk, so a cold
-  /// start does not flash the sign-in screen for a returning employee.
+  /// start does not flash the sign-in screen for a returning person.
   Stream<Account?> get accounts => _auth.onAuthStateChange.map(
-    (AuthState state) => switch (state.session?.user.email) {
+    (AuthState state) => switch (state.session?.user) {
       null => null,
-      final String email => Account(email: email),
+      final User user => Account(id: user.id, email: user.email),
     },
   );
 
@@ -48,71 +49,99 @@ class AuthRepository {
 
   Future<void> signOut() => _guard(() => _auth.signOut());
 
-  /// Null means the person is signed in but has not joined a shop yet.
-  Future<Membership?> membership() async {
+  /// The person and every business they can act in.
+  ///
+  /// A signed-in account that has never joined anything still returns a
+  /// [Session] with an empty list: that is the onboarding case, not an error.
+  Future<Session?> session() async {
     final User? user = _auth.currentUser;
     if (user == null) return null;
 
     return _guard(() async {
       final Map<String, dynamic>? profile = await _client
           .from('profiles')
-          .select('org_id, full_name, role')
+          .select('full_name')
           .eq('id', user.id)
           .maybeSingle();
-      if (profile == null) return null;
 
-      final Map<String, dynamic>? org = await _client
-          .from('orgs')
-          .select('name')
-          .eq('id', profile['org_id'] as String)
-          .maybeSingle();
+      final List<Map<String, dynamic>> rows = await _client
+          .from('memberships')
+          .select('business_id, role')
+          .eq('user_id', user.id)
+          .eq('active', true);
 
-      return Membership(
-        orgId: profile['org_id'] as String,
-        orgName: org?['name'] as String? ?? 'Your shop',
-        fullName: profile['full_name'] as String,
-        role: MemberRole.parse(profile['role']),
+      final List<Membership> memberships = <Membership>[];
+      if (rows.isNotEmpty) {
+        final List<String> ids = rows
+            .map((Map<String, dynamic> row) => row['business_id'] as String)
+            .toList();
+
+        final List<Map<String, dynamic>> businesses = await _client
+            .from('businesses')
+            .select('id, name')
+            .inFilter('id', ids)
+            .order('name');
+
+        for (final Map<String, dynamic> business in businesses) {
+          final String id = business['id'] as String;
+          final Map<String, dynamic> row = rows.firstWhere(
+            (Map<String, dynamic> candidate) => candidate['business_id'] == id,
+          );
+          memberships.add(
+            Membership(
+              businessId: id,
+              businessName: business['name'] as String,
+              role: BusinessRole.parse(row['role']),
+            ),
+          );
+        }
+      }
+
+      return Session(
+        account: Account(id: user.id, email: user.email),
+        fullName:
+            profile?['full_name'] as String? ?? _nameFromEmail(user.email),
+        memberships: memberships,
       );
     });
   }
 
-  /// First run: creates the shop and makes the caller its owner. The function
-  /// refuses if the caller already has a membership, so it cannot be replayed.
-  Future<void> createOrg({
-    required String shopName,
+  /// First business: the caller becomes its owner, and it starts with one
+  /// outlet so they can sell before opening a second shop.
+  Future<String> createBusiness({
+    required String businessName,
     required String ownerName,
-  }) => _guard(
-    () => _client.rpc(
-      'create_org',
-      params: <String, Object?>{'org_name': shopName, 'owner_name': ownerName},
-    ),
-  );
-
-  /// Joins an existing shop with a one-time code from its owner.
-  Future<void> claimInvite({required String code, required String name}) =>
-      _guard(
-        () => _client.rpc(
-          'claim_invite',
-          params: <String, Object?>{'invite_code': code, 'member_name': name},
-        ),
-      );
-
-  /// A code a teammate can redeem once, valid for 14 days.
-  Future<String> createInvite({
-    required String orgId,
-    MemberRole role = MemberRole.staff,
-    String? email,
+    String? firstOutlet,
   }) => _guard(() async {
-    final Map<String, dynamic> row = await _client
-        .from('invites')
-        .insert(<String, Object?>{
-          'org_id': orgId,
-          'role': role.name,
-          if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
-        })
-        .select('code')
-        .single();
-    return row['code'] as String;
+    final Object? result = await _client.rpc(
+      'create_business',
+      params: <String, Object?>{
+        'business_name': businessName,
+        'owner_name': ownerName,
+        'first_outlet': firstOutlet,
+      },
+    );
+    final Map<String, dynamic> row = _asMap(result);
+    return row['business_id'] as String;
+  });
+
+  /// Redeems a one-time key. The result is a request, not a membership: an
+  /// owner of that business still has to approve it.
+  Future<JoinOutcome> redeemKey({
+    required String code,
+    required String name,
+  }) => _guard(() async {
+    final Object? result = await _client.rpc(
+      'redeem_business_key',
+      params: <String, Object?>{'key_code': code, 'member_name': name},
+    );
+    final Map<String, dynamic> row = _asMap(result);
+    return JoinOutcome(
+      requestId: row['request_id'] as String,
+      businessId: row['business_id'] as String,
+      businessName: row['business_name'] as String,
+      role: BusinessRole.parse(row['role']),
+    );
   });
 
   Future<T> _guard<T>(Future<T> Function() run) async {
@@ -130,6 +159,21 @@ class AuthRepository {
         'Cannot reach the server. Check your connection and try again.',
       );
     }
+  }
+
+  static Map<String, dynamic> _asMap(Object? raw) {
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map<Object?, Object?>) {
+      return raw.map(
+        (Object? key, Object? value) => MapEntry<String, dynamic>('$key', value),
+      );
+    }
+    throw const AuthFailure('The server answered in an unexpected shape.');
+  }
+
+  static String _nameFromEmail(String? email) {
+    if (email == null || !email.contains('@')) return 'You';
+    return email.split('@').first;
   }
 
   static String _readable(String raw) {
@@ -155,4 +199,19 @@ class AuthRepository {
     }
     return raw;
   }
+}
+
+/// What a redeemed key produced.
+class JoinOutcome {
+  const JoinOutcome({
+    required this.requestId,
+    required this.businessId,
+    required this.businessName,
+    required this.role,
+  });
+
+  final String requestId;
+  final String businessId;
+  final String businessName;
+  final BusinessRole role;
 }

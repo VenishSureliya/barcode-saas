@@ -166,6 +166,23 @@ reset role;
 insert into public._fixture (k, v)
 select 'employee_request', id::text from public.join_requests where status = 'pending';
 
+-- Before approval the invitee can read only their own request, with the
+-- business name the RLS policy would otherwise hide.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare mine record;
+begin
+  select * into mine from public.my_join_requests() limit 1;
+  if mine.business_name <> 'Alpha' then
+    raise exception 'the invitee cannot name the business they asked to join (%)', mine.business_name;
+  end if;
+  if mine.status <> 'pending' then
+    raise exception 'the invitee sees status % before a decision', mine.status;
+  end if;
+end $$;
+reset role;
+
 -- A key is one-time, spent on redemption rather than approval.
 set role authenticated;
 set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
@@ -179,6 +196,45 @@ begin
     when raise_exception then null;
   end;
   if succeeded then raise exception 'a spent key was accepted twice'; end if;
+end $$;
+reset role;
+
+-- A revoked key is refused too, and the owner who revoked it is the only one
+-- who can.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.business_keys (business_id, role)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'employee');
+reset role;
+
+insert into public._fixture (k, v)
+select 'revoked_key_id', id::text from public.business_keys
+ where used_at is null and revoked_at is null and role = 'employee'
+ order by created_at desc limit 1;
+
+insert into public._fixture (k, v)
+select 'revoked_key_code', code from public.business_keys
+ where id = (select v::uuid from public._fixture where k = 'revoked_key_id');
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.revoke_business_key((select v::uuid from public._fixture where k = 'revoked_key_id'));
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000d';
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    perform public.redeem_business_key(
+      (select v from public._fixture where k = 'revoked_key_code'), 'Dev'
+    );
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'a revoked key was accepted'; end if;
 end $$;
 reset role;
 
@@ -209,10 +265,17 @@ begin
   end if;
   select count(*) into n from public.products;
   if n <> 1 then raise exception 'an employee should see the catalogue, saw %', n; end if;
+  -- A colleague's sale is not theirs to read; business totals arrive as an
+  -- aggregate instead.
   select count(*) into n from public.sales;
-  if n <> 1 then raise exception 'an employee should see the takings, saw %', n; end if;
+  if n <> 0 then raise exception 'an employee can read a colleague sale, saw %', n; end if;
   select count(*) into n from public.audit_events;
   if n <> 0 then raise exception 'an employee can read the audit log'; end if;
+  -- The team list is owner-only, so they see their own place and no one else.
+  select count(*) into n from public.memberships;
+  if n <> 1 then raise exception 'an employee sees % memberships', n; end if;
+  select count(*) into n from public.profiles;
+  if n <> 1 then raise exception 'an employee sees % profiles', n; end if;
 end $$;
 reset role;
 
@@ -230,10 +293,33 @@ begin
 end $$;
 
 -- Selling is allowed; moving stock between outlets is not.
-insert into public.sales (business_id, outlet_id, total_paise, payment_method)
-select (select v::uuid from public._fixture where k = 'alpha'),
-       (select v::uuid from public._fixture where k = 'alpha_main'),
-       9500, 'card';
+do $$
+declare made_sale uuid;
+begin
+  made_sale := public.record_sale(
+    (select v::uuid from public._fixture where k = 'alpha'),
+    (select v::uuid from public._fixture where k = 'alpha_main'),
+    jsonb_build_array(
+      jsonb_build_object(
+        'product_id', (select v::uuid from public._fixture where k = 'widget'),
+        'qty', 1
+      )
+    ),
+    'card'
+  );
+
+  if made_sale is null then
+    raise exception 'the sale was not recorded';
+  end if;
+  if not exists (select 1 from public.sales where id = made_sale) then
+    raise exception 'the employee cannot read back their own sale';
+  end if;
+  if (select sum(qty_on_hand) from public.product_stock
+       where product_id = (select v::uuid from public._fixture where k = 'widget')
+         and outlet_id = (select v::uuid from public._fixture where k = 'alpha_main')) <> 9 then
+    raise exception 'recording a sale did not move stock';
+  end if;
+end $$;
 
 do $$
 declare succeeded boolean := false;
@@ -317,7 +403,7 @@ begin
    where product_id = (select v::uuid from public._fixture where k = 'widget')
      and outlet_id = (select id from public.outlets where name = 'Alpha Second');
 
-  if at_main <> 6 then raise exception 'source outlet should hold 6, holds %', at_main; end if;
+  if at_main <> 5 then raise exception 'source outlet should hold 5, holds %', at_main; end if;
   if at_second <> 4 then raise exception 'destination outlet should hold 4, holds %', at_second; end if;
 
   select count(*) into rows_with_transfer
@@ -328,6 +414,136 @@ begin
     raise exception 'a transfer should be two ledger rows, found %', rows_with_transfer;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Reports: the owner and the employee read the same totals through functions,
+-- while neither can read a colleague's sale row.
+-- ---------------------------------------------------------------------------
+
+do $$
+declare summary record;
+declare main_row record;
+declare second_row record;
+declare top record;
+declare trend_rows integer;
+begin
+  select * into summary
+    from public.business_summary(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    );
+
+  if summary.revenue_paise <> 18500 then
+    raise exception 'revenue should be 18500, was %', summary.revenue_paise;
+  end if;
+  if summary.cogs_paise <> 8000 then
+    raise exception 'cost of goods should be 8000, was %', summary.cogs_paise;
+  end if;
+  if summary.profit_paise <> 10500 then
+    raise exception 'profit should be 10500, was %', summary.profit_paise;
+  end if;
+  if summary.sale_count <> 2 then
+    raise exception 'sale count should be 2, was %', summary.sale_count;
+  end if;
+  if summary.stock_value_paise <> 36000 then
+    raise exception 'stock value should be 36000, was %', summary.stock_value_paise;
+  end if;
+
+  select * into main_row
+    from public.outlet_comparison(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    )
+   where outlet_name = 'Alpha Main';
+
+  select * into second_row
+    from public.outlet_comparison(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    )
+   where outlet_name = 'Alpha Second';
+
+  if main_row.revenue_paise <> 18500 then
+    raise exception 'Alpha Main revenue should be 18500, was %', main_row.revenue_paise;
+  end if;
+  if second_row.stock_value_paise <> 16000 then
+    raise exception 'Alpha Second stock should be 16000, was %', second_row.stock_value_paise;
+  end if;
+  if main_row.gross_margin_paise <> 10500 then
+    raise exception 'Alpha Main margin should be 10500, was %', main_row.gross_margin_paise;
+  end if;
+
+  select * into top
+    from public.outlet_top_items(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz,
+      5
+    )
+   limit 1;
+
+  if top.qty <> 2 then
+    raise exception 'the top item should have sold 2 units, was %', top.qty;
+  end if;
+
+  select count(*) into trend_rows
+    from public.sales_trend((select v::uuid from public._fixture where k = 'alpha'), 12);
+  if trend_rows <> 12 then
+    raise exception 'the trend should have 12 weeks, had %', trend_rows;
+  end if;
+
+  if not exists (
+    select 1 from public.business_activity(
+      (select v::uuid from public._fixture where k = 'alpha'), 50
+    )
+  ) then
+    raise exception 'the activity feed is empty';
+  end if;
+end $$;
+reset role;
+
+-- An employee reads the same totals but not the owner's feed.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare summary record;
+declare mine record;
+declare succeeded boolean := false;
+begin
+  select * into summary
+    from public.business_summary(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    );
+  if summary.revenue_paise <> 18500 then
+    raise exception 'an employee sees revenue %, expected 18500', summary.revenue_paise;
+  end if;
+
+  select * into mine
+    from public.my_sales_summary(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    );
+  if mine.revenue_paise <> 9500 then
+    raise exception 'an employee own revenue should be 9500, was %', mine.revenue_paise;
+  end if;
+
+  begin
+    perform 1 from public.business_activity(
+      (select v::uuid from public._fixture where k = 'alpha'), 10
+    );
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'an employee can read the activity feed'; end if;
+end $$;
+reset role;
 
 -- An owner cannot use member control as a way to remove another owner.
 do $$
@@ -525,3 +741,4 @@ end $$;
 drop table public._fixture;
 
 rollback;
+

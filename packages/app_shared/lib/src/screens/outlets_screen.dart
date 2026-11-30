@@ -1,0 +1,637 @@
+import 'package:app_core/app_core.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../tenancy/tenancy_providers.dart';
+import '../tenancy/tenancy_repository.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
+import '../widgets/ui/dialog_close_button.dart';
+import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/page_scaffold.dart';
+
+/// The shops in one business.
+///
+/// A business has one catalogue and one set of prices; an outlet is where the
+/// stock and the takings are. Opening, renaming and closing a shop is an owner's
+/// work, and so is moving stock between two of them.
+class OutletsScreen extends ConsumerWidget {
+  const OutletsScreen({required this.role, super.key});
+
+  final BusinessRole role;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
+    final bool owner = role == BusinessRole.owner;
+
+    return PageScaffold(
+      title: 'Outlets',
+      subtitle:
+          'Each outlet holds its own stock and takes its own sales. Prices are '
+          'business-wide.',
+      eyebrow: owner ? 'Owner' : 'Read only',
+      actions: <Widget>[
+        if (owner)
+          ShadButton(
+            height: 48,
+            leading: const Icon(LucideIcons.plus, size: 15),
+            onPressed: () => _openOutletForm(context),
+            child: const ButtonLabel('Add outlet'),
+          ),
+      ],
+      children: <Widget>[
+        AsyncContent<List<Outlet>>(
+          value: outlets,
+          height: 260,
+          onRetry: () => ref.invalidate(outletsProvider),
+          builder: (List<Outlet> all) {
+            if (all.isEmpty) {
+              return const EmptyState(
+                title: 'No outlets yet',
+                body: 'Open the first shop in this business.',
+                icon: LucideIcons.store,
+              );
+            }
+            return _OutletList(outlets: all, owner: owner);
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openOutletForm(BuildContext context, [Outlet? outlet]) {
+    return showShadDialog<void>(
+      context: context,
+      builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
+    );
+  }
+}
+
+class _OutletList extends ConsumerWidget {
+  const _OutletList({required this.outlets, required this.owner});
+
+  final List<Outlet> outlets;
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<OutletSnapshot> snapshots =
+        ref.watch(outletComparisonProvider).value ??
+        const <OutletSnapshot>[];
+    final Map<String, OutletSnapshot> byId = <String, OutletSnapshot>{
+      for (final OutletSnapshot snapshot in snapshots)
+        snapshot.outletId: snapshot,
+    };
+
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < outlets.length; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          _OutletRow(
+            outlet: outlets[i],
+            snapshot: byId[outlets[i].id],
+            owner: owner,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _OutletRow extends ConsumerWidget {
+  const _OutletRow({
+    required this.outlet,
+    required this.snapshot,
+    required this.owner,
+  });
+
+  final Outlet outlet;
+  final OutletSnapshot? snapshot;
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final OutletSnapshot? data = snapshot;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        outlet.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodyStrong,
+                      ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    if (!outlet.active)
+                      ShadBadge.secondary(child: const Text('Closed')),
+                  ],
+                ),
+                if (outlet.address case final String address)
+                  Text(address, style: theme.tiny),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: Space.lg,
+                  runSpacing: 2,
+                  children: <Widget>[
+                    Text(
+                      data == null
+                          ? 'Stock value unavailable'
+                          : '${formatPaise(data.stockValuePaise)} stock',
+                      style: theme.tiny,
+                    ),
+                    if (data != null && data.lowStockCount > 0)
+                      Text(
+                        '${data.lowStockCount} below reorder',
+                        style: theme.tiny.copyWith(color: theme.dangerText),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (owner && outlet.active) ...<Widget>[
+            ShadButton.outline(
+              height: 48,
+              leading: const Icon(LucideIcons.arrowLeftRight, size: 15),
+              onPressed: () => _openTransfer(context, outlet),
+              child: const ButtonLabel('Transfer'),
+            ),
+            const SizedBox(width: Space.sm),
+            Semantics(
+              label: 'Edit ${outlet.name}',
+              child: ShadIconButton.ghost(
+                width: 48,
+                height: 48,
+                icon: Icon(
+                  LucideIcons.pencil,
+                  size: 16,
+                  color: theme.colorScheme.mutedForeground,
+                ),
+                onPressed: () => _openForm(context, outlet),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openForm(BuildContext context, Outlet outlet) {
+    return showShadDialog<void>(
+      context: context,
+      builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
+    );
+  }
+
+  Future<void> _openTransfer(BuildContext context, Outlet from) {
+    return showShadDialog<void>(
+      context: context,
+      builder: (BuildContext context) => _TransferDialog(from: from),
+    );
+  }
+}
+
+class _OutletFormDialog extends ConsumerStatefulWidget {
+  const _OutletFormDialog({this.outlet});
+
+  final Outlet? outlet;
+
+  @override
+  ConsumerState<_OutletFormDialog> createState() => _OutletFormDialogState();
+}
+
+class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.outlet?.name ?? '',
+  );
+  late final TextEditingController _address = TextEditingController(
+    text: widget.outlet?.address ?? '',
+  );
+  bool _active = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _active = widget.outlet?.active ?? true;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final String name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Give the outlet a name.');
+      return;
+    }
+
+    final String? businessId = ref.read(businessIdProvider);
+    if (businessId == null) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final TenancyRepository repo = ref.read(tenancyRepositoryProvider);
+      final String? address = _address.text.trim().isEmpty
+          ? null
+          : _address.text.trim();
+
+      if (widget.outlet == null) {
+        await repo.addOutlet(
+          businessId: businessId,
+          name: name,
+          address: address,
+        );
+      } else {
+        await repo.updateOutlet(
+          widget.outlet!.id,
+          name: name,
+          address: address,
+          active: _active,
+        );
+      }
+
+      refreshBusiness(ref);
+      if (mounted) Navigator.of(context).pop();
+    } on TenancyFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool creating = widget.outlet == null;
+
+    return ShadDialog(
+      title: Semantics(
+        header: true,
+        child: Text(creating ? 'Add an outlet' : 'Edit outlet'),
+      ),
+      description: Text(
+        creating
+            ? 'Stock and sales are counted here from the first day.'
+            : 'Closing an outlet keeps its history and hides it from the till.',
+      ),
+      constraints: const BoxConstraints(maxWidth: 420),
+      closeIcon: const DialogCloseButton(),
+      closeIconPosition: ShadPosition.directional(
+        top: 8,
+        end: 8,
+        textDirection: Directionality.of(context),
+      ),
+      actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const ButtonLabel('Cancel'),
+        ),
+        ShadButton(
+          height: 48,
+          onPressed: _busy ? null : _submit,
+          child: ButtonLabel(creating ? 'Open outlet' : 'Save'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          FieldSemantics(
+            label: 'Outlet name',
+            child: ShadInput(
+              controller: _name,
+              placeholder: const Text('Outlet name'),
+              enabled: !_busy,
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          FieldSemantics(
+            label: 'Address',
+            child: ShadInput(
+              controller: _address,
+              placeholder: const Text('Address (optional)'),
+              enabled: !_busy,
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          if (!creating) ...<Widget>[
+            const SizedBox(height: Space.md),
+            MergeSemantics(
+              child: Semantics(
+                label: 'Outlet is open',
+                child: ShadSwitch(
+                  value: _active,
+                  onChanged: _busy
+                      ? null
+                      : (bool value) => setState(() => _active = value),
+                ),
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              _active
+                  ? 'Open: it appears at the till and in reports.'
+                  : 'Closed: history stays, but nobody can sell from it.',
+              style: theme.tiny,
+            ),
+          ],
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: theme.body.copyWith(color: theme.dangerText),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TransferDialog extends ConsumerStatefulWidget {
+  const _TransferDialog({required this.from});
+
+  final Outlet from;
+
+  @override
+  ConsumerState<_TransferDialog> createState() => _TransferDialogState();
+}
+
+class _TransferDialogState extends ConsumerState<_TransferDialog> {
+  final TextEditingController _search = TextEditingController();
+  final TextEditingController _qty = TextEditingController(text: '1');
+  final TextEditingController _note = TextEditingController();
+  String _query = '';
+  Product? _product;
+  String? _toOutletId;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _qty.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_product == null) {
+      setState(() => _error = 'Pick the product to move.');
+      return;
+    }
+    if (_toOutletId == null) {
+      setState(() => _error = 'Pick the outlet it is going to.');
+      return;
+    }
+    final double? qty = double.tryParse(_qty.text.trim());
+    if (qty == null || qty <= 0) {
+      setState(() => _error = 'Enter a quantity above zero.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      await ref
+          .read(tenancyRepositoryProvider)
+          .transferStock(
+            productId: _product!.id,
+            fromOutlet: widget.from.id,
+            toOutlet: _toOutletId!,
+            qty: qty,
+            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          );
+      refreshBusiness(ref);
+      if (mounted) Navigator.of(context).pop();
+    } on TenancyFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final List<Outlet> outlets =
+        ref.watch(outletsProvider).value ?? const <Outlet>[];
+    final List<Outlet> targets = outlets
+        .where(
+          (Outlet outlet) => outlet.id != widget.from.id && outlet.active,
+        )
+        .toList();
+    final List<Product> products =
+        ref.watch(productsProvider).value ?? const <Product>[];
+    final List<StockLevel> stock =
+        ref.watch(stockLevelsProvider).value ?? const <StockLevel>[];
+    final Map<String, double> here = <String, double>{
+      for (final StockLevel level in stock)
+        if (level.outletId == widget.from.id) level.productId: level.qty,
+    };
+    final List<Product> shown = (products
+            .where((Product product) => product.active)
+            .where(
+              (Product product) =>
+                  _query.isEmpty ||
+                  product.name.toLowerCase().contains(_query) ||
+                  product.sku.toLowerCase().contains(_query),
+            )
+            .toList())
+        ..sort(
+          (Product a, Product b) => (here[b.id] ?? 0).compareTo(
+            here[a.id] ?? 0,
+          ),
+        );
+
+    return ShadDialog(
+      title: Semantics(header: true, child: const Text('Move stock')),
+      description: Text('From ${widget.from.name} to another outlet.'),
+      constraints: const BoxConstraints(maxWidth: 520),
+      closeIcon: const DialogCloseButton(),
+      closeIconPosition: ShadPosition.directional(
+        top: 8,
+        end: 8,
+        textDirection: Directionality.of(context),
+      ),
+      scrollable: true,
+      actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const ButtonLabel('Cancel'),
+        ),
+        ShadButton(
+          height: 48,
+          onPressed: _busy ? null : _submit,
+          child: ButtonLabel(_busy ? 'Moving…' : 'Move stock'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text('Product', style: theme.eyebrow),
+          const SizedBox(height: Space.sm),
+          ShadInput(
+            controller: _search,
+            leading: const Icon(LucideIcons.search, size: 15),
+            placeholder: const Text('Search name or SKU'),
+            onChanged: (String value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: Space.xs),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: SingleChildScrollView(
+              child: Column(
+                children: <Widget>[
+                  for (final Product product in shown)
+                    ShadButton.ghost(
+                      height: 48,
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _product = product),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            _product?.id == product.id
+                                ? LucideIcons.circleCheck
+                                : LucideIcons.circle,
+                            size: 16,
+                            color: _product?.id == product.id
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.mutedForeground,
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: Text(
+                              product.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.start,
+                              style: theme.body,
+                            ),
+                          ),
+                          Text(
+                            '${formatQty(here[product.id] ?? 0)} here',
+                            style: theme.tiny,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          Text('To', style: theme.eyebrow),
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: <Widget>[
+              for (final Outlet outlet in targets)
+                outlet.id == _toOutletId
+                    ? ShadButton(
+                        height: 48,
+                        onPressed: () {},
+                        child: ButtonLabel(outlet.name),
+                      )
+                    : ShadButton.outline(
+                        height: 48,
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _toOutletId = outlet.id),
+                        child: ButtonLabel(outlet.name),
+                      ),
+            ],
+          ),
+          if (targets.isEmpty) ...<Widget>[
+            const SizedBox(height: Space.xs),
+            Text(
+              'There is no other open outlet to move stock to.',
+              style: theme.tiny.copyWith(color: theme.dangerText),
+            ),
+          ],
+          const SizedBox(height: Space.md),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FieldSemantics(
+                  label: 'Quantity',
+                  child: ShadInput(
+                    controller: _qty,
+                    placeholder: const Text('Quantity'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    enabled: !_busy,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                flex: 2,
+                child: FieldSemantics(
+                  label: 'Note',
+                  child: ShadInput(
+                    controller: _note,
+                    placeholder: const Text('Note (optional)'),
+                    enabled: !_busy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (_error != null) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: theme.body.copyWith(color: theme.dangerText),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -14,25 +14,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sign in'), findsWidgets);
-    expect(find.text('Stock value'), findsNothing);
+    expect(find.text('Needs restocking'), findsNothing);
   });
 
-  testWidgets('signed in without a shop lands on onboarding', (
+  testWidgets('signed in without a business lands on onboarding', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(onboardingApp(_gate()));
     await tester.pumpAndSettle();
 
     expect(find.text('One more step'), findsOneWidget);
-    expect(find.text('Start your shop'), findsOneWidget);
-    expect(find.text('Join a shop'), findsOneWidget);
+    expect(find.text('Open a business'), findsOneWidget);
+    expect(find.text('Join with a key'), findsOneWidget);
   });
 
   testWidgets('a member lands on the dashboard', (WidgetTester tester) async {
     await tester.pumpWidget(signedInApp(_gate()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Shop ledger'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
   });
 }

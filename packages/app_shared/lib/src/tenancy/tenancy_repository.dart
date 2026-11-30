@@ -1,0 +1,967 @@
+import 'package:app_core/app_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Something the person can fix, in words they can act on.
+class TenancyFailure implements Exception {
+  const TenancyFailure(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// One product and the stock on hand across every outlet.
+class StockOnHand {
+  const StockOnHand({required this.product, required this.qty});
+
+  final Product product;
+  final double qty;
+}
+
+/// Everything the dashboard needs, in one read.
+class DashboardData {
+  const DashboardData({
+    required this.today,
+    required this.month,
+    required this.trend,
+    required this.outlets,
+    required this.lowStock,
+    required this.activity,
+    required this.pendingApprovals,
+    this.mineToday,
+    this.mineMonth,
+  });
+
+  final BusinessSummary today;
+  final BusinessSummary month;
+  final PersonSummary? mineToday;
+  final PersonSummary? mineMonth;
+  final List<TrendPoint> trend;
+  final List<OutletSnapshot> outlets;
+  final List<StockOnHand> lowStock;
+  final List<ActivityEvent> activity;
+  final int pendingApprovals;
+}
+
+/// Every Supabase call that is not authentication.
+///
+/// Screens never build a Postgrest query. Each method either returns a domain
+/// object or a [TenancyFailure] whose message a person can act on.
+class TenancyRepository {
+  TenancyRepository(this._client);
+
+  final SupabaseClient _client;
+
+  // --- reads -----------------------------------------------------------------
+
+  Future<List<Outlet>> outlets(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('outlets')
+        .select('id, business_id, name, address, active')
+        .eq('business_id', businessId)
+        .order('name');
+    return rows.map(_outlet).toList();
+  });
+
+  Future<List<Member>> team(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('memberships')
+        .select('id, user_id, role, active, created_at')
+        .eq('business_id', businessId)
+        .order('created_at');
+
+    final List<String> userIds = rows
+        .map((Map<String, dynamic> row) => row['user_id'] as String)
+        .toList();
+    final Map<String, String> names = <String, String>{};
+    if (userIds.isNotEmpty) {
+      final List<Map<String, dynamic>> profiles = await _client
+          .from('profiles')
+          .select('id, full_name')
+          .inFilter('id', userIds);
+      for (final Map<String, dynamic> profile in profiles) {
+        names[profile['id'] as String] = profile['full_name'] as String;
+      }
+    }
+
+    return rows.map((Map<String, dynamic> row) {
+      final String userId = row['user_id'] as String;
+      return Member(
+        membershipId: row['id'] as String,
+        userId: userId,
+        fullName: names[userId] ?? 'Someone',
+        role: BusinessRole.parse(row['role']),
+        active: row['active'] as bool,
+        joinedAt: _date(row['created_at']),
+      );
+    }).toList();
+  });
+
+  Future<List<Product>> products(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('products')
+        .select(
+          'id, business_id, sku, barcode, name, category, unit, '
+          'cost_paise, price_paise, reorder_point, active, created_at',
+        )
+        .eq('business_id', businessId)
+        .order('name');
+    return rows.map(_product).toList();
+  });
+
+  Future<List<StockLevel>> stockLevels(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('product_stock')
+        .select('product_id, outlet_id, qty_on_hand')
+        .eq('business_id', businessId);
+    return rows
+        .map(
+          (Map<String, dynamic> row) => StockLevel(
+            productId: row['product_id'] as String,
+            outletId: row['outlet_id'] as String,
+            qty: _decimal(row['qty_on_hand']),
+          ),
+        )
+        .toList();
+  });
+
+  Future<List<JoinRequest>> joinRequests(String businessId) =>
+      _guard(() async {
+        final List<Map<String, dynamic>> rows = await _client
+            .from('join_requests')
+            .select(
+              'id, business_id, user_id, member_name, role, status, '
+              'requested_at, note',
+            )
+            .eq('business_id', businessId)
+            .eq('status', 'pending')
+            .order('requested_at');
+        return rows.map(_joinRequest).toList();
+      });
+
+  /// The caller's own requests, readable before they are a member.
+  Future<List<JoinRequest>> myJoinRequests() => _guard(() async {
+    final Object? raw = await _client.rpc('my_join_requests');
+    return _rows(raw).map((Map<String, dynamic> row) {
+      return JoinRequest(
+        id: row['request_id'] as String,
+        businessId: row['business_id'] as String,
+        businessName: row['business_name'] as String? ?? '',
+        userId: '',
+        memberName: '',
+        role: BusinessRole.parse(row['role']),
+        status: RequestStatus.parse(row['status']),
+        requestedAt: _date(row['requested_at']),
+        note: row['note'] as String?,
+      );
+    }).toList();
+  });
+
+  Future<List<ChangeRequest>> changeRequests(
+    String businessId, {
+    String? requestedBy,
+  }) => _guard(() async {
+    var query = _client
+        .from('change_requests')
+        .select(
+          'id, business_id, product_id, kind, payload, requested_by, '
+          'status, requested_at, note',
+        )
+        .eq('business_id', businessId);
+    query = requestedBy != null
+        ? query.eq('requested_by', requestedBy)
+        : query.eq('status', 'pending');
+    final List<Map<String, dynamic>> rows = await query.order('requested_at');
+
+    final Set<String> userIds = rows
+        .map((Map<String, dynamic> row) => row['requested_by'] as String)
+        .toSet();
+    final Map<String, String> names = <String, String>{};
+    if (userIds.isNotEmpty) {
+      final List<Map<String, dynamic>> profiles = await _client
+          .from('profiles')
+          .select('id, full_name')
+          .inFilter('id', userIds.toList());
+      for (final Map<String, dynamic> profile in profiles) {
+        names[profile['id'] as String] = profile['full_name'] as String;
+      }
+    }
+
+    return rows.map((Map<String, dynamic> row) {
+      final String requester = row['requested_by'] as String;
+      return ChangeRequest(
+        id: row['id'] as String,
+        businessId: row['business_id'] as String,
+        productId: row['product_id'] as String?,
+        kind: ChangeKind.parse(row['kind']),
+        payload: _map(row['payload']),
+        requestedBy: requester,
+        requesterName: names[requester],
+        status: RequestStatus.parse(row['status']),
+        requestedAt: _date(row['requested_at']),
+        note: row['note'] as String?,
+      );
+    }).toList();
+  });
+
+  Future<List<BusinessKey>> businessKeys(String businessId) =>
+      _guard(() async {
+        final List<Map<String, dynamic>> rows = await _client
+            .from('business_keys')
+            .select('id, code, role, created_at, expires_at, revoked_at, used_at')
+            .eq('business_id', businessId)
+            .isFilter('used_at', null)
+            .order('created_at', ascending: false);
+        return rows
+            .map(
+              (Map<String, dynamic> row) => BusinessKey(
+                id: row['id'] as String,
+                code: row['code'] as String,
+                role: BusinessRole.parse(row['role']),
+                createdAt: _date(row['created_at']),
+                expiresAt: _date(row['expires_at']),
+                revoked: row['revoked_at'] != null,
+              ),
+            )
+            .toList();
+      });
+
+  Future<List<LeaveRequest>> leaveRequests(String businessId) =>
+      _guard(() async {
+        final List<Map<String, dynamic>> rows = await _client
+            .from('leave_requests')
+            .select('id, business_id, user_id, status, requested_at')
+            .eq('business_id', businessId)
+            .order('requested_at', ascending: false);
+        return rows
+            .map(
+              (Map<String, dynamic> row) => LeaveRequest(
+                id: row['id'] as String,
+                businessId: row['business_id'] as String,
+                businessName: '',
+                userId: row['user_id'] as String,
+                memberName: '',
+                status: RequestStatus.parse(row['status']),
+                requestedAt: _date(row['requested_at']),
+              ),
+            )
+            .toList();
+      });
+
+  Future<DashboardData> dashboard({
+    required String businessId,
+    required BusinessRole role,
+  }) => _guard(() async {
+    final DateTime now = DateTime.now();
+    final DateTime todayStart = DateTime(now.year, now.month, now.day);
+    final DateTime monthStart = DateTime(now.year, now.month);
+    final DateTime until = now.add(const Duration(seconds: 1));
+
+    // An owner's feed is refused to an employee by the database, so it must not
+    // be part of a `Future.wait` that would then fail as a whole.
+    final bool isOwner = role == BusinessRole.owner;
+
+    final List<Future<Object?>> reads = <Future<Object?>>[
+      _client.rpc(
+        'business_summary',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': todayStart.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+        },
+      ),
+      _client.rpc(
+        'business_summary',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': monthStart.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+        },
+      ),
+      _client.rpc(
+        'my_sales_summary',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': todayStart.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+        },
+      ),
+      _client.rpc(
+        'my_sales_summary',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': monthStart.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+        },
+      ),
+      _client.rpc(
+        'sales_trend',
+        params: <String, Object?>{'p_business': businessId, 'p_weeks': 12},
+      ),
+      _client.rpc(
+        'outlet_comparison',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': monthStart.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+        },
+      ),
+    ];
+
+    final List<Object?> results = await Future.wait(reads);
+
+    final BusinessSummary today = _summary(_first(results[0]));
+    final BusinessSummary month = _summary(_first(results[1]));
+    final PersonSummary mineToday = _personSummary(_first(results[2]));
+    final PersonSummary mineMonth = _personSummary(_first(results[3]));
+    final List<TrendPoint> trend = _rows(results[4])
+        .map(
+          (Map<String, dynamic> row) => TrendPoint(
+            weekStart: _date(row['week_start']),
+            revenuePaise: _int(row['revenue_paise']),
+          ),
+        )
+        .toList();
+    final List<OutletSnapshot> outlets = _rows(results[5])
+        .map(_outletSnapshot)
+        .toList();
+
+    final List<StockOnHand> lowStock = await _lowStock(businessId);
+    final int pending = isOwner ? await _pendingApprovals(businessId) : 0;
+    final List<ActivityEvent> feed = isOwner
+        ? await activity(businessId)
+        : const <ActivityEvent>[];
+
+    return DashboardData(
+      today: today,
+      month: month,
+      mineToday: role == BusinessRole.employee ? mineToday : null,
+      mineMonth: role == BusinessRole.employee ? mineMonth : null,
+      trend: trend,
+      outlets: outlets,
+      lowStock: lowStock,
+      activity: feed,
+      pendingApprovals: pending,
+    );
+  });
+
+  Future<List<OutletSnapshot>> outletComparison({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+    int topItems = 5,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'outlet_comparison',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_since': since.toUtc().toIso8601String(),
+        'p_until': until.toUtc().toIso8601String(),
+      },
+    );
+    final List<OutletSnapshot> rows = _rows(raw)
+        .map(_outletSnapshot)
+        .toList();
+
+    final List<OutletSnapshot> withItems = <OutletSnapshot>[];
+    for (final OutletSnapshot outlet in rows) {
+      final Object? topRaw = await _client.rpc(
+        'outlet_top_items',
+        params: <String, Object?>{
+          'p_business': businessId,
+          'p_since': since.toUtc().toIso8601String(),
+          'p_until': until.toUtc().toIso8601String(),
+          'p_limit': topItems,
+        },
+      );
+      final List<SoldItem> sold = _rows(topRaw)
+          .where(
+            (Map<String, dynamic> row) =>
+                row['outlet_id'] == outlet.outletId,
+          )
+          .map(
+            (Map<String, dynamic> row) => SoldItem(
+              productId: row['product_id'] as String,
+              name: row['product_name'] as String,
+              qty: _decimal(row['qty']),
+              revenuePaise: _int(row['revenue_paise']),
+            ),
+          )
+          .toList();
+      withItems.add(
+        OutletSnapshot(
+          outletId: outlet.outletId,
+          name: outlet.name,
+          revenuePaise: outlet.revenuePaise,
+          saleCount: outlet.saleCount,
+          itemsSold: outlet.itemsSold,
+          cogsPaise: outlet.cogsPaise,
+          stockValuePaise: outlet.stockValuePaise,
+          lowStockCount: outlet.lowStockCount,
+          topItems: sold,
+        ),
+      );
+    }
+    return withItems;
+  });
+
+  Future<List<ActivityEvent>> activity(String businessId) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'business_activity',
+      params: <String, Object?>{'p_business': businessId, 'p_limit': 80},
+    );
+    return _rows(raw).map(_activity).toList();
+  });
+
+  Future<List<Map<String, dynamic>>> mySales(String businessId) =>
+      _guard(() async {
+        return await _client
+            .from('sales')
+            .select('id, outlet_id, total_paise, payment_method, sold_at')
+            .eq('business_id', businessId)
+            .order('sold_at', ascending: false)
+            .limit(25);
+      });
+
+  // --- business and membership actions ---------------------------------------
+
+  Future<String> createKey(String businessId, BusinessRole role) =>
+      _guard(() async {
+        final Map<String, dynamic> row = await _client
+            .from('business_keys')
+            .insert(<String, Object?>{
+              'business_id': businessId,
+              'role': role.name,
+            })
+            .select('code')
+            .single();
+        return row['code'] as String;
+      });
+
+  Future<void> revokeKey(String keyId) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'revoke_business_key',
+      params: <String, Object?>{'key_id': keyId},
+    );
+  });
+
+  Future<void> decideJoin(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'decide_join_request',
+      params: <String, Object?>{
+        'request_id': requestId,
+        'approve': approve,
+        'decision_note': note,
+      },
+    );
+  });
+
+  Future<void> setMemberActive(String membershipId, bool active) =>
+      _guard(() async {
+        await _client.rpc<dynamic>(
+          'set_member_active',
+          params: <String, Object?>{
+            'membership_id': membershipId,
+            'make_active': active,
+          },
+        );
+      });
+
+  Future<void> requestLeave(String businessId) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'request_leave',
+      params: <String, Object?>{'business_id': businessId},
+    );
+  });
+
+  Future<void> deleteBusiness(String businessId) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'delete_business',
+      params: <String, Object?>{'business_id': businessId},
+    );
+  });
+
+  // --- catalogue -------------------------------------------------------------
+
+  Future<void> createProduct({
+    required String businessId,
+    required ProductDraft draft,
+  }) => _guard(() async {
+    await _client.from('products').insert(<String, Object?>{
+      'business_id': businessId,
+      ...draft.toRow(),
+    });
+  });
+
+  Future<void> updateProduct(String productId, ProductDraft draft) =>
+      _guard(() async {
+        await _client
+            .from('products')
+            .update(draft.toRow())
+            .eq('id', productId);
+      });
+
+  Future<void> deactivateProduct(String productId) => _guard(() async {
+    await _client
+        .from('products')
+        .update(<String, Object?>{'active': false})
+        .eq('id', productId);
+  });
+
+  Future<String> requestProductChange({
+    required String businessId,
+    required ChangeKind kind,
+    String? productId,
+    ProductDraft? draft,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'request_product_change',
+      params: <String, Object?>{
+        'business_id': businessId,
+        'kind': kind.name,
+        'product_id': productId,
+        'payload': draft?.toRow() ?? <String, Object?>{},
+      },
+    );
+    return raw as String;
+  });
+
+  Future<void> decideChange(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'decide_change_request',
+      params: <String, Object?>{
+        'request_id': requestId,
+        'approve': approve,
+        'decision_note': note,
+      },
+    );
+  });
+
+  // --- outlets and stock -----------------------------------------------------
+
+  Future<void> addOutlet({
+    required String businessId,
+    required String name,
+    String? address,
+  }) => _guard(() async {
+    await _client.from('outlets').insert(<String, Object?>{
+      'business_id': businessId,
+      'name': name,
+      'address': address,
+    });
+  });
+
+  Future<void> updateOutlet(
+    String outletId, {
+    required String name,
+    String? address,
+    required bool active,
+  }) => _guard(() async {
+    await _client
+        .from('outlets')
+        .update(<String, Object?>{
+          'name': name,
+          'address': address,
+          'active': active,
+        })
+        .eq('id', outletId);
+  });
+
+  Future<void> transferStock({
+    required String productId,
+    required String fromOutlet,
+    required String toOutlet,
+    required double qty,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'transfer_stock',
+      params: <String, Object?>{
+        'product_id': productId,
+        'from_outlet': fromOutlet,
+        'to_outlet': toOutlet,
+        'qty': qty,
+        'note': note,
+      },
+    );
+  });
+
+  Future<void> recordStock({
+    required String businessId,
+    required String outletId,
+    required String productId,
+    required String kind,
+    required double qty,
+    int? costPaise,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'record_stock',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_outlet': outletId,
+        'p_product': productId,
+        'p_kind': kind,
+        'p_qty': qty,
+        'p_unit_cost': costPaise,
+        'p_note': note,
+      },
+    );
+  });
+
+  Future<void> recordSale({
+    required String businessId,
+    required String outletId,
+    required List<SaleLineDraft> lines,
+    String? paymentMethod,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'record_sale',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_outlet': outletId,
+        'p_lines': lines
+            .map((SaleLineDraft line) => line.toJson())
+            .toList(),
+        'p_payment_method': paymentMethod,
+      },
+    );
+  });
+
+  // --- developer -------------------------------------------------------------
+
+  Future<bool> amIPlatformAdmin() => _guard(() async {
+    final Object? raw = await _client.rpc('am_i_platform_admin');
+    return raw == true;
+  });
+
+  Future<List<BusinessDirectoryEntry>> developerDirectory() => _guard(() async {
+    final Object? raw = await _client.rpc('admin_business_directory');
+    return _rows(raw)
+        .map(
+          (Map<String, dynamic> row) => BusinessDirectoryEntry(
+            businessId: row['business_id'] as String,
+            name: row['name'] as String,
+            createdAt: _date(row['created_at']),
+            deletedAt: _maybeDate(row['deleted_at']),
+            outletCount: _int(row['outlet_count']),
+            ownerCount: _int(row['owner_count']),
+            employeeCount: _int(row['employee_count']),
+            ownerNames: row['owner_names'] as String? ?? 'Nobody',
+            outletNames: row['outlet_names'] as String? ?? 'None',
+            lastSaleAt: _maybeDate(row['last_sale_at']),
+          ),
+        )
+        .toList();
+  });
+
+  Future<List<LeaveRequest>> developerLeaveQueue() => _guard(() async {
+    final Object? raw = await _client.rpc('admin_leave_requests');
+    return _rows(raw)
+        .map(
+          (Map<String, dynamic> row) => LeaveRequest(
+            id: row['request_id'] as String,
+            businessId: row['business_id'] as String,
+            businessName: row['business_name'] as String,
+            userId: row['user_id'] as String,
+            memberName: row['member_name'] as String? ?? 'An owner',
+            status: RequestStatus.pending,
+            requestedAt: _date(row['requested_at']),
+          ),
+        )
+        .toList();
+  });
+
+  Future<void> decideLeave(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'admin_decide_leave',
+      params: <String, Object?>{
+        'request_id': requestId,
+        'approve': approve,
+        'decision_note': note,
+      },
+    );
+  });
+
+  // --- internals -------------------------------------------------------------
+
+  Future<List<StockOnHand>> _lowStock(String businessId) async {
+    final List<Product> products = await this.products(businessId);
+    final List<StockLevel> stock = await stockLevels(businessId);
+    final Map<String, double> totals = <String, double>{};
+    for (final StockLevel level in stock) {
+      totals[level.productId] = (totals[level.productId] ?? 0) + level.qty;
+    }
+    final List<StockOnHand> low = products
+        .where((Product product) => product.active)
+        .map(
+          (Product product) => StockOnHand(
+            product: product,
+            qty: totals[product.id] ?? 0,
+          ),
+        )
+        .where(
+          (StockOnHand item) => item.qty <= item.product.reorderPoint,
+        )
+        .toList()
+      ..sort(
+        (StockOnHand a, StockOnHand b) => a.qty.compareTo(b.qty),
+      );
+    return low.take(6).toList();
+  }
+
+  Future<int> _pendingApprovals(String businessId) async {
+    final List<Map<String, dynamic>> joins = await _client
+        .from('join_requests')
+        .select('id')
+        .eq('business_id', businessId)
+        .eq('status', 'pending');
+    final List<Map<String, dynamic>> changes = await _client
+        .from('change_requests')
+        .select('id')
+        .eq('business_id', businessId)
+        .eq('status', 'pending');
+    return joins.length + changes.length;
+  }
+
+  Future<T> _guard<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on TenancyFailure {
+      rethrow;
+    } on PostgrestException catch (error) {
+      throw TenancyFailure(error.message);
+    } on AuthException catch (error) {
+      throw TenancyFailure(error.message);
+    } on Exception {
+      throw const TenancyFailure(
+        'Cannot reach the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  static Outlet _outlet(Map<String, dynamic> row) => Outlet(
+    id: row['id'] as String,
+    businessId: row['business_id'] as String,
+    name: row['name'] as String,
+    address: row['address'] as String?,
+    active: row['active'] as bool,
+  );
+
+  static Product _product(Map<String, dynamic> row) => Product(
+    id: row['id'] as String,
+    businessId: row['business_id'] as String,
+    sku: row['sku'] as String,
+    barcode: row['barcode'] as String?,
+    name: row['name'] as String,
+    category: row['category'] as String?,
+    unit: row['unit'] as String? ?? 'pc',
+    costPaise: _int(row['cost_paise']),
+    pricePaise: _int(row['price_paise']),
+    reorderPoint: _decimal(row['reorder_point']),
+    active: row['active'] as bool,
+    createdAt: _maybeDate(row['created_at']),
+  );
+
+  static JoinRequest _joinRequest(Map<String, dynamic> row) => JoinRequest(
+    id: row['id'] as String,
+    businessId: row['business_id'] as String,
+    userId: row['user_id'] as String,
+    memberName: row['member_name'] as String? ?? 'Someone',
+    role: BusinessRole.parse(row['role']),
+    status: RequestStatus.parse(row['status']),
+    requestedAt: _date(row['requested_at']),
+    note: row['note'] as String?,
+  );
+
+  static OutletSnapshot _outletSnapshot(Map<String, dynamic> row) =>
+      OutletSnapshot(
+        outletId: row['outlet_id'] as String,
+        name: row['outlet_name'] as String,
+        revenuePaise: _int(row['revenue_paise']),
+        saleCount: _int(row['sale_count']),
+        itemsSold: _decimal(row['items_sold']),
+        cogsPaise: _int(row['cogs_paise']),
+        stockValuePaise: _int(row['stock_value_paise']),
+        lowStockCount: _int(row['low_stock_count']),
+      );
+
+  static ActivityEvent _activity(Map<String, dynamic> row) => ActivityEvent(
+    occurredAt: _date(row['occurred_at']),
+    actorName: row['actor_name'] as String? ?? 'Unknown',
+    action: row['action'] as String,
+    detail: _map(row['detail']),
+  );
+
+  static BusinessSummary _summary(Map<String, dynamic>? row) {
+    if (row == null) {
+      return const BusinessSummary(
+        revenuePaise: 0,
+        cogsPaise: 0,
+        saleCount: 0,
+        itemsSold: 0,
+        stockValuePaise: 0,
+        lowStockCount: 0,
+        outletCount: 0,
+        productCount: 0,
+      );
+    }
+    return BusinessSummary(
+      revenuePaise: _int(row['revenue_paise']),
+      cogsPaise: _int(row['cogs_paise']),
+      saleCount: _int(row['sale_count']),
+      itemsSold: _decimal(row['items_sold']),
+      stockValuePaise: _int(row['stock_value_paise']),
+      lowStockCount: _int(row['low_stock_count']),
+      outletCount: _int(row['outlet_count']),
+      productCount: _int(row['product_count']),
+    );
+  }
+
+  static PersonSummary _personSummary(Map<String, dynamic>? row) {
+    if (row == null) {
+      return const PersonSummary(
+        revenuePaise: 0,
+        cogsPaise: 0,
+        saleCount: 0,
+        itemsSold: 0,
+      );
+    }
+    return PersonSummary(
+      revenuePaise: _int(row['revenue_paise']),
+      cogsPaise: _int(row['cogs_paise']),
+      saleCount: _int(row['sale_count']),
+      itemsSold: _decimal(row['items_sold']),
+    );
+  }
+
+  static Map<String, dynamic>? _first(Object? raw) {
+    final List<Map<String, dynamic>> rows = _rows(raw);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  static List<Map<String, dynamic>> _rows(Object? raw) {
+    if (raw is! List<Object?>) return const <Map<String, dynamic>>[];
+    return raw
+        .map(
+          (Object? row) =>
+              row is Map<String, dynamic> ? row : <String, dynamic>{},
+        )
+        .toList();
+  }
+
+  static Map<String, Object?> _map(Object? raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw.map(
+        (String key, dynamic value) =>
+            MapEntry<String, Object?>(key, value as Object?),
+      );
+    }
+    return const <String, Object?>{};
+  }
+
+  static int _int(Object? raw) {
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw) ?? 0;
+    return 0;
+  }
+
+  static double _decimal(Object? raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw) ?? 0;
+    return 0;
+  }
+
+  static DateTime _date(Object? raw) =>
+      DateTime.parse(raw as String).toLocal();
+
+  static DateTime? _maybeDate(Object? raw) =>
+      raw is String ? DateTime.parse(raw).toLocal() : null;
+}
+
+/// A key an owner has minted but nobody has spent.
+class BusinessKey {
+  const BusinessKey({
+    required this.id,
+    required this.code,
+    required this.role,
+    required this.createdAt,
+    required this.expiresAt,
+    required this.revoked,
+  });
+
+  final String id;
+  final String code;
+  final BusinessRole role;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final bool revoked;
+
+  bool get isOpen => !revoked && expiresAt.isAfter(DateTime.now());
+}
+
+/// The fields a product form edits.
+class ProductDraft {
+  const ProductDraft({
+    required this.sku,
+    required this.name,
+    required this.unit,
+    required this.costPaise,
+    required this.pricePaise,
+    required this.reorderPoint,
+    this.barcode,
+    this.category,
+  });
+
+  final String sku;
+  final String name;
+  final String? barcode;
+  final String? category;
+  final String unit;
+  final int costPaise;
+  final int pricePaise;
+  final double reorderPoint;
+
+  Map<String, Object?> toRow() => <String, Object?>{
+    'sku': sku,
+    'name': name,
+    'barcode': barcode,
+    'category': category,
+    'unit': unit,
+    'cost_paise': costPaise,
+    'price_paise': pricePaise,
+    'reorder_point': reorderPoint,
+  };
+}
+
+/// One line in a sale.
+class SaleLineDraft {
+  const SaleLineDraft({
+    required this.productId,
+    required this.qty,
+    required this.unitPricePaise,
+  });
+
+  final String productId;
+  final double qty;
+  final int unitPricePaise;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'product_id': productId,
+    'qty': qty,
+    'unit_price_paise': unitPricePaise,
+  };
+}

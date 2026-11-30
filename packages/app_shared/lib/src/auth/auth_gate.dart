@@ -2,8 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../providers/app_providers.dart';
+import '../screens/developer_console_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/sign_in_screen.dart';
+import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/brand_mark.dart';
@@ -11,11 +14,12 @@ import '../widgets/ui/button_label.dart';
 import 'auth_providers.dart';
 import 'session.dart';
 
-/// Decides what the app shows: sign in, join a shop, or the dashboard.
+/// Decides what the app shows: sign in, onboarding, the business, or the
+/// developer interface.
 ///
-/// Three states, one place. Nothing below this widget needs to know whether a
+/// One place, four states. Nothing below this widget needs to know whether a
 /// session exists, and the gate itself never touches Supabase - it only reads
-/// the two auth providers, which is what makes it testable with overrides.
+/// providers, which is what makes it testable with overrides.
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
 
@@ -32,16 +36,29 @@ class AuthGate extends ConsumerWidget {
           data: (Account? account) {
             if (account == null) return const SignInScreen();
             return ref
-                .watch(membershipProvider)
+                .watch(sessionProvider)
                 .when(
-                  loading: () => const _Splash(label: 'Loading your shop'),
+                  loading: () =>
+                      const _Splash(label: 'Loading your businesses'),
                   error: (Object error, StackTrace stack) => _Broken(
                     message: '$error',
-                    onRetry: () => ref.invalidate(membershipProvider),
+                    onRetry: () => ref.invalidate(sessionProvider),
                   ),
-                  data: (Membership? member) => member == null
-                      ? const OnboardingScreen()
-                      : AppShell(member: member),
+                  data: (Session? session) {
+                    if (session == null) {
+                      return const _Splash(label: 'Loading your businesses');
+                    }
+                    if (ref.watch(developerConsoleProvider)) {
+                      return DeveloperConsoleScreen(session: session);
+                    }
+                    final Membership? member = ref.watch(
+                      currentMembershipProvider,
+                    );
+                    if (member == null) {
+                      return OnboardingScreen(session: session);
+                    }
+                    return AppShell(session: session, member: member);
+                  },
                 );
           },
         );

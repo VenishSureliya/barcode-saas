@@ -1,19 +1,37 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../demo/demo_data.dart';
 import '../../theme/app_theme.dart';
 
-/// The four headline numbers as a ledger rather than four unrelated cards.
+/// One line of the ledger: a label, a memo, a number.
+@immutable
+class LedgerEntry {
+  const LedgerEntry({
+    required this.label,
+    required this.value,
+    required this.memo,
+    this.alert = false,
+  });
+
+  final String label;
+  final String value;
+
+  /// The sentence that explains the number, in the same row.
+  final String memo;
+
+  /// Reserved for a value that needs attention - red, and never for growth.
+  final bool alert;
+}
+
+/// The headline numbers as a ledger rather than unrelated cards.
 ///
 /// Values are right-aligned and tabular, so the eye compares them down a column
-/// the way it would on a stock sheet. The label and its memo stay left, where a
-/// shopkeeper looks first, and the movement sits under the value so a row is
-/// one sentence instead of four fragments.
+/// the way it would on a stock sheet. A row is one sentence for a screen reader
+/// instead of four fragments read in source order.
 class MetricLedger extends StatelessWidget {
-  const MetricLedger({this.entries = kpis, super.key});
+  const MetricLedger({required this.entries, super.key});
 
-  final List<Kpi> entries;
+  final List<LedgerEntry> entries;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +39,7 @@ class MetricLedger extends StatelessWidget {
       children: <Widget>[
         for (int i = 0; i < entries.length; i++) ...<Widget>[
           if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          _LedgerRow(kpi: entries[i]),
+          _LedgerRow(entry: entries[i]),
         ],
       ],
     );
@@ -29,110 +47,70 @@ class MetricLedger extends StatelessWidget {
 }
 
 class _LedgerRow extends StatelessWidget {
-  const _LedgerRow({required this.kpi});
+  const _LedgerRow({required this.entry});
 
-  final Kpi kpi;
+  final LedgerEntry entry;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
     // At 200 % text there is no room for a value column beside the label, so
     // the value moves under it and keeps its full size.
     final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
-    final Color accent = kpi.alert ? theme.dangerText : theme.link;
 
-    final Widget value = Column(
-      crossAxisAlignment: stacked
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.end,
+    final Widget value = Text(
+      entry.value,
+      maxLines: 1,
+      textAlign: stacked ? TextAlign.start : TextAlign.end,
+      style: theme.figure.copyWith(
+        fontSize: 20,
+        height: 1.1,
+        color: entry.alert ? theme.dangerText : theme.fg,
+      ),
+    );
+
+    final Widget label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
-          kpi.value,
-          maxLines: 1,
-          style: theme.figure.copyWith(fontSize: 20, height: 1.1),
+          entry.label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.bodyStrong,
         ),
-        const SizedBox(height: 3),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(LucideIcons.arrowUpRight, size: 12, color: accent),
-            const SizedBox(width: 2),
-            Text(
-              kpi.delta,
-              style: theme.tiny.copyWith(
-                color: accent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+        const SizedBox(height: 2),
+        Text(
+          entry.memo,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.tiny,
         ),
       ],
     );
 
     return Semantics(
       container: true,
-      label: '${kpi.label}, ${kpi.value}, ${kpi.delta}, ${kpi.hint}',
+      label: '${entry.label}, ${entry.value}, ${entry.memo}',
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Container(
-                    width: 30,
-                    height: 30,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: kpi.alert
-                          ? scheme.destructive.withValues(alpha: 0.12)
-                          : scheme.muted,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      kpi.icon,
-                      size: 15,
-                      color: kpi.alert
-                          ? theme.dangerText
-                          : scheme.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          kpi.label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.bodyStrong,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          kpi.hint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.tiny,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!stacked) ...<Widget>[
+          child: stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    label,
+                    const SizedBox(height: Space.sm),
+                    value,
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Expanded(child: label),
                     const SizedBox(width: Space.sm),
                     value,
                   ],
-                ],
-              ),
-              if (stacked) ...<Widget>[
-                const SizedBox(height: Space.sm),
-                Padding(padding: const EdgeInsets.only(left: 42), child: value),
-              ],
-            ],
-          ),
+                ),
         ),
       ),
     );

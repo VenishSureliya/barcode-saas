@@ -1,21 +1,32 @@
+import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../demo/demo_data.dart';
+import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
-import '../ui/button_label.dart';
 
-/// Products below their reorder point, worst first.
+/// Products at or below their reorder point, worst first, across all outlets.
 ///
 /// Each item is a tile rather than a table row, so the panel can use the full
 /// page width as a restock queue: five items readable at once on a desktop,
-/// one per line on a phone. The meter is days-of-cover shorthand - a short bar
-/// next to "3 left" says more than the number alone.
+/// one per line on a phone. The meter is a short bar next to "3 left", because
+/// a length reads faster than a number.
 class RestockList extends StatelessWidget {
-  const RestockList({super.key});
+  const RestockList({required this.items, super.key});
+
+  final List<StockOnHand> items;
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    if (items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xl),
+        child: Text('Everything is above its reorder point.', style: theme.muted),
+      );
+    }
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
@@ -31,28 +42,15 @@ class RestockList extends StatelessWidget {
         final double gap = Space.md;
         final double tileWidth = (width - gap * (columns - 1)) / columns;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return Wrap(
+          spacing: gap,
+          runSpacing: Space.lg,
           children: <Widget>[
-            Wrap(
-              spacing: gap,
-              runSpacing: Space.lg,
-              children: <Widget>[
-                for (final RestockItem item in needsRestocking)
-                  SizedBox(
-                    width: tileWidth,
-                    child: _RestockTile(item: item),
-                  ),
-              ],
-            ),
-            const SizedBox(height: Space.lg),
-            ShadButton.outline(
-              width: double.infinity,
-              height: 48,
-              leading: const Icon(LucideIcons.truck, size: 16),
-              onPressed: () {},
-              child: const ButtonLabel('Create purchase order'),
-            ),
+            for (final StockOnHand item in items)
+              SizedBox(
+                width: tileWidth,
+                child: _RestockTile(item: item),
+              ),
           ],
         );
       },
@@ -63,23 +61,24 @@ class RestockList extends StatelessWidget {
 class _RestockTile extends StatelessWidget {
   const _RestockTile({required this.item});
 
-  final RestockItem item;
+  final StockOnHand item;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final List<Color> palette = ChartPalette.of(context);
-    final String status = item.outOfStock
-        ? 'Out of stock'
-        : '${item.left} left';
-    final double cover = item.outOfStock
-        ? 0
-        : (item.left / item.reorderAt).clamp(0.0, 1.0);
+    final Product product = item.product;
+    final bool empty = item.qty <= 0;
+    final String status = empty ? 'Out of stock' : '${formatQty(item.qty)} left';
+    final double reorderAt = product.reorderPoint <= 0 ? 1 : product.reorderPoint;
+    final double cover = (item.qty / reorderAt).clamp(0.0, 1.0);
 
     return Semantics(
       container: true,
-      label: '${item.name}, ${item.sku}, reorder at ${item.reorderAt}, $status',
+      label:
+          '${product.name}, ${product.sku}, reorder at '
+          '${formatQty(product.reorderPoint)}, $status',
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,25 +91,21 @@ class _RestockTile extends StatelessWidget {
                   height: 28,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: item.outOfStock
+                    color: empty
                         ? scheme.destructive.withValues(alpha: 0.12)
                         : scheme.muted,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    item.outOfStock
-                        ? LucideIcons.packageX
-                        : LucideIcons.package,
+                    empty ? LucideIcons.packageX : LucideIcons.package,
                     size: 14,
-                    color: item.outOfStock
-                        ? theme.dangerText
-                        : scheme.mutedForeground,
+                    color: empty ? theme.dangerText : scheme.mutedForeground,
                   ),
                 ),
                 const SizedBox(width: Space.sm),
                 Expanded(
                   child: Text(
-                    item.name,
+                    product.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.bodyStrong,
@@ -123,8 +118,8 @@ class _RestockTile extends StatelessWidget {
             // bar measures what is left, so a longer bar must never mean worse.
             _CoverMeter(
               value: cover,
-              color: item.outOfStock ? theme.dangerText : palette[2],
-              track: item.outOfStock
+              color: empty ? theme.dangerText : palette[2],
+              track: empty
                   ? scheme.destructive.withValues(alpha: 0.18)
                   : scheme.muted,
             ),
@@ -138,14 +133,17 @@ class _RestockTile extends StatelessWidget {
                   status,
                   style: theme.figure.copyWith(
                     fontSize: 15,
-                    color: item.outOfStock ? theme.dangerText : theme.fg,
+                    color: empty ? theme.dangerText : theme.fg,
                   ),
                 ),
-                Text('· reorder at ${item.reorderAt}', style: theme.tiny),
+                Text(
+                  '· reorder at ${formatQty(product.reorderPoint)}',
+                  style: theme.tiny,
+                ),
               ],
             ),
             const SizedBox(height: 2),
-            Text(item.sku, style: theme.tiny),
+            Text(product.sku, style: theme.tiny),
           ],
         ),
       ),
