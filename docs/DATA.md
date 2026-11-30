@@ -68,6 +68,17 @@ tenants; cross-tenant reads exist only as `admin_*` functions that check the tab
 write an `audit_event` before returning. A client can learn one thing about it:
 `am_i_platform_admin()` for itself.
 
+The first developer is seeded by hand, once, after their account exists:
+
+```sql
+insert into public.platform_admins (user_id)
+select id from auth.users where email = 'you@example.com'
+on conflict do nothing;
+```
+
+There is no second way in: the table has RLS on and no policy, and no function grants
+it, so a row can only be added with the service role.
+
 ## Anonymous access
 
 The publishable key is public: it ships inside the web bundle and the APK. So the

@@ -95,6 +95,11 @@ All of this lives in `.github/workflows/`, and nothing deploys from a feature br
    supabase config push        # auth/site settings from supabase/config.jsonc
    ```
 
+   Without the CLI, paste each migration file into the SQL editor **one run
+   each**, in filename order. `20261201080000_transfer_movement_kinds.sql` has
+   to be its own run: Postgres refuses to use an enum value that was added in
+   the same transaction.
+
 3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
    up on the next launch and run it the launch after.
 4. **Native/plugin change** - bump `version` in `apps/mobile/pubspec.yaml`, tag
