@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth/session_storage.dart';
 import 'theme/app_theme.dart';
 
 /// Starts the Supabase client from build-time config.
@@ -18,6 +19,12 @@ Future<bool> startBackend() async {
   await Supabase.initialize(
     url: config.supabaseUrl,
     publishableKey: config.supabasePublishableKey,
+    // The session token is the only long-lived secret this app holds. On a
+    // phone it goes to the Keystore; see session_storage.dart for why the web
+    // build keeps the SDK default instead.
+    authOptions: FlutterAuthClientOptions(
+      localStorage: platformSessionStorage(config.supabaseUrl),
+    ),
   );
   return true;
 }

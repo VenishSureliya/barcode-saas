@@ -1,0 +1,68 @@
+# Security model
+
+What protects what, and what it cannot protect. Keep this file honest: a claim
+here is something the code actually does.
+
+## Secrets
+
+The app holds exactly one long-lived secret: the Supabase **refresh token**.
+Everything else that looks like a secret is public by design — the Supabase URL
+and publishable key ship inside every APK and every web bundle, and Row Level
+Security is what stops an anonymous caller.
+
+| Platform | Where the session lives | What that means |
+|---|---|---|
+| Android | Keystore, AES-256, hardware-backed where the device has it | Copying the file off the phone yields ciphertext |
+| iOS | Keychain, `first_unlock_this_device` | Not synced to another device, not in an iCloud backup |
+| Web | `localStorage` (SDK default) | Readable by any script that runs on the origin — see below |
+
+There is no `service_role` key and no database password anywhere in the repo or
+in a client build, and CI fails the release if the signing keystore is missing
+rather than falling back to a public debug key.
+
+## Transport
+
+Supabase and Cloudflare are TLS-only. The Android client refuses cleartext HTTP
+(`usesCleartextTraffic="false"`), so a downgrade is not reachable even on a
+captive network.
+
+## Data at rest
+
+Supabase encrypts its volumes and backups. The access boundary is Row Level
+Security in Postgres, not the client: every table has RLS enabled, `anon` holds
+no table privileges, and inserts are scoped with `current_org_id()`. The ledger
+tables are append-only, enforced by revoked grants as well as by policy, so a
+misconfigured policy fails closed.
+
+There is no local business database. Nothing is cached on disk that the server
+would not serve anyway.
+
+## Backups and device transfer
+
+Android backup, cloud backup and device-to-device transfer are all refused
+(`allowBackup="false"`, `data_extraction_rules.xml` excludes every domain). A
+restored KeePass-style "copy everything" would not decrypt the session anyway,
+because the Keystore key never leaves the original device.
+
+## Updates
+
+Two independent checks before anything installs. The APK is hashed while it
+streams in and deleted if the SHA-256 does not match `latest.json`; then
+Android itself verifies the signature against the installed app's certificate.
+A compromised release host can therefore serve a *newer* payload, but not one
+the phone will accept.
+
+## What the web build cannot do
+
+A browser has no keystore. Anything the page can decrypt to restore a session,
+the page's own JavaScript can decrypt too, so "encrypted storage" on the web is
+obfuscation, not protection. The web session therefore keeps the SDK's
+behaviour, and the real control is the Content Security Policy: it limits what
+can run on the origin in the first place. A stolen token is a stolen session
+until it expires or is revoked.
+
+## Not attempted
+
+End-to-end encryption of shop data. It would push key management onto a shop
+owner with one phone, break server-side reporting and RLS, and protect against a
+threat (a malicious Supabase operator) that this deployment does not face.

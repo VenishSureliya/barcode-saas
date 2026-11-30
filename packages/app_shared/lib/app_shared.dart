@@ -6,6 +6,7 @@ export 'src/auth/auth_gate.dart';
 export 'src/auth/auth_providers.dart';
 export 'src/auth/auth_repository.dart';
 export 'src/auth/session.dart';
+export 'src/auth/session_storage.dart';
 export 'src/backend.dart';
 export 'src/demo/demo_data.dart';
 export 'src/greeting.dart';
