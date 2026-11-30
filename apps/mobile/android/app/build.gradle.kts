@@ -7,13 +7,33 @@ plugins {
 }
 
 // `key.properties` is written by CI (from repository secrets) and, on a
-// developer machine, points at the same keystore. Without it the build falls
-// back to the debug key, which is only good for `flutter run --release`:
-// debug keys are per machine, so those builds cannot update each other.
+// developer machine, points at the same keystore. A release must use it: the
+// debug key is public and per machine, so a debug-signed "release" cannot
+// update the installed app, and anyone can sign a payload the phone would
+// accept as the same app. Pass -PallowDebugSigning=true only for a throwaway
+// build you will never install over a real one.
 val keyProperties = Properties()
 val keyPropertiesFile = rootProject.file("key.properties")
+val allowDebugSigning = providers.gradleProperty("allowDebugSigning")
+    .map(String::toBoolean)
+    .getOrElse(false)
 if (keyPropertiesFile.exists()) {
     keyPropertiesFile.inputStream().use(keyProperties::load)
+}
+
+gradle.taskGraph.whenReady {
+    val packagesRelease = allTasks.any { task ->
+        task.name.startsWith("package") && task.name.contains("Release")
+    }
+    if (packagesRelease && !keyPropertiesFile.exists() && !allowDebugSigning) {
+        throw GradleException(
+            "No apps/mobile/android/key.properties, so a release APK would be " +
+                "signed with the debug key. That build can never be updated and " +
+                "is signed with a key anyone has. Write key.properties (see " +
+                "docs/RELEASING.md), or pass -PallowDebugSigning=true for a " +
+                "throwaway build.",
+        )
+    }
 }
 
 android {
@@ -58,6 +78,8 @@ android {
 
     buildTypes {
         release {
+            // The guard above aborts before packaging unless key.properties
+            // exists or debug signing was asked for by name.
             signingConfig = if (keyPropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {

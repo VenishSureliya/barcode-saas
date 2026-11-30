@@ -119,8 +119,11 @@ keystore from four repository secrets on every run and refuses to build without 
 | `SIGNING_KEY_PASSWORD` | key password (same, PKCS#12) |
 
 For a local release build, write `apps/mobile/android/key.properties` (gitignored) and
-Gradle picks it up; without it the build silently falls back to the debug key, which is
-fine for `flutter run` and useless for updates because a debug key is unique per machine:
+Gradle picks it up. Without it the release build **stops** before packaging: a debug key
+is per machine and public, so a debug-signed APK can never be updated, and anyone could
+sign a payload the phone accepts as the same app. Debug builds (`flutter run`) are
+unaffected; a release build you will never install can opt in deliberately with
+`-PallowDebugSigning=true`:
 
 ```properties
 storeFile=D:\\stockly-signing\\stockly-release.jks
