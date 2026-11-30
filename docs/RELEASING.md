@@ -312,6 +312,14 @@ a patch that silently never uploads is worse than a red build. It also fails if
 the Dart defines differ from the release (`--allow-build-flag-diffs` stays off):
 a patched build must talk to the same Supabase project as the APK around it.
 
+Patches are built **only** by this workflow, on the same `ubuntu-latest` image
+that built the release. Android's R8 pass renames classes differently on another
+machine - an unchanged checkout built here on Windows reported 7,725 breaking
+differences - and Shorebird stops rather than publish a patch whose native code
+does not match. So `shorebird patch` must not be run locally. To check a release
+is patchable without uploading anything, run the same workflow with **dry run**
+ticked.
+
 Tier 1 covers Dart and assets. A new plugin, permission, Android class or engine
 change is tier 2: bump `version:` in `apps/mobile/pubspec.yaml` and push a tag.
 `release-android.yml` builds that tag with Shorebird, so every published APK

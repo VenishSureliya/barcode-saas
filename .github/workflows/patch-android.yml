@@ -19,6 +19,11 @@ on:
         description: 'What changed, shown in the Shorebird console'
         required: false
         type: string
+      dry_run:
+        description: 'Build and run every check, but upload nothing'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,11 +61,19 @@ jobs:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
           VERSION: ${{ inputs.release_version }}
           NOTES: ${{ inputs.notes }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ -z "$SHOREBIRD_TOKEN" ]; then
             echo "::error::SHOREBIRD_TOKEN is unset, so no patch can be uploaded. Create a key at https://console.shorebird.dev/account/api-keys and add it as the repository secret SHOREBIRD_TOKEN."
             exit 1
           fi
+
+          # A patch must be built on the same runner as its release. Android's
+          # R8 pass renames classes differently on a different machine (Windows
+          # and a local JDK gave 7,725 breaking differences for an unchanged
+          # checkout), and Shorebird refuses that patch. Never patch locally.
+          extra=""
+          if [ "$DRY_RUN" = "true" ]; then extra="--dry-run"; fi
 
           # The Dart defines must match the release exactly or the patch would
           # talk to a different project; --allow-build-flag-diffs stays off.
@@ -69,15 +82,21 @@ jobs:
             --obfuscate --split-debug-info=build/symbols \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
-            --dart-define=UPDATE_MANIFEST_URL="$MANIFEST_URL"
+            --dart-define=UPDATE_MANIFEST_URL="$MANIFEST_URL" \
+            $extra
 
       - name: Write the result to the job summary
         if: success()
         env:
           VERSION: ${{ inputs.release_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          {
-            echo "Patch uploaded for $VERSION."
-            echo ""
-            echo "It applies on the launch after the one that downloads it."
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run for $VERSION passed: the patch matches the release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "Patch uploaded for $VERSION."
+              echo ""
+              echo "It applies on the launch after the one that downloads it."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
