@@ -55,6 +55,7 @@ jobs:
         working-directory: apps/web
         run: >-
           flutter build web --release --web-content-hash
+          --no-web-resources-cdn
           --dart-define=SUPABASE_URL=${{ env.SUPABASE_URL }}
           --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ env.SUPABASE_PUBLISHABLE_KEY }}
 

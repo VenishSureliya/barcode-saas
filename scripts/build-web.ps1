@@ -15,7 +15,9 @@ Push-Location (Join-Path $PSScriptRoot '..\apps\web')
 try {
   # Content hashing keeps repeat visits to a few hundred KB: only files whose
   # bytes changed are downloaded again after a deploy.
-  flutter build web --release --web-content-hash `
+  # CanvasKit ships inside the build instead of being fetched from Google's
+  # CDN, so the page's Content Security Policy can stay `script-src 'self'`.
+  flutter build web --release --web-content-hash --no-web-resources-cdn `
     --dart-define=API_BASE_URL=$ApiBaseUrl `
     --dart-define=SUPABASE_URL=$SupabaseUrl `
     --dart-define=SUPABASE_PUBLISHABLE_KEY=$SupabasePublishableKey

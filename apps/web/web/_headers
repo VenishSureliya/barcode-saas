@@ -1,4 +1,30 @@
 # Cloudflare Pages headers for the Flutter web build.
+#
+# Two jobs: make the origin hard to abuse, and keep caching honest.
+#
+# The policy is written for what this build actually loads. Flutter is a canvas
+# renderer, so it compiles WebAssembly (needs 'wasm-unsafe-eval') and injects
+# its own <style> (needs 'unsafe-inline' for styles only). CanvasKit is built
+# into the bundle (`--no-web-resources-cdn`), so no code ever comes from a CDN.
+#
+# The one external origin is Google's font host: the Flutter engine fetches its
+# Roboto fallback from there when a glyph is missing from Geist. A font is
+# data, not executable, and blocking it makes missing glyphs render as boxes.
+#
+# `connect-src` names the Supabase project explicitly. It is public and the
+# same value is in the workflow env; if the project ever moves, this line moves
+# with it or the app cannot reach its own backend.
+
+/*
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://vvudnolnlddzeiybcjbq.supabase.co wss://vvudnolnlddzeiybcjbq.supabase.co https://fonts.gstatic.com; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), midi=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
 # `--web-content-hash` puts a hash in the name of main.dart and every asset, so
 # those can be cached forever. Files that are not hashed (index.html, the
 # bootstrap, the service worker) must revalidate or they pin an old entry point

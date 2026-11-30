@@ -26,6 +26,15 @@ Supabase and Cloudflare are TLS-only. The Android client refuses cleartext HTTP
 (`usesCleartextTraffic="false"`), so a downgrade is not reachable even on a
 captive network.
 
+The web build sends a strict Content-Security-Policy (`apps/web/web/_headers`):
+scripts and styles only from the origin, CanvasKit built into the bundle rather
+than fetched from a CDN, and network access limited to the Supabase project and
+Google's font host (the Flutter engine's fallback glyphs). It also sends HSTS,
+`nosniff`, `frame-ancestors 'none'`, a referrer policy and a permissions policy
+that denies camera, microphone, location, payment and USB. The policy was
+verified against a real build: the app boots with zero violations and zero
+third-party requests.
+
 ## Data at rest
 
 Supabase encrypts its volumes and backups. The access boundary is Row Level
