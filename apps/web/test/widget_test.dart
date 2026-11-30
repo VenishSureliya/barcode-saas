@@ -1,4 +1,4 @@
-﻿import 'package:app_shared/testing.dart';
+import 'package:app_shared/testing.dart';
 import 'package:app_web/main.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +25,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('One price for every outlet. Stock is counted outlet by outlet.'),
+      find.text(
+        'One price for every outlet. Stock is counted outlet by outlet.',
+      ),
       findsOneWidget,
     );
   });

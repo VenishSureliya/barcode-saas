@@ -32,8 +32,7 @@ class _AccountDialog extends ConsumerWidget {
     final Membership? member = ref.watch(currentMembershipProvider);
     if (session == null || member == null) return const SizedBox.shrink();
 
-    final bool developer =
-        ref.watch(amIPlatformAdminProvider).value ?? false;
+    final bool developer = ref.watch(amIPlatformAdminProvider).value ?? false;
 
     return ShadDialog(
       title: Semantics(header: true, child: const Text('Your account')),

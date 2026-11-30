@@ -90,18 +90,24 @@ class _Comparison extends StatelessWidget {
 
   int get _revenue =>
       outlets.fold<int>(0, (int sum, OutletSnapshot o) => sum + o.revenuePaise);
-  int get _margin =>
-      outlets.fold<int>(0, (int sum, OutletSnapshot o) => sum + o.grossMarginPaise);
+  int get _margin => outlets.fold<int>(
+    0,
+    (int sum, OutletSnapshot o) => sum + o.grossMarginPaise,
+  );
   int get _sales =>
       outlets.fold<int>(0, (int sum, OutletSnapshot o) => sum + o.saleCount);
-  double get _items =>
-      outlets.fold<double>(0, (double sum, OutletSnapshot o) => sum + o.itemsSold);
+  double get _items => outlets.fold<double>(
+    0,
+    (double sum, OutletSnapshot o) => sum + o.itemsSold,
+  );
   int get _stock => outlets.fold<int>(
     0,
     (int sum, OutletSnapshot o) => sum + o.stockValuePaise,
   );
-  int get _low =>
-      outlets.fold<int>(0, (int sum, OutletSnapshot o) => sum + o.lowStockCount);
+  int get _low => outlets.fold<int>(
+    0,
+    (int sum, OutletSnapshot o) => sum + o.lowStockCount,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -236,9 +242,7 @@ class _OutletTable extends StatelessWidget {
                         ),
                         if (outlets[i].lowStockCount > 0)
                           ShadBadge.destructive(
-                            child: Text(
-                              '${outlets[i].lowStockCount} low',
-                            ),
+                            child: Text('${outlets[i].lowStockCount} low'),
                           ),
                       ],
                     ),
@@ -255,10 +259,7 @@ class _OutletTable extends StatelessWidget {
                           label: 'Margin',
                           value: formatPaise(outlets[i].grossMarginPaise),
                         ),
-                        _Cell(
-                          label: 'Sales',
-                          value: '${outlets[i].saleCount}',
-                        ),
+                        _Cell(label: 'Sales', value: '${outlets[i].saleCount}'),
                         _Cell(
                           label: 'Items',
                           value: formatQty(outlets[i].itemsSold),

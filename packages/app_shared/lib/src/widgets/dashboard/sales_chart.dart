@@ -84,8 +84,7 @@ class _SalesChartState extends State<SalesChart>
     );
     final int average = total ~/ points.length;
     final TrendPoint best = points.reduce(
-      (TrendPoint a, TrendPoint b) =>
-          a.revenuePaise >= b.revenuePaise ? a : b,
+      (TrendPoint a, TrendPoint b) => a.revenuePaise >= b.revenuePaise ? a : b,
     );
     final String bestLabel = DateFormat('d MMM').format(best.weekStart);
 
@@ -132,112 +131,100 @@ class _SalesChartState extends State<SalesChart>
                         const SizedBox(width: Space.sm),
                         Expanded(
                           child: LayoutBuilder(
-                            builder:
-                                (
-                                  BuildContext context,
-                                  BoxConstraints constraints,
-                                ) {
-                                  final double height = constraints.maxHeight;
-                                  return Stack(
+                            builder: (BuildContext context, BoxConstraints constraints) {
+                              final double height = constraints.maxHeight;
+                              return Stack(
+                                children: <Widget>[
+                                  for (int step = 0; step <= 2; step++)
+                                    Positioned(
+                                      top: height * step / 2,
+                                      left: 0,
+                                      right: 0,
+                                      child: Container(
+                                        height: 1,
+                                        color: step == 2
+                                            ? scheme.border
+                                            : scheme.border.withValues(
+                                                alpha: 0.55,
+                                              ),
+                                      ),
+                                    ),
+                                  // The average sits above the bars as a
+                                  // reference rule: the bars stay solid,
+                                  // and the eye can still see the line it
+                                  // is being compared with.
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
                                     children: <Widget>[
-                                      for (int step = 0; step <= 2; step++)
-                                        Positioned(
-                                          top: height * step / 2,
-                                          left: 0,
-                                          right: 0,
-                                          child: Container(
-                                            height: 1,
-                                            color: step == 2
-                                                ? scheme.border
-                                                : scheme.border.withValues(
-                                                    alpha: 0.55,
+                                      for (int i = 0; i < points.length; i++)
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 3,
+                                            ),
+                                            child: ShadTooltip(
+                                              builder: (_) => Text(
+                                                '${labels[i]} · '
+                                                '${compactPaise(points[i].revenuePaise)}',
+                                              ),
+                                              child: Align(
+                                                alignment:
+                                                    Alignment.bottomCenter,
+                                                child: Container(
+                                                  key: ValueKey<String>(
+                                                    'bar-${labels[i]}',
                                                   ),
-                                          ),
-                                        ),
-                                      // The average sits above the bars as a
-                                      // reference rule: the bars stay solid,
-                                      // and the eye can still see the line it
-                                      // is being compared with.
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: <Widget>[
-                                          for (
-                                            int i = 0;
-                                            i < points.length;
-                                            i++
-                                          )
-                                            Expanded(
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 3,
-                                                    ),
-                                                child: ShadTooltip(
-                                                  builder: (_) => Text(
-                                                    '${labels[i]} · '
-                                                    '${compactPaise(points[i].revenuePaise)}',
-                                                  ),
-                                                  child: Align(
-                                                    alignment: Alignment
-                                                        .bottomCenter,
-                                                    child: Container(
-                                                      key: ValueKey<String>(
-                                                        'bar-${labels[i]}',
-                                                      ),
-                                                      height:
-                                                          height *
-                                                          points[i]
-                                                              .revenuePaise /
-                                                          peak *
-                                                          _grow.value,
-                                                      decoration: BoxDecoration(
-                                                        // The current week is
-                                                        // the accent; history
-                                                        // steps back one tone.
-                                                        color:
-                                                            i ==
-                                                                points.length -
-                                                                    1
-                                                            ? palette[0]
-                                                            : palette[2],
-                                                        borderRadius:
-                                                            const BorderRadius.vertical(
-                                                              top: Radius.circular(
-                                                                4,
-                                                              ),
-                                                            ),
-                                                      ),
-                                                    ),
+                                                  height:
+                                                      height *
+                                                      points[i].revenuePaise /
+                                                      peak *
+                                                      _grow.value,
+                                                  decoration: BoxDecoration(
+                                                    // The current week is
+                                                    // the accent; history
+                                                    // steps back one tone.
+                                                    color:
+                                                        i == points.length - 1
+                                                        ? palette[0]
+                                                        : palette[2],
+                                                    borderRadius:
+                                                        const BorderRadius.vertical(
+                                                          top: Radius.circular(
+                                                            4,
+                                                          ),
+                                                        ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                        ],
-                                      ),
-                                      Positioned(
-                                        top: height * (1 - average / peak),
-                                        left: 0,
-                                        right: 0,
-                                        child: _DashedRule(
-                                          color: scheme.mutedForeground
-                                              .withValues(alpha: 0.5),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        top: height * (1 - average / peak) - 14,
-                                        left: 0,
-                                        child: Text(
-                                          'avg',
-                                          style: theme.tiny.copyWith(
-                                            fontSize: 10,
-                                            color: scheme.mutedForeground,
                                           ),
                                         ),
-                                      ),
                                     ],
-                                  );
-                                },
+                                  ),
+                                  Positioned(
+                                    top: height * (1 - average / peak),
+                                    left: 0,
+                                    right: 0,
+                                    child: _DashedRule(
+                                      color: scheme.mutedForeground.withValues(
+                                        alpha: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: height * (1 - average / peak) - 14,
+                                    left: 0,
+                                    child: Text(
+                                      'avg',
+                                      style: theme.tiny.copyWith(
+                                        fontSize: 10,
+                                        color: scheme.mutedForeground,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ],

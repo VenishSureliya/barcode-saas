@@ -68,31 +68,32 @@ class OnboardingScreen extends ConsumerWidget {
                   ],
                   const SizedBox(height: Space.lg),
                   LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints constraints) {
-                      final bool wide = constraints.maxWidth >= 620;
-                      final Widget create = _CreateBusinessCard(
-                        session: session,
-                      );
-                      final Widget join = _JoinCard(session: session);
-                      if (!wide) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            create,
-                            const SizedBox(height: Space.md),
-                            join,
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(child: create),
-                          const SizedBox(width: Space.md),
-                          Expanded(child: join),
-                        ],
-                      );
-                    },
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                          final bool wide = constraints.maxWidth >= 620;
+                          final Widget create = _CreateBusinessCard(
+                            session: session,
+                          );
+                          final Widget join = _JoinCard(session: session);
+                          if (!wide) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                create,
+                                const SizedBox(height: Space.md),
+                                join,
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(child: create),
+                              const SizedBox(width: Space.md),
+                              Expanded(child: join),
+                            ],
+                          );
+                        },
                   ),
                   const SizedBox(height: Space.md),
                   Wrap(

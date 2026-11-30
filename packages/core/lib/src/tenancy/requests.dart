@@ -41,10 +41,7 @@ enum ChangeKind {
 
 /// A page of a person's request history.
 class RequestDecision {
-  const RequestDecision({
-    required this.approve,
-    this.note,
-  });
+  const RequestDecision({required this.approve, this.note});
 
   final bool approve;
   final String? note;

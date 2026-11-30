@@ -80,8 +80,7 @@ class _OutletList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final List<OutletSnapshot> snapshots =
-        ref.watch(outletComparisonProvider).value ??
-        const <OutletSnapshot>[];
+        ref.watch(outletComparisonProvider).value ?? const <OutletSnapshot>[];
     final Map<String, OutletSnapshot> byId = <String, OutletSnapshot>{
       for (final OutletSnapshot snapshot in snapshots)
         snapshot.outletId: snapshot,
@@ -451,9 +450,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
     final List<Outlet> outlets =
         ref.watch(outletsProvider).value ?? const <Outlet>[];
     final List<Outlet> targets = outlets
-        .where(
-          (Outlet outlet) => outlet.id != widget.from.id && outlet.active,
-        )
+        .where((Outlet outlet) => outlet.id != widget.from.id && outlet.active)
         .toList();
     final List<Product> products =
         ref.watch(productsProvider).value ?? const <Product>[];
@@ -463,20 +460,20 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
       for (final StockLevel level in stock)
         if (level.outletId == widget.from.id) level.productId: level.qty,
     };
-    final List<Product> shown = (products
-            .where((Product product) => product.active)
-            .where(
-              (Product product) =>
-                  _query.isEmpty ||
-                  product.name.toLowerCase().contains(_query) ||
-                  product.sku.toLowerCase().contains(_query),
-            )
-            .toList())
-        ..sort(
-          (Product a, Product b) => (here[b.id] ?? 0).compareTo(
-            here[a.id] ?? 0,
-          ),
-        );
+    final List<Product> shown =
+        (products
+              .where((Product product) => product.active)
+              .where(
+                (Product product) =>
+                    _query.isEmpty ||
+                    product.name.toLowerCase().contains(_query) ||
+                    product.sku.toLowerCase().contains(_query),
+              )
+              .toList())
+          ..sort(
+            (Product a, Product b) =>
+                (here[b.id] ?? 0).compareTo(here[a.id] ?? 0),
+          );
 
     return ShadDialog(
       title: Semantics(header: true, child: const Text('Move stock')),

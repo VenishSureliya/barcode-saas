@@ -16,13 +16,13 @@ final Provider<TenancyRepository> tenancyRepositoryProvider =
 /// Rebuilt when the account changes. After redeeming a key or creating a
 /// business a screen calls `ref.invalidate(sessionProvider)` to re-read it,
 /// because approval is something another person does.
-final FutureProvider<Session?> sessionProvider = FutureProvider<Session?>(
-  (Ref ref) async {
-    final Account? account = await ref.watch(accountProvider.future);
-    if (account == null) return null;
-    return ref.watch(authRepositoryProvider).session();
-  },
-);
+final FutureProvider<Session?> sessionProvider = FutureProvider<Session?>((
+  Ref ref,
+) async {
+  final Account? account = await ref.watch(accountProvider.future);
+  if (account == null) return null;
+  return ref.watch(authRepositoryProvider).session();
+});
 
 /// Which of the person's businesses the shell is showing.
 ///
@@ -39,11 +39,12 @@ final NotifierProvider<SelectedBusiness, String?> selectedBusinessProvider =
     NotifierProvider<SelectedBusiness, String?>(SelectedBusiness.new);
 
 /// The business the screens read, already resolved against the person's list.
-final Provider<Membership?> currentMembershipProvider =
-    Provider<Membership?>((Ref ref) {
-      final Session? session = ref.watch(sessionProvider).value;
-      return session?.memberOf(ref.watch(selectedBusinessProvider));
-    });
+final Provider<Membership?> currentMembershipProvider = Provider<Membership?>((
+  Ref ref,
+) {
+  final Session? session = ref.watch(sessionProvider).value;
+  return session?.memberOf(ref.watch(selectedBusinessProvider));
+});
 
 final Provider<String?> businessIdProvider = Provider<String?>(
   (Ref ref) => ref.watch(currentMembershipProvider)?.businessId,
@@ -63,21 +64,20 @@ final FutureProvider<List<JoinRequest>> myJoinRequestsProvider =
 
 // --- reads, scoped to the business in view -----------------------------------
 
-final FutureProvider<List<Outlet>> outletsProvider = FutureProvider<List<Outlet>>(
-  (Ref ref) async {
-    final String? businessId = ref.watch(businessIdProvider);
-    if (businessId == null) return const <Outlet>[];
-    return ref.watch(tenancyRepositoryProvider).outlets(businessId);
-  },
-);
+final FutureProvider<List<Outlet>> outletsProvider =
+    FutureProvider<List<Outlet>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <Outlet>[];
+      return ref.watch(tenancyRepositoryProvider).outlets(businessId);
+    });
 
-final FutureProvider<List<Member>> teamProvider = FutureProvider<List<Member>>(
-  (Ref ref) async {
-    final String? businessId = ref.watch(businessIdProvider);
-    if (businessId == null) return const <Member>[];
-    return ref.watch(tenancyRepositoryProvider).team(businessId);
-  },
-);
+final FutureProvider<List<Member>> teamProvider = FutureProvider<List<Member>>((
+  Ref ref,
+) async {
+  final String? businessId = ref.watch(businessIdProvider);
+  if (businessId == null) return const <Member>[];
+  return ref.watch(tenancyRepositoryProvider).team(businessId);
+});
 
 final FutureProvider<List<Product>> productsProvider =
     FutureProvider<List<Product>>((Ref ref) async {
@@ -147,10 +147,7 @@ final FutureProvider<DashboardData> dashboardProvider =
       }
       return ref
           .watch(tenancyRepositoryProvider)
-          .dashboard(
-            businessId: membership.businessId,
-            role: membership.role,
-          );
+          .dashboard(businessId: membership.businessId, role: membership.role);
     });
 
 // --- reports -----------------------------------------------------------------
@@ -177,14 +174,14 @@ enum ReportPeriod {
         until: end,
       ),
       ReportPeriod.week => (
-        since: DateTime(now.year, now.month, now.day)
-            .subtract(const Duration(days: 6)),
+        since: DateTime(
+          now.year,
+          now.month,
+          now.day,
+        ).subtract(const Duration(days: 6)),
         until: end,
       ),
-      ReportPeriod.month => (
-        since: DateTime(now.year, now.month),
-        until: end,
-      ),
+      ReportPeriod.month => (since: DateTime(now.year, now.month), until: end),
     };
   }
 }
@@ -197,9 +194,7 @@ class ReportPeriodChoice extends Notifier<ReportPeriod> {
 }
 
 final NotifierProvider<ReportPeriodChoice, ReportPeriod> reportPeriodProvider =
-    NotifierProvider<ReportPeriodChoice, ReportPeriod>(
-      ReportPeriodChoice.new,
-    );
+    NotifierProvider<ReportPeriodChoice, ReportPeriod>(ReportPeriodChoice.new);
 
 final FutureProvider<List<OutletSnapshot>> outletComparisonProvider =
     FutureProvider<List<OutletSnapshot>>((Ref ref) async {

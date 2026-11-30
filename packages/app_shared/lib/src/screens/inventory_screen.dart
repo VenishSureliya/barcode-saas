@@ -45,8 +45,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
     return PageScaffold(
       title: 'Inventory',
-      subtitle: 'One price for every outlet. Stock is counted outlet by outlet.',
-      eyebrow: owner ? 'Owner · edits apply immediately' : 'Employee · changes wait for an owner',
+      subtitle:
+          'One price for every outlet. Stock is counted outlet by outlet.',
+      eyebrow: owner
+          ? 'Owner · edits apply immediately'
+          : 'Employee · changes wait for an owner',
       actions: <Widget>[
         ShadButton(
           height: 48,
@@ -140,12 +143,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     required String title,
     required String message,
   }) {
-    ShadToaster.of(context).show(
-      ShadToast(
-        title: Text(title),
-        description: Text(message),
-      ),
-    );
+    ShadToaster.of(context)
+        .show(ShadToast(title: Text(title), description: Text(message)));
   }
 }
 
@@ -295,7 +294,9 @@ class _ProductRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool low =
-        product.active && onHand <= product.reorderPoint && product.reorderPoint > 0;
+        product.active &&
+        onHand <= product.reorderPoint &&
+        product.reorderPoint > 0;
     final int margin = product.pricePaise - product.costPaise;
 
     final String placeText = places.isEmpty
@@ -423,15 +424,15 @@ class _MyProposalsPanel extends ConsumerWidget {
         if (all.isEmpty) {
           return const EmptyState(
             title: 'No proposals yet',
-            body:
-                'A change you propose is listed here until an owner decides it.',
+            body: 'A change you propose is listed here until an owner decides it.',
             icon: LucideIcons.clipboardList,
           );
         }
         return Column(
           children: <Widget>[
             for (int i = 0; i < all.length; i++) ...<Widget>[
-              if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+              if (i > 0)
+                const ShadSeparator.horizontal(margin: EdgeInsets.zero),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.md),
                 child: Row(
@@ -455,15 +456,12 @@ class _MyProposalsPanel extends ConsumerWidget {
                         style: theme.body,
                       ),
                     ),
-                    Text(
-                      switch (all[i].status) {
-                        RequestStatus.pending => 'Waiting',
-                        RequestStatus.approved => 'Approved',
-                        RequestStatus.rejected => 'Declined',
-                        RequestStatus.cancelled => 'Replaced',
-                      },
-                      style: theme.tiny,
-                    ),
+                    Text(switch (all[i].status) {
+                      RequestStatus.pending => 'Waiting',
+                      RequestStatus.approved => 'Approved',
+                      RequestStatus.rejected => 'Declined',
+                      RequestStatus.cancelled => 'Replaced',
+                    }, style: theme.tiny),
                   ],
                 ),
               ),
@@ -674,9 +672,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                       decimal: true,
                     ),
                     inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'[0-9.]'),
-                      ),
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     ],
                     enabled: !_busy,
                   ),
@@ -693,9 +689,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                       decimal: true,
                     ),
                     inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'[0-9.]'),
-                      ),
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     ],
                     enabled: !_busy,
                   ),

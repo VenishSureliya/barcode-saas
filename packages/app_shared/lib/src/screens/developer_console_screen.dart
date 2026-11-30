@@ -100,9 +100,7 @@ class _DeveloperConsoleScreenState
               const SizedBox(height: Space.lg),
               ShadButton.outline(
                 height: 48,
-                onPressed: () => ref
-                    .read(authRepositoryProvider)
-                    .signOut(),
+                onPressed: () => ref.read(authRepositoryProvider).signOut(),
                 child: const ButtonLabel('Sign out'),
               ),
             ],
@@ -131,10 +129,7 @@ class _DeveloperConsoleScreenState
                         setState(() => _directory = directory),
                     onClose: _close,
                   ),
-                  Container(
-                    height: 1,
-                    color: theme.colorScheme.border,
-                  ),
+                  Container(height: 1, color: theme.colorScheme.border),
                   Expanded(child: page),
                 ],
               );
@@ -336,7 +331,9 @@ class _RailButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 17,
-                color: selected ? scheme.secondaryForeground : scheme.foreground,
+                color: selected
+                    ? scheme.secondaryForeground
+                    : scheme.foreground,
               ),
               const SizedBox(width: Space.md - 2),
               Expanded(
@@ -394,7 +391,9 @@ class _DirectoryPage extends ConsumerWidget {
               );
             }
             return AppPanel(
-              title: all.length == 1 ? '1 business' : '${all.length} businesses',
+              title: all.length == 1
+                  ? '1 business'
+                  : '${all.length} businesses',
               child: Column(
                 children: <Widget>[
                   for (int i = 0; i < all.length; i++) ...<Widget>[
@@ -420,11 +419,13 @@ class _BusinessRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final String people = '${entry.ownerCount} '
+    final String people =
+        '${entry.ownerCount} '
         '${entry.ownerCount == 1 ? 'owner' : 'owners'}, '
         '${entry.employeeCount} '
         '${entry.employeeCount == 1 ? 'employee' : 'employees'}';
-    final String outlets = '${entry.outletCount} '
+    final String outlets =
+        '${entry.outletCount} '
         '${entry.outletCount == 1 ? 'outlet' : 'outlets'}';
     final String lastSale = entry.lastSaleAt == null
         ? 'no sales'
@@ -535,10 +536,7 @@ class _LeavePage extends ConsumerWidget {
                   for (int i = 0; i < all.length; i++) ...<Widget>[
                     if (i > 0)
                       const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-                    _LeaveRow(
-                      request: all[i],
-                      onDecide: onDecide,
-                    ),
+                    _LeaveRow(request: all[i], onDecide: onDecide),
                   ],
                 ],
               ),

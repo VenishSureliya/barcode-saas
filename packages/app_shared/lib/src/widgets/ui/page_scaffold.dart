@@ -39,10 +39,7 @@ class PageScaffold extends StatelessWidget {
               Text(text, style: theme.eyebrow),
               const SizedBox(height: Space.sm),
             ],
-            Semantics(
-              header: true,
-              child: Text(title, style: theme.pageTitle),
-            ),
+            Semantics(header: true, child: Text(title, style: theme.pageTitle)),
             if (subtitle case final String text) ...<Widget>[
               const SizedBox(height: Space.xs),
               Text(text, style: theme.muted),
@@ -68,7 +65,11 @@ class PageScaffold extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            for (int i = 0; i < actions.length; i++) ...<Widget>[
+                            for (
+                              int i = 0;
+                              i < actions.length;
+                              i++
+                            ) ...<Widget>[
                               if (i > 0) const SizedBox(width: Space.sm),
                               actions[i],
                             ],

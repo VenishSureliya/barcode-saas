@@ -57,11 +57,7 @@ class BusinessSwitcher extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(
-                LucideIcons.store,
-                size: 15,
-                color: scheme.mutedForeground,
-              ),
+              Icon(LucideIcons.store, size: 15, color: scheme.mutedForeground),
               const SizedBox(width: Space.sm),
               Flexible(
                 child: Text(

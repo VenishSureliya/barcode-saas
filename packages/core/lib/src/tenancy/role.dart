@@ -14,6 +14,5 @@ enum BusinessRole {
 
   /// The database stores `owner` and `employee`. Anything unexpected is treated
   /// as the least privileged role, so a new value cannot silently widen access.
-  static BusinessRole parse(Object? raw) =>
-      raw == 'owner' ? owner : employee;
+  static BusinessRole parse(Object? raw) => raw == 'owner' ? owner : employee;
 }

@@ -94,10 +94,7 @@ void main() {
     });
 
     test('a decision maps to exactly one status', () {
-      expect(
-        RequestStatus.fromDecision(approve: true),
-        RequestStatus.approved,
-      );
+      expect(RequestStatus.fromDecision(approve: true), RequestStatus.approved);
       expect(
         RequestStatus.fromDecision(approve: false),
         RequestStatus.rejected,

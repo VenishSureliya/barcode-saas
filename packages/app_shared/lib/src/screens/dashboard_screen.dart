@@ -50,11 +50,7 @@ class DashboardScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(dashboardProvider),
           builder: (DashboardData dashboard) {
             final bool owner = member?.role == BusinessRole.owner;
-            return _Content(
-              data: dashboard,
-              owner: owner,
-              member: member,
-            );
+            return _Content(data: dashboard, owner: owner, member: member);
           },
         ),
         const SizedBox(height: Space.xl),
@@ -198,10 +194,7 @@ class _RevenuePanel extends StatelessWidget {
             spacing: Space.md,
             runSpacing: Space.xs,
             children: <Widget>[
-              Text(
-                compactPaise(data.month.revenuePaise),
-                style: theme.hero,
-              ),
+              Text(compactPaise(data.month.revenuePaise), style: theme.hero),
               Padding(
                 padding: const EdgeInsets.only(bottom: 5),
                 child: Text(
@@ -396,9 +389,7 @@ class _SidePanel extends StatelessWidget {
             LedgerEntry(
               label: 'Revenue',
               value: formatPaise(mine.revenuePaise),
-              memo: mine.saleCount == 1
-                  ? '1 sale'
-                  : '${mine.saleCount} sales',
+              memo: mine.saleCount == 1 ? '1 sale' : '${mine.saleCount} sales',
             ),
             LedgerEntry(
               label: 'Gross profit',

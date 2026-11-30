@@ -57,7 +57,8 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     return open.first;
   }
 
-  void _add(Product product) {    if (_cart.any((_CartLine line) => line.product.id == product.id)) {
+  void _add(Product product) {
+    if (_cart.any((_CartLine line) => line.product.id == product.id)) {
       _toast('Already in this sale', 'Change its quantity in the basket.');
       return;
     }
@@ -69,9 +70,8 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   }
 
   void _toast(String title, String message) {
-    ShadToaster.of(context).show(
-      ShadToast(title: Text(title), description: Text(message)),
-    );
+    ShadToaster.of(context)
+        .show(ShadToast(title: Text(title), description: Text(message)));
   }
 
   Future<void> _record(Outlet outlet) async {
@@ -182,55 +182,53 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                 ),
                 const SizedBox(height: Space.lg),
                 LayoutBuilder(
-                  builder:
-                      (BuildContext context, BoxConstraints constraints) {
-                        final bool wide = constraints.maxWidth >= 900;
-                        final Widget picker = _ProductPicker(
-                          products: products,
-                          stock: stock,
-                          outletId: chosen.id,
-                          query: _query,
-                          onQuery: (String value) => setState(
-                            () => _query = value.trim().toLowerCase(),
-                          ),
-                          search: _search,
-                          onAdd: _add,
-                          onRetry: () {
-                            ref.invalidate(productsProvider);
-                            ref.invalidate(stockLevelsProvider);
-                          },
-                        );
-                        final Widget basket = _Basket(
-                          lines: _cart,
-                          totalPaise: _totalPaise,
-                          busy: _busy,
-                          onRemove: (_CartLine line) => setState(() {
-                            _cart.remove(line);
-                            line.dispose();
-                          }),
-                          onChanged: () => setState(() {}),
-                          onRecord: () => _record(chosen),
-                        );
-
-                        if (!wide) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              picker,
-                              const SizedBox(height: Space.md),
-                              basket,
-                            ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Expanded(flex: 6, child: picker),
-                            const SizedBox(width: Space.md + 4),
-                            Expanded(flex: 5, child: basket),
-                          ],
-                        );
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final bool wide = constraints.maxWidth >= 900;
+                    final Widget picker = _ProductPicker(
+                      products: products,
+                      stock: stock,
+                      outletId: chosen.id,
+                      query: _query,
+                      onQuery: (String value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
+                      search: _search,
+                      onAdd: _add,
+                      onRetry: () {
+                        ref.invalidate(productsProvider);
+                        ref.invalidate(stockLevelsProvider);
                       },
+                    );
+                    final Widget basket = _Basket(
+                      lines: _cart,
+                      totalPaise: _totalPaise,
+                      busy: _busy,
+                      onRemove: (_CartLine line) => setState(() {
+                        _cart.remove(line);
+                        line.dispose();
+                      }),
+                      onChanged: () => setState(() {}),
+                      onRecord: () => _record(chosen),
+                    );
+
+                    if (!wide) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          picker,
+                          const SizedBox(height: Space.md),
+                          basket,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(flex: 6, child: picker),
+                        const SizedBox(width: Space.md + 4),
+                        Expanded(flex: 5, child: basket),
+                      ],
+                    );
+                  },
                 ),
               ],
             );
@@ -301,21 +299,26 @@ class _ProductPicker extends StatelessWidget {
             height: 260,
             onRetry: onRetry,
             builder: (List<Product> all) {
-              final List<Product> shown = (query.isEmpty
-                      ? all
-                      : all
-                            .where(
-                              (Product product) =>
-                                  product.name.toLowerCase().contains(query) ||
-                                  product.sku.toLowerCase().contains(query) ||
-                                  (product.barcode?.toLowerCase().contains(
+              final List<Product> shown =
+                  (query.isEmpty
+                          ? all
+                          : all
+                                .where(
+                                  (Product product) =>
+                                      product.name.toLowerCase().contains(
                                         query,
-                                      ) ??
-                                      false),
-                            )
-                            .toList())
-                  .where((Product product) => product.active)
-                  .toList();
+                                      ) ||
+                                      product.sku.toLowerCase().contains(
+                                        query,
+                                      ) ||
+                                      (product.barcode?.toLowerCase().contains(
+                                            query,
+                                          ) ??
+                                          false),
+                                )
+                                .toList())
+                      .where((Product product) => product.active)
+                      .toList();
 
               if (shown.isEmpty) {
                 return EmptyState(
@@ -441,7 +444,8 @@ class _Basket extends StatelessWidget {
             )
           else ...<Widget>[
             for (int i = 0; i < lines.length; i++) ...<Widget>[
-              if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+              if (i > 0)
+                const ShadSeparator.horizontal(margin: EdgeInsets.zero),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.sm),
                 child: Row(
@@ -571,16 +575,15 @@ class _RecentSalesPanel extends ConsumerWidget {
                         ),
                       ),
                       Text(
-                        DateFormat(
-                          'd MMM, HH:mm',
-                        ).format(DateTime.parse(rows[i]['sold_at'] as String).toLocal()),
+                        DateFormat('d MMM, HH:mm').format(
+                          DateTime.parse(rows[i]['sold_at'] as String)
+                              .toLocal(),
+                        ),
                         style: theme.tiny,
                       ),
                       const SizedBox(width: Space.md),
                       Text(
-                        formatPaise(
-                          (rows[i]['total_paise'] as num).toInt(),
-                        ),
+                        formatPaise((rows[i]['total_paise'] as num).toInt()),
                         style: theme.figure.copyWith(fontSize: 14),
                       ),
                     ],

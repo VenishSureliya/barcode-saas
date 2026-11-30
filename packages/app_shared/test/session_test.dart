@@ -7,11 +7,7 @@ void main() {
     BusinessRole role, {
     String businessId = 'b1',
     String name = 'Shop',
-  }) => Membership(
-    businessId: businessId,
-    businessName: name,
-    role: role,
-  );
+  }) => Membership(businessId: businessId, businessName: name, role: role);
 
   const Account account = Account(id: 'user', email: 'asha@shop.test');
 

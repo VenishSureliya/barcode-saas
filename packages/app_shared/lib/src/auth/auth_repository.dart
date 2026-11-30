@@ -127,22 +127,20 @@ class AuthRepository {
 
   /// Redeems a one-time key. The result is a request, not a membership: an
   /// owner of that business still has to approve it.
-  Future<JoinOutcome> redeemKey({
-    required String code,
-    required String name,
-  }) => _guard(() async {
-    final Object? result = await _client.rpc(
-      'redeem_business_key',
-      params: <String, Object?>{'key_code': code, 'member_name': name},
-    );
-    final Map<String, dynamic> row = _asMap(result);
-    return JoinOutcome(
-      requestId: row['request_id'] as String,
-      businessId: row['business_id'] as String,
-      businessName: row['business_name'] as String,
-      role: BusinessRole.parse(row['role']),
-    );
-  });
+  Future<JoinOutcome> redeemKey({required String code, required String name}) =>
+      _guard(() async {
+        final Object? result = await _client.rpc(
+          'redeem_business_key',
+          params: <String, Object?>{'key_code': code, 'member_name': name},
+        );
+        final Map<String, dynamic> row = _asMap(result);
+        return JoinOutcome(
+          requestId: row['request_id'] as String,
+          businessId: row['business_id'] as String,
+          businessName: row['business_name'] as String,
+          role: BusinessRole.parse(row['role']),
+        );
+      });
 
   Future<T> _guard<T>(Future<T> Function() run) async {
     try {
@@ -165,7 +163,8 @@ class AuthRepository {
     if (raw is Map<String, dynamic>) return raw;
     if (raw is Map<Object?, Object?>) {
       return raw.map(
-        (Object? key, Object? value) => MapEntry<String, dynamic>('$key', value),
+        (Object? key, Object? value) =>
+            MapEntry<String, dynamic>('$key', value),
       );
     }
     throw const AuthFailure('The server answered in an unexpected shape.');

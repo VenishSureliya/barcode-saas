@@ -54,10 +54,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
 
   Future<void> _decideJoin(JoinRequest request, bool approve) async {
     try {
-      await ref.read(tenancyRepositoryProvider).decideJoin(
-        request.id,
-        approve: approve,
-      );
+      await ref
+          .read(tenancyRepositoryProvider)
+          .decideJoin(request.id, approve: approve);
       refreshBusiness(ref);
       // A decision can change the team, which the session lists.
       ref.invalidate(sessionProvider);
@@ -74,10 +73,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
 
   Future<void> _decideChange(ChangeRequest request, bool approve) async {
     try {
-      await ref.read(tenancyRepositoryProvider).decideChange(
-        request.id,
-        approve: approve,
-      );
+      await ref
+          .read(tenancyRepositoryProvider)
+          .decideChange(request.id, approve: approve);
       refreshBusiness(ref);
       _toast(
         approve ? 'Change applied' : 'Change declined',
@@ -180,9 +178,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
 
   void _toast(String title, String message) {
     if (!mounted) return;
-    ShadToaster.of(context).show(
-      ShadToast(title: Text(title), description: Text(message)),
-    );
+    ShadToaster.of(context)
+        .show(ShadToast(title: Text(title), description: Text(message)));
   }
 
   @override
@@ -195,8 +192,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     final AsyncValue<List<BusinessKey>> keys = ref.watch(businessKeysProvider);
     final int owners = (team.value ?? const <Member>[])
         .where(
-          (Member member) =>
-              member.role == BusinessRole.owner && member.active,
+          (Member member) => member.role == BusinessRole.owner && member.active,
         )
         .length;
 
@@ -312,7 +308,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                 onRetry: () => ref.invalidate(businessKeysProvider),
                 builder: (List<BusinessKey> open) {
                   if (open.isEmpty) {
-                    return Text('No unused keys.', style: ShadTheme.of(context).muted);
+                    return Text(
+                      'No unused keys.',
+                      style: ShadTheme.of(context).muted,
+                    );
                   }
                   return Column(
                     children: <Widget>[

@@ -126,19 +126,18 @@ class TenancyRepository {
         .toList();
   });
 
-  Future<List<JoinRequest>> joinRequests(String businessId) =>
-      _guard(() async {
-        final List<Map<String, dynamic>> rows = await _client
-            .from('join_requests')
-            .select(
-              'id, business_id, user_id, member_name, role, status, '
-              'requested_at, note',
-            )
-            .eq('business_id', businessId)
-            .eq('status', 'pending')
-            .order('requested_at');
-        return rows.map(_joinRequest).toList();
-      });
+  Future<List<JoinRequest>> joinRequests(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('join_requests')
+        .select(
+          'id, business_id, user_id, member_name, role, status, '
+          'requested_at, note',
+        )
+        .eq('business_id', businessId)
+        .eq('status', 'pending')
+        .order('requested_at');
+    return rows.map(_joinRequest).toList();
+  });
 
   /// The caller's own requests, readable before they are a member.
   Future<List<JoinRequest>> myJoinRequests() => _guard(() async {
@@ -205,27 +204,26 @@ class TenancyRepository {
     }).toList();
   });
 
-  Future<List<BusinessKey>> businessKeys(String businessId) =>
-      _guard(() async {
-        final List<Map<String, dynamic>> rows = await _client
-            .from('business_keys')
-            .select('id, code, role, created_at, expires_at, revoked_at, used_at')
-            .eq('business_id', businessId)
-            .isFilter('used_at', null)
-            .order('created_at', ascending: false);
-        return rows
-            .map(
-              (Map<String, dynamic> row) => BusinessKey(
-                id: row['id'] as String,
-                code: row['code'] as String,
-                role: BusinessRole.parse(row['role']),
-                createdAt: _date(row['created_at']),
-                expiresAt: _date(row['expires_at']),
-                revoked: row['revoked_at'] != null,
-              ),
-            )
-            .toList();
-      });
+  Future<List<BusinessKey>> businessKeys(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('business_keys')
+        .select('id, code, role, created_at, expires_at, revoked_at, used_at')
+        .eq('business_id', businessId)
+        .isFilter('used_at', null)
+        .order('created_at', ascending: false);
+    return rows
+        .map(
+          (Map<String, dynamic> row) => BusinessKey(
+            id: row['id'] as String,
+            code: row['code'] as String,
+            role: BusinessRole.parse(row['role']),
+            createdAt: _date(row['created_at']),
+            expiresAt: _date(row['expires_at']),
+            revoked: row['revoked_at'] != null,
+          ),
+        )
+        .toList();
+  });
 
   Future<List<LeaveRequest>> leaveRequests(String businessId) =>
       _guard(() async {
@@ -360,9 +358,7 @@ class TenancyRepository {
         'p_until': until.toUtc().toIso8601String(),
       },
     );
-    final List<OutletSnapshot> rows = _rows(raw)
-        .map(_outletSnapshot)
-        .toList();
+    final List<OutletSnapshot> rows = _rows(raw).map(_outletSnapshot).toList();
 
     final List<OutletSnapshot> withItems = <OutletSnapshot>[];
     for (final OutletSnapshot outlet in rows) {
@@ -377,8 +373,7 @@ class TenancyRepository {
       );
       final List<SoldItem> sold = _rows(topRaw)
           .where(
-            (Map<String, dynamic> row) =>
-                row['outlet_id'] == outlet.outletId,
+            (Map<String, dynamic> row) => row['outlet_id'] == outlet.outletId,
           )
           .map(
             (Map<String, dynamic> row) => SoldItem(
@@ -498,13 +493,11 @@ class TenancyRepository {
     });
   });
 
-  Future<void> updateProduct(String productId, ProductDraft draft) =>
-      _guard(() async {
-        await _client
-            .from('products')
-            .update(draft.toRow())
-            .eq('id', productId);
-      });
+  Future<void> updateProduct(String productId, ProductDraft draft) => _guard(
+    () async {
+      await _client.from('products').update(draft.toRow()).eq('id', productId);
+    },
+  );
 
   Future<void> deactivateProduct(String productId) => _guard(() async {
     await _client
@@ -629,9 +622,7 @@ class TenancyRepository {
       params: <String, Object?>{
         'p_business': businessId,
         'p_outlet': outletId,
-        'p_lines': lines
-            .map((SaleLineDraft line) => line.toJson())
-            .toList(),
+        'p_lines': lines.map((SaleLineDraft line) => line.toJson()).toList(),
         'p_payment_method': paymentMethod,
       },
     );
@@ -705,21 +696,16 @@ class TenancyRepository {
     for (final StockLevel level in stock) {
       totals[level.productId] = (totals[level.productId] ?? 0) + level.qty;
     }
-    final List<StockOnHand> low = products
-        .where((Product product) => product.active)
-        .map(
-          (Product product) => StockOnHand(
-            product: product,
-            qty: totals[product.id] ?? 0,
-          ),
-        )
-        .where(
-          (StockOnHand item) => item.qty <= item.product.reorderPoint,
-        )
-        .toList()
-      ..sort(
-        (StockOnHand a, StockOnHand b) => a.qty.compareTo(b.qty),
-      );
+    final List<StockOnHand> low =
+        products
+            .where((Product product) => product.active)
+            .map(
+              (Product product) =>
+                  StockOnHand(product: product, qty: totals[product.id] ?? 0),
+            )
+            .where((StockOnHand item) => item.qty <= item.product.reorderPoint)
+            .toList()
+          ..sort((StockOnHand a, StockOnHand b) => a.qty.compareTo(b.qty));
     return low.take(6).toList();
   }
 
@@ -885,8 +871,7 @@ class TenancyRepository {
     return 0;
   }
 
-  static DateTime _date(Object? raw) =>
-      DateTime.parse(raw as String).toLocal();
+  static DateTime _date(Object? raw) => DateTime.parse(raw as String).toLocal();
 
   static DateTime? _maybeDate(Object? raw) =>
       raw is String ? DateTime.parse(raw).toLocal() : null;

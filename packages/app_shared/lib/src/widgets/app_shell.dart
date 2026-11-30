@@ -49,9 +49,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     final ShadThemeData theme = ShadTheme.of(context);
     final BusinessRole role = widget.member.role;
     final List<NavDestination> destinations = destinationsFor(role);
-    final NavSection shown = destinations.any(
-      (NavDestination destination) => destination.section == _section,
-    )
+    final NavSection shown =
+        destinations.any(
+          (NavDestination destination) => destination.section == _section,
+        )
         ? _section
         : NavSection.dashboard;
 
@@ -79,8 +80,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         TopBar(
                           session: widget.session,
                           member: widget.member,
-                          onOpenApprovals: () =>
-                              _select(NavSection.team),
+                          onOpenApprovals: () => _select(NavSection.team),
                         ),
                         Expanded(child: body),
                       ],

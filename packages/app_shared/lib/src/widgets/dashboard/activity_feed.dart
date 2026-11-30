@@ -53,7 +53,8 @@ class _ActivityRow extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: '${event.actorName} $sentence, $when${amount == null ? '' : ', $amount'}',
+      label:
+          '${event.actorName} $sentence, $when${amount == null ? '' : ', $amount'}',
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.md),
@@ -167,9 +168,7 @@ class _ActivityRow extends StatelessWidget {
       final Object? qty = event.detail['qty'];
       if (qty is num) {
         final double value = qty.toDouble();
-        return value < 0
-            ? '-${formatQty(-value)}'
-            : '+${formatQty(value)}';
+        return value < 0 ? '-${formatQty(-value)}' : '+${formatQty(value)}';
       }
     }
     return null;

@@ -9,9 +9,10 @@ final Provider<SupabaseClient> supabaseProvider = Provider<SupabaseClient>(
   (Ref ref) => Supabase.instance.client,
 );
 
-final Provider<AuthRepository> authRepositoryProvider = Provider<AuthRepository>(
-  (Ref ref) => AuthRepository(ref.watch(supabaseProvider)),
-);
+final Provider<AuthRepository> authRepositoryProvider =
+    Provider<AuthRepository>(
+      (Ref ref) => AuthRepository(ref.watch(supabaseProvider)),
+    );
 
 /// Signed out is `null`. Emits the restored session first, so a returning
 /// person goes straight to the dashboard.

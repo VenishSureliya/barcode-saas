@@ -23,7 +23,10 @@ class RestockList extends StatelessWidget {
     if (items.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.xl),
-        child: Text('Everything is above its reorder point.', style: theme.muted),
+        child: Text(
+          'Everything is above its reorder point.',
+          style: theme.muted,
+        ),
       );
     }
 
@@ -70,8 +73,12 @@ class _RestockTile extends StatelessWidget {
     final List<Color> palette = ChartPalette.of(context);
     final Product product = item.product;
     final bool empty = item.qty <= 0;
-    final String status = empty ? 'Out of stock' : '${formatQty(item.qty)} left';
-    final double reorderAt = product.reorderPoint <= 0 ? 1 : product.reorderPoint;
+    final String status = empty
+        ? 'Out of stock'
+        : '${formatQty(item.qty)} left';
+    final double reorderAt = product.reorderPoint <= 0
+        ? 1
+        : product.reorderPoint;
     final double cover = (item.qty / reorderAt).clamp(0.0, 1.0);
 
     return Semantics(

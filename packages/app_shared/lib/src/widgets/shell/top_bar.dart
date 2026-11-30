@@ -154,11 +154,7 @@ class _CompactBrand extends StatelessWidget {
         color: scheme.primary,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Icon(
-        LucideIcons.boxes,
-        size: 16,
-        color: scheme.primaryForeground,
-      ),
+      child: Icon(LucideIcons.boxes, size: 16, color: scheme.primaryForeground),
     );
   }
 }

@@ -1,4 +1,4 @@
-﻿/// Test doubles for the signed-in shell.
+/// Test doubles for the signed-in shell.
 ///
 /// Not exported from `app_shared.dart`, so this never reaches a build; the apps
 /// and widget tests import it as `package:app_shared/testing.dart`.
@@ -86,21 +86,9 @@ final List<Outlet> demoOutlets = <Outlet>[
 ];
 
 final List<StockLevel> demoStock = <StockLevel>[
-  const StockLevel(
-    productId: 'p1',
-    outletId: demoOutletId,
-    qty: 0,
-  ),
-  const StockLevel(
-    productId: 'p2',
-    outletId: demoOutletId,
-    qty: 3,
-  ),
-  const StockLevel(
-    productId: 'p2',
-    outletId: demoSecondOutletId,
-    qty: 9,
-  ),
+  const StockLevel(productId: 'p1', outletId: demoOutletId, qty: 0),
+  const StockLevel(productId: 'p2', outletId: demoOutletId, qty: 3),
+  const StockLevel(productId: 'p2', outletId: demoSecondOutletId, qty: 9),
 ];
 
 final List<OutletSnapshot> demoOutletSnapshots = <OutletSnapshot>[
@@ -236,9 +224,8 @@ Widget signedInApp(
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
-      (Ref ref) => Stream<Account?>.value(
-        Account(id: session.account.id, email: email),
-      ),
+      (Ref ref) =>
+          Stream<Account?>.value(Account(id: session.account.id, email: email)),
     ),
     sessionProvider.overrideWith((Ref ref) async => session),
     dashboardProvider.overrideWith(
@@ -288,9 +275,7 @@ Widget signedOutApp(Widget home) => ProviderScope(
 /// They answer immediately with the smallest honest value, so a test never
 /// waits on a network call that will not happen.
 final _emptyReads = [
-  myJoinRequestsProvider.overrideWith(
-    (Ref ref) async => const <JoinRequest>[],
-  ),
+  myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith((Ref ref) async => demoOutlets),
   teamProvider.overrideWith((Ref ref) async => demoTeam),
   productsProvider.overrideWith((Ref ref) async => demoProducts),
@@ -303,9 +288,7 @@ final _emptyReads = [
     (Ref ref) async => const <ChangeRequest>[],
   ),
   businessKeysProvider.overrideWith((Ref ref) async => const <BusinessKey>[]),
-  outletComparisonProvider.overrideWith(
-    (Ref ref) async => demoOutletSnapshots,
-  ),
+  outletComparisonProvider.overrideWith((Ref ref) async => demoOutletSnapshots),
   mySalesProvider.overrideWith(
     (Ref ref) async => const <Map<String, dynamic>>[],
   ),
