@@ -278,7 +278,7 @@ after a deploy downloads the diff, not the app.
 | A | Web demo online via Cloudflare Pages | done — https://stockly-demo-drv.pages.dev |
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
 | C | CI: PR checks, web deploy, migrations | done — PR checks and web deploy; migrations run by hand until a CLI token exists |
-| D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya` |
+| D | Shorebird baseline + patch drill on the Redmi | done - app `Stockly`, org `venish-sureliya` |
 | E | Tier 2 updater, signed APK releases, install flow | keystore (updater and release workflow are in place) |
 
 Each phase is its own branch and PR. Nothing merges to `main` without approval.
@@ -297,10 +297,31 @@ The CLI lives in `%USERPROFILE%\.shorebird` and carries its own Flutter (3.50.1,
 version this repo pins). `shorebird` must be called from `apps/mobile`, and it needs
 `ANDROID_HOME` plus `JAVA_HOME` on PATH like any other Android build.
 
+## Patching (tier 1)
+
+A Dart-only fix does not need a new APK:
+
+1. Merge the fix to `main`.
+2. Actions -> **Patch Android** -> Run workflow. Enter the version the phone is
+   running (`0.1.0+8`) and a note.
+3. The phone downloads the patch on one launch and applies it on the next. No
+   tap, no update prompt.
+
+The workflow fails when `SHOREBIRD_TOKEN` is missing or the key is wrong, because
+a patch that silently never uploads is worse than a red build. It also fails if
+the Dart defines differ from the release (`--allow-build-flag-diffs` stays off):
+a patched build must talk to the same Supabase project as the APK around it.
+
+Tier 1 covers Dart and assets. A new plugin, permission, Android class or engine
+change is tier 2: bump `version:` in `apps/mobile/pubspec.yaml` and push a tag.
+`release-android.yml` builds that tag with Shorebird, so every published APK
+starts life patchable.
+
 ## Inputs needed
 
 - Supabase account + organisation, then a project and its DB password / access token.
-- Shorebird CI token (only for release/patch from GitHub Actions; local CLI works now).
+- Shorebird API key at https://console.shorebird.dev/account/api-keys, stored as the
+  repository secret `SHOREBIRD_TOKEN`. The release and patch workflows stop without it.
 - Signing keystore: I can generate it; you keep the file and passwords. Needed before
   the first real customer install, not before the patch drill.
 - Decision: normal phones (one-tap Tier 2) or company-owned phones (device owner, silent).

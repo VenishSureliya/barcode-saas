@@ -1,0 +1,83 @@
+name: Patch Android
+
+# Tier 1: a Dart-only fix for an APK that is already installed.
+#
+# Merge the fix to main, then run this workflow with the version the phone is
+# running (the header shows `0.1.0+8`). Shorebird builds a patch against that
+# release's native artifacts; the phone downloads it on one launch and applies
+# it on the next. Native changes (plugins, permissions, engine, assets) are not
+# patches - those need a new tag and the tier-2 updater.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Installed release to patch, e.g. 0.1.0+8'
+        required: true
+        type: string
+      notes:
+        description: 'What changed, shown in the Shorebird console'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patch-android-${{ inputs.release_version }}
+  cancel-in-progress: false
+
+env:
+  SUPABASE_URL: https://vvudnolnlddzeiybcjbq.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_StpMnZAHCmowtoOfW8gZLA_P_PEUf6p
+  MANIFEST_URL: https://stockly-releases.pages.dev/latest.json
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Check the version looks like a release
+        env:
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'; then
+            echo "::error::release_version must look like 0.1.0+8."
+            exit 1
+          fi
+
+      - name: Install Shorebird
+        uses: shorebirdtech/setup-shorebird@8b1059ddb56a926f0146edf4133cc647775c162f # v1.4.1
+
+      - name: Build and upload the patch
+        working-directory: apps/mobile
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+          VERSION: ${{ inputs.release_version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ]; then
+            echo "::error::SHOREBIRD_TOKEN is unset, so no patch can be uploaded. Create a key at https://console.shorebird.dev/account/api-keys and add it as the repository secret SHOREBIRD_TOKEN."
+            exit 1
+          fi
+
+          # The Dart defines must match the release exactly or the patch would
+          # talk to a different project; --allow-build-flag-diffs stays off.
+          shorebird patch android \
+            --release-version="$VERSION" \
+            --obfuscate --split-debug-info=build/symbols \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=UPDATE_MANIFEST_URL="$MANIFEST_URL"
+
+      - name: Write the result to the job summary
+        if: success()
+        env:
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          {
+            echo "Patch uploaded for $VERSION."
+            echo ""
+            echo "It applies on the launch after the one that downloads it."
+          } >> "$GITHUB_STEP_SUMMARY"
