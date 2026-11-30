@@ -40,14 +40,23 @@ Paid plans remove the pause but cost $25/month.
 All of this lives in `.github/workflows/`, and nothing deploys from a feature branch.
 
 1. **Pull request** - format, analyze, all tests, web build. No deploy.
-2. **Merge to `main`** - deploy web to Cloudflare Pages and apply Supabase migrations.
+2. **Merge to `main`** - deploy web to Cloudflare Pages. Supabase migrations are
+   not applied by CI: no Supabase CLI or access token is configured for the repo.
+   Apply them by hand before the deploy that needs them:
+
+   ```powershell
+   supabase db push            # local migrations -> linked project
+   supabase config push        # auth/site settings from supabase/config.jsonc
+   ```
+
 3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
    up on the next launch and run it the launch after.
 4. **Native/plugin change** - bump `version` in `apps/mobile/pubspec.yaml`, tag
    `app-v<version>`, and `.github/workflows/release-android.yml` builds the APK, writes
    `latest.json`, and deploys both to the `stockly-releases` Pages site. Phones show
-   "Update available". The tag message is copied into `notes`, so write it for the person
-   holding the phone:
+   "Update available". The workflow refuses a tag that does not equal
+   `app-v<version from pubspec>`, so commit the bump before tagging. The tag message is
+   copied into `notes`, so write it for the person holding the phone:
 
    ```powershell
    git tag -a "app-v0.1.0+5" -m "Faster scanning; the sales screen remembers your last filter"
@@ -211,7 +220,7 @@ after a deploy downloads the diff, not the app.
 |---|---|---|
 | A | Web demo online via Cloudflare Pages | done — https://stockly-demo-drv.pages.dev |
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
-| C | CI: PR checks, web deploy, migrations | repo secrets |
+| C | CI: PR checks, web deploy, migrations | done — PR checks and web deploy; migrations run by hand until a CLI token exists |
 | D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya` |
 | E | Tier 2 updater, signed APK releases, install flow | keystore (updater and release workflow are in place) |
 

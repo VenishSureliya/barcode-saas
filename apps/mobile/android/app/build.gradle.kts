@@ -27,7 +27,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // The package name is the app's identity to Android: a new value is a
+        // different app and cannot update the one already installed. Changing
+        // it costs one uninstall + reinstall per phone, so it is a release
+        // decision, not a rename. `namespace` only scopes generated R class
+        // names and can change freely.
         applicationId = "com.placeholder.app_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

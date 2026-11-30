@@ -1,8 +1,10 @@
 # Cloudflare Pages headers for the Flutter web build.
 # `--web-content-hash` puts a hash in the name of main.dart and every asset, so
 # those can be cached forever. Files that are not hashed (index.html, the
-# bootstrap, the service worker, CanvasKit) must revalidate or they pin an old
-# engine across deploys.
+# bootstrap, the service worker) must revalidate or they pin an old entry point
+# across deploys. CanvasKit is unhashed too but weighs ~7 MB, so it gets a
+# deliberately bounded cache instead: a new engine is picked up within a day
+# without re-downloading it on every visit.
 
 /index.html
   Cache-Control: no-cache, must-revalidate

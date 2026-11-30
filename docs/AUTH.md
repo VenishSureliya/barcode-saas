@@ -62,7 +62,8 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
 Without them the app shows a "Backend not configured" screen instead of
-crashing. `scripts/build-web.ps1` and both workflows pass them; for a local run:
+crashing. `scripts/build-web.ps1`, `scripts/build-android.ps1` and both workflows
+pass them; for a local run:
 
 ```powershell
 flutter run -d chrome `

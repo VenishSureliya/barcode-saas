@@ -49,3 +49,6 @@ Thumbs.db
 
 # Tool caches
 .wrangler/
+
+# Archify diagram output (generated, reproducible from the repo)
+.archify/

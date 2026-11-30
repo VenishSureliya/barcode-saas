@@ -24,16 +24,16 @@ Dependency direction is one-way: `apps/* -> app_shared -> app_core`. Nothing poi
 | Check | Result |
 |---|---|
 | `flutter analyze` | clean |
-| `dart test packages/core` | 7 passing |
-| `flutter test packages/app_shared` | 4 passing |
+| `dart test packages/core` | 13 passing |
+| `flutter test packages/app_shared` | 44 passing |
 | `flutter test apps/web` / `apps/mobile` | 3 / 1 passing |
 | `flutter build web --release` | ✅ https://stockly-demo-drv.pages.dev |
 | `shorebird release android` | ✅ 16.4 MB arm64, installed on Redmi Note 9 Pro |
 | `shorebird patch android` | ✅ 71 KB patch applied over the air |
 
 The dashboard demo is complete (KPIs, revenue chart, category split, activity tabs,
-restock list) in the blue/red brand theme. Data is mock data; nothing is wired to a
-backend yet.
+restock list) in the blue/red brand theme. Sign-in, shop creation and invite codes
+are wired to Supabase; the dashboard still reads mock data.
 
 The phone updates itself: Dart changes ship as a Shorebird patch and land on the next
 launch, with no cable and no reinstall. Web redeploys on every merge. Sizes and the
@@ -48,13 +48,28 @@ flutter pub get                     # root only - members share one resolution
 flutter analyze
 dart test packages/core
 flutter test packages/app_shared
+flutter test apps/web
+flutter test apps/mobile
 
-cd apps/web;    flutter run -d chrome
-cd apps/mobile; flutter run          # phone attached over USB
+cd apps/web;    flutter run -d chrome `
+  --dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
-flutter build web --release --dart-define=API_BASE_URL=https://api.example.com
-flutter build apk --debug
+# UI work without a backend or credentials: runs the app signed in as the demo
+# owner, so the dashboard renders from mock data.
+cd apps/web;    flutter run -d chrome -t lib/preview_main.dart
+
+cd apps/mobile; flutter run `
+  --dart-define=SUPABASE_URL=https://vvudnolnlddzeiybcjbq.supabase.co `
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+
+.\scripts\build-android.ps1 -Release `
+  -ManifestUrl https://stockly-releases.pages.dev/latest.json
+.\scripts\build-web.ps1             # release web build, Supabase defines included
 ```
+
+There is no root `test/` directory, so `flutter test` at the repository root does
+nothing: run the four suites above (CI runs them one by one).
 
 ## Conventions
 
@@ -72,8 +87,10 @@ flutter build apk --debug
 
 ## Open setup items
 
-1. **Backend** - see `docs/DECISIONS.md` §1. Nothing is wired yet on purpose; the demo
-   uses mock data.
+1. **Backend** - auth, shop creation and invites are live on Supabase; the dashboard
+   still reads mock data. Schema and RLS are in `supabase/migrations/`.
 2. **Online updates** - plan and required accounts in `docs/RELEASING.md`.
-3. **Name** - placeholders are `app_*` / `com.placeholder.app*`. Checklist in
+3. **Name / package id** - the Android package is still `com.placeholder.app_mobile`
+   because changing it makes the next APK a different app: every installed phone
+   must uninstall first. The launcher label is already `Stockly`. Checklist in
    `docs/DECISIONS.md` §6.

@@ -52,6 +52,21 @@ jobs:
           echo "name=${raw%%+*}" >> "$GITHUB_OUTPUT"
           echo "code=${raw##*+}" >> "$GITHUB_OUTPUT"
 
+      # The tag names the release; pubspec decides what the APK is called. When
+      # they disagree the manifest advertises a version the APK does not have,
+      # so fail before the keystore is written rather than after deploying.
+      - name: Tag matches pubspec
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          expected="app-v${VERSION_NAME}+${VERSION_CODE}"
+          if [ "$TAG" != "$expected" ]; then
+            echo "::error::Tag $TAG does not match apps/mobile/pubspec.yaml (expected $expected)."
+            exit 1
+          fi
+
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -81,14 +96,26 @@ jobs:
             --dart-define=UPDATE_MANIFEST_URL=$MANIFEST_URL"
           if [ -n "$SHOREBIRD_TOKEN" ]; then
             # Shorebird builds the base release, so `shorebird patch` keeps
-            # working on exactly the APK this workflow publishes.
+            # working on exactly the APK this workflow publishes. The flags
+            # must match docs/RELEASING.md, or later patches are refused.
             dart pub global activate shorebird_cli
             "$HOME/.pub-cache/bin/shorebird" release android \
-              --target-platform android-arm64 $defines
+              --artifact apk --target-platform android-arm64 \
+              --obfuscate --split-debug-info=build/symbols $defines
           else
             echo "::warning::SHOREBIRD_TOKEN is unset - this APK cannot receive Shorebird patches."
-            flutter build apk --release --target-platform android-arm64 $defines
+            flutter build apk --release --target-platform android-arm64 \
+              --obfuscate --split-debug-info=build/symbols $defines
           fi
+
+      # Obfuscated stack traces are unreadable without these, and they must stay
+      # per release: symbols for +6 cannot decode a crash from +7.
+      - name: Upload Dart symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ github.ref_name }}
+          path: apps/mobile/build/symbols
+          if-no-files-found: warn
 
       - name: Stage the release
         env:

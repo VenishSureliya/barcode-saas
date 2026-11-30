@@ -45,11 +45,16 @@ Related but not authorities here:
 ```powershell
 flutter pub get
 flutter analyze
-flutter test
+dart test packages/core
+flutter test packages/app_shared
+flutter test apps/web
+flutter test apps/mobile
 flutter run -d chrome --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...
 ```
 
-`flutter test` must pass before any commit. `flutter analyze` must be clean.
+All four suites must pass before any commit. There is no root `test/` directory,
+so a bare `flutter test` at the repository root finds nothing to run - name the
+member, or use the commands CI uses. `flutter analyze` must be clean.
 
 ## Design rules
 
