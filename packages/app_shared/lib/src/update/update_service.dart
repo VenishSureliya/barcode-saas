@@ -85,7 +85,7 @@ class UpdateService {
     );
   }
 
-  Future<void> install(String apkPath) => installer.install(apkPath);
+  Future<InstallOutcome> install(String apkPath) => installer.install(apkPath);
 }
 
 enum UpdatePhase {
@@ -139,6 +139,11 @@ final NotifierProvider<UpdateController, UpdateStatus> updateStatusProvider =
     NotifierProvider<UpdateController, UpdateStatus>(UpdateController.new);
 
 class UpdateController extends Notifier<UpdateStatus> {
+  /// Set when Android sent the person to grant install permission. Coming back
+  /// to the app retries automatically with the same file, so the grant is the
+  /// only tap the person has to make.
+  String? _pendingPath;
+
   @override
   UpdateStatus build() => UpdateStatus(
     phase: ref.watch(updateServiceProvider) == null
@@ -217,35 +222,101 @@ class UpdateController extends Notifier<UpdateStatus> {
         manifest: manifest,
         progress: 1,
       );
-      await service.install(path);
+      await _handOff(service, manifest, path);
+    } on UpdateFailure catch (failure) {
+      _failed(failure.message, manifest);
+    } on PlatformException catch (failure) {
+      _failed(
+        failure.message ?? 'Android could not open the installer.',
+        manifest,
+      );
+    } on MissingPluginException {
+      _failed(
+        'This build has no updater channel, so it cannot install.',
+        manifest,
+      );
+    }
+  }
+
+  /// Opens Android's installer, or the one-time permission screen.
+  Future<InstallOutcome> _handOff(
+    UpdateService service,
+    UpdateManifest manifest,
+    String path,
+  ) async {
+    final InstallOutcome outcome = await service.install(path);
+    if (!ref.mounted) return outcome;
+
+    if (outcome == InstallOutcome.needsPermission) {
+      _pendingPath = path;
       state = UpdateStatus(
         phase: UpdatePhase.installing,
         current: state.current,
         manifest: manifest,
         progress: 1,
-        message: 'Finish the install in the system dialog.',
+        message:
+            'Allow GStock to install updates, then come back. '
+            'It continues by itself.',
       );
-    } on UpdateFailure catch (failure) {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        manifest: manifest,
-        message: failure.message,
-      );
+      return outcome;
+    }
+
+    _pendingPath = null;
+    state = UpdateStatus(
+      phase: UpdatePhase.installing,
+      current: state.current,
+      manifest: manifest,
+      progress: 1,
+      message: 'Finish the install in the system dialog.',
+    );
+    return outcome;
+  }
+
+  /// Called when the app returns to the foreground: the one-time grant is
+  /// done, so the hand-off that was waiting finishes without another tap.
+  Future<void> resumeInstall() async {
+    final String? path = _pendingPath;
+    final UpdateService? service = _service;
+    final UpdateManifest? manifest = state.manifest;
+    if (path == null || service == null || manifest == null) return;
+
+    _pendingPath = null;
+    try {
+      final InstallOutcome outcome = await _handOff(service, manifest, path);
+      if (!ref.mounted) return;
+      if (outcome == InstallOutcome.needsPermission) {
+        // Came back without granting: put the button back rather than bounce
+        // the person into Settings again.
+        _pendingPath = null;
+        state = UpdateStatus(
+          phase: UpdatePhase.available,
+          current: state.current,
+          manifest: manifest,
+          message:
+              'Installs are still blocked. Allow GStock in Settings, '
+              'then tap again.',
+        );
+      }
     } on PlatformException catch (failure) {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        manifest: manifest,
-        message: failure.message ?? 'Android could not open the installer.',
+      _failed(
+        failure.message ?? 'Android could not open the installer.',
+        manifest,
       );
     } on MissingPluginException {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        manifest: manifest,
-        message: 'This build has no updater channel, so it cannot install.',
+      _failed(
+        'This build has no updater channel, so it cannot install.',
+        manifest,
       );
     }
+  }
+
+  void _failed(String? message, UpdateManifest? manifest) {
+    if (!ref.mounted) return;
+    state = UpdateStatus(
+      phase: UpdatePhase.failed,
+      current: state.current,
+      manifest: manifest,
+      message: message,
+    );
   }
 }

@@ -129,8 +129,9 @@ class UpdateCard extends ConsumerWidget {
       UpdatePhase.checking => 'Checking for updates...',
       UpdatePhase.upToDate => 'You are on the latest version.',
       UpdatePhase.available =>
-        'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
-            ' is ready$weight',
+        status.message ??
+            'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
+                ' is ready$weight',
       UpdatePhase.downloading => 'Downloading, do not close the app.',
       UpdatePhase.installing => status.message ?? 'Android is installing it.',
       UpdatePhase.failed => status.message ?? 'Could not check for updates.',
@@ -172,15 +173,32 @@ class UpdateWatcher extends ConsumerStatefulWidget {
   ConsumerState<UpdateWatcher> createState() => _UpdateWatcherState();
 }
 
-class _UpdateWatcherState extends ConsumerState<UpdateWatcher> {
+class _UpdateWatcherState extends ConsumerState<UpdateWatcher>
+    with WidgetsBindingObserver {
   bool _prompted = false;
 
   @override
   void initState() {
     super.initState();
+    // The install permission lives in Settings, so returning from it is the
+    // signal that the waiting hand-off can continue.
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(updateStatusProvider.notifier).check();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(updateStatusProvider.notifier).resumeInstall();
+    }
   }
 
   @override

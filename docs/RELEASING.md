@@ -18,8 +18,9 @@ always current. No store, no versioning.
 **Tier 2 cannot be fully silent on a normal phone.** Android only allows unattended
 installs when the app is the device owner (company-owned phones provisioned with
 `adb shell dpm set-device-owner ...`), a system app, or installed from Play. For a normal
-phone the updater downloads, verifies and opens the system installer; the user taps
-Install once per release. That is an Android policy boundary, not a missing feature.
+phone the first update asks once for "allow installs from GStock" and opens the system
+installer; later releases reuse that grant and only need the installer's Install tap.
+That is an Android policy boundary, not a missing feature.
 
 ## Hosting map (all free)
 

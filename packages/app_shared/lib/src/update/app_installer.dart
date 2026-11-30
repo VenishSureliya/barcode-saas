@@ -13,6 +13,14 @@ class InstalledVersion {
   String get label => code == 0 ? name : '$name+$code';
 }
 
+/// What happened when Android was asked to install.
+///
+/// A sideloaded app may need a one-time "allow installs from this app" grant
+/// before the system installer will open. That is a policy boundary, not a
+/// bug: [needsPermission] means the settings screen is now on top and the same
+/// call will work once the person comes back.
+enum InstallOutcome { launched, needsPermission }
+
 /// The platform half of the updater: what is installed, where to put a
 /// download, and how to hand an APK to Android.
 ///
@@ -22,7 +30,7 @@ abstract interface class AppInstaller {
 
   Future<String> cacheDirectory();
 
-  Future<void> install(String apkPath);
+  Future<InstallOutcome> install(String apkPath);
 }
 
 /// Talks to `MainActivity` over a method channel - no plugin, no extra
@@ -50,6 +58,13 @@ class AndroidInstaller implements AppInstaller {
       await _channel.invokeMethod<String>('cacheDir') ?? '';
 
   @override
-  Future<void> install(String apkPath) =>
-      _channel.invokeMethod<void>('install', <String, String>{'path': apkPath});
+  Future<InstallOutcome> install(String apkPath) async {
+    final String? outcome = await _channel.invokeMethod<String>(
+      'install',
+      <String, String>{'path': apkPath},
+    );
+    return outcome == 'permission'
+        ? InstallOutcome.needsPermission
+        : InstallOutcome.launched;
+  }
 }

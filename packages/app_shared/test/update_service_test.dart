@@ -22,7 +22,10 @@ class _FakeInstaller implements AppInstaller {
   Future<String> cacheDirectory() async => directory;
 
   @override
-  Future<void> install(String apkPath) async => installed = apkPath;
+  Future<InstallOutcome> install(String apkPath) async {
+    installed = apkPath;
+    return InstallOutcome.launched;
+  }
 }
 
 String _manifest({int code = 4, String? sha, List<int>? bytes}) {
