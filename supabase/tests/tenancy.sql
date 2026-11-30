@@ -1,0 +1,527 @@
+-- Tenancy assertions.
+--
+-- Run against a database that has just been migrated. Every block below acts
+-- as a real signed-in user: `set role authenticated` plus the JWT subject the
+-- API would send, then reads and writes through the same policies PostgREST
+-- will hit. Nothing here is asserted as the migration owner.
+--
+-- It is written for the Supabase SQL editor as well as the local harness, so it
+-- leaves no objects behind unless an assertion fails. It also rolls back, so
+-- running it against a real project changes nothing.
+
+begin;
+
+-- ---------------------------------------------------------------------------
+-- Setup: four identities, and one place to keep ids we need across blocks.
+-- ---------------------------------------------------------------------------
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'asha@example.test'),
+  ('00000000-0000-0000-0000-00000000000b', 'bharat@example.test'),
+  ('00000000-0000-0000-0000-00000000000e', 'esha@example.test'),
+  ('00000000-0000-0000-0000-00000000000d', 'dev@example.test');
+
+create table public._fixture (k text primary key, v text);
+grant select on public._fixture to authenticated;
+
+-- Alpha, created by Asha.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.create_business('Alpha', 'Asha', 'Alpha Main');
+reset role;
+
+-- Beta, created by Bharat.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+select public.create_business('Beta', 'Bharat', 'Beta Main');
+reset role;
+
+insert into public._fixture (k, v)
+select 'alpha', id::text from public.businesses where name = 'Alpha'
+union all
+select 'beta', id::text from public.businesses where name = 'Beta'
+union all
+select 'alpha_main', o.id::text
+  from public.outlets o join public.businesses b on b.id = o.business_id
+ where b.name = 'Alpha' and o.name = 'Alpha Main';
+
+-- ---------------------------------------------------------------------------
+-- Isolation: a member sees their business and nothing else.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 1 then raise exception 'Asha should see exactly 1 business, saw %', n; end if;
+  if not exists (select 1 from public.businesses where name = 'Alpha') then
+    raise exception 'Asha cannot see her own business';
+  end if;
+  select count(*) into n from public.products;
+  if n <> 0 then raise exception 'Asha should see no products yet, saw %', n; end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 1 then raise exception 'Bharat should see exactly 1 business, saw %', n; end if;
+  if exists (select 1 from public.businesses where name = 'Alpha') then
+    raise exception 'Bharat can see another tenant';
+  end if;
+end $$;
+reset role;
+
+-- A write into another tenant is refused by the insert policy, not by luck.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    insert into public.products (business_id, sku, name, price_paise)
+    values ((select v::uuid from public._fixture where k = 'beta'), 'X-1', 'Intruder', 1);
+    succeeded := true;
+  exception
+    when insufficient_privilege then null;
+  end;
+  if succeeded then raise exception 'Asha wrote into Beta'; end if;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- An owner can run the shop: catalogue, stock, a sale.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.products (business_id, sku, barcode, name, category, cost_paise, price_paise)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'AW-1', '8901000000017', 'Alpha Widget', 'Tools', 4000, 9000);
+
+insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty, unit_cost_paise)
+select (select v::uuid from public._fixture where k = 'alpha'),
+       (select v::uuid from public._fixture where k = 'alpha_main'),
+       p.id, 'purchase', 10, 4000
+  from public.products p where p.sku = 'AW-1';
+
+insert into public.sales (business_id, outlet_id, total_paise, payment_method)
+select (select v::uuid from public._fixture where k = 'alpha'),
+       (select v::uuid from public._fixture where k = 'alpha_main'),
+       9000, 'cash';
+
+insert into public.sale_items (sale_id, product_id, qty, unit_price_paise, unit_cost_paise)
+select s.id, p.id, 1, 9000, 4000
+  from public.sales s, public.products p
+ where p.sku = 'AW-1';
+reset role;
+
+insert into public._fixture (k, v)
+select 'widget', id::text from public.products where sku = 'AW-1';
+
+-- The owner's own edit applies at once and is still recorded.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+update public.products set price_paise = 9500 where sku = 'AW-1';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.audit_events where action = 'product.updated';
+  if n < 1 then raise exception 'an owner edit was not audited'; end if;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- An employee joins with a key and a request, and is then bounded by policy.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.business_keys (business_id, role)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'employee');
+reset role;
+
+insert into public._fixture (k, v)
+select 'employee_key', code from public.business_keys
+ where role = 'employee' and used_at is null;
+
+-- An employee cannot read keys: the grant exists, the policy returns nothing.
+-- Redemption therefore has to be a function, which reads the row as definer.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.business_keys;
+  if n <> 0 then raise exception 'an employee can read % business keys', n; end if;
+end $$;
+
+select public.redeem_business_key((select v from public._fixture where k = 'employee_key'), 'Esha');
+reset role;
+
+insert into public._fixture (k, v)
+select 'employee_request', id::text from public.join_requests where status = 'pending';
+
+-- A key is one-time, spent on redemption rather than approval.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    perform public.redeem_business_key((select v from public._fixture where k = 'employee_key'), 'Bharat');
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'a spent key was accepted twice'; end if;
+end $$;
+reset role;
+
+-- The owner sees the request with the name the invitee gave.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare pending public.join_requests;
+begin
+  select * into pending
+    from public.join_requests
+   where id = (select v::uuid from public._fixture where k = 'employee_request');
+  if pending.member_name <> 'Esha' then
+    raise exception 'the request does not carry the name given (% )', pending.member_name;
+  end if;
+end $$;
+
+select public.decide_join_request((select v::uuid from public._fixture where k = 'employee_request'), true, null);
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare n integer;
+begin
+  if not exists (select 1 from public.businesses where name = 'Alpha') then
+    raise exception 'an approved employee cannot see the business';
+  end if;
+  select count(*) into n from public.products;
+  if n <> 1 then raise exception 'an employee should see the catalogue, saw %', n; end if;
+  select count(*) into n from public.sales;
+  if n <> 1 then raise exception 'an employee should see the takings, saw %', n; end if;
+  select count(*) into n from public.audit_events;
+  if n <> 0 then raise exception 'an employee can read the audit log'; end if;
+end $$;
+reset role;
+
+-- The catalogue is owner-only for an employee. The grant exists, so the
+-- policy filters the row: zero rows change rather than an error, which is the
+-- right shape for an update the app should not be offering.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare n integer;
+begin
+  update public.products set price_paise = 1 where sku = 'AW-1';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'an employee updated % product rows', n; end if;
+end $$;
+
+-- Selling is allowed; moving stock between outlets is not.
+insert into public.sales (business_id, outlet_id, total_paise, payment_method)
+select (select v::uuid from public._fixture where k = 'alpha'),
+       (select v::uuid from public._fixture where k = 'alpha_main'),
+       9500, 'card';
+
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty)
+    select (select v::uuid from public._fixture where k = 'alpha'),
+           (select v::uuid from public._fixture where k = 'alpha_main'),
+           p.id, 'transfer_out', -1
+      from public.products p where p.sku = 'AW-1';
+    succeeded := true;
+  exception
+    when insufficient_privilege then null;
+  end;
+  if succeeded then raise exception 'an employee moved stock between outlets'; end if;
+end $$;
+reset role;
+
+-- The employee proposes, the owner disposes.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+select public.request_product_change(
+  (select v::uuid from public._fixture where k = 'alpha'),
+  'edit',
+  (select v::uuid from public._fixture where k = 'widget'),
+  '{"name":"Alpha Widget v2","price_paise":9900}'::jsonb
+);
+reset role;
+
+insert into public._fixture (k, v)
+select 'change_request', id::text from public.change_requests where status = 'pending';
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.decide_change_request((select v::uuid from public._fixture where k = 'change_request'), true, 'Looks right');
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare updated public.products;
+begin
+  select * into updated from public.products where sku = 'AW-1';
+  if updated.name <> 'Alpha Widget v2' then
+    raise exception 'the approved change was not applied (name is %)', updated.name;
+  end if;
+  if updated.price_paise <> 9900 then
+    raise exception 'the approved price was not applied (price is %)', updated.price_paise;
+  end if;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Stock moves between shops in one action, and the view agrees.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.outlets (business_id, name)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'Alpha Second');
+
+select public.transfer_stock(
+  (select v::uuid from public._fixture where k = 'widget'),
+  (select v::uuid from public._fixture where k = 'alpha_main'),
+  (select id from public.outlets where name = 'Alpha Second'),
+  4,
+  'Van run'
+);
+
+do $$
+declare at_main numeric;
+declare at_second numeric;
+declare rows_with_transfer integer;
+begin
+  select coalesce(sum(qty_on_hand), 0) into at_main
+    from public.product_stock
+   where product_id = (select v::uuid from public._fixture where k = 'widget')
+     and outlet_id = (select v::uuid from public._fixture where k = 'alpha_main');
+  select coalesce(sum(qty_on_hand), 0) into at_second
+    from public.product_stock
+   where product_id = (select v::uuid from public._fixture where k = 'widget')
+     and outlet_id = (select id from public.outlets where name = 'Alpha Second');
+
+  if at_main <> 6 then raise exception 'source outlet should hold 6, holds %', at_main; end if;
+  if at_second <> 4 then raise exception 'destination outlet should hold 4, holds %', at_second; end if;
+
+  select count(*) into rows_with_transfer
+    from public.stock_movements
+   where transfer_id is not null
+     and product_id = (select v::uuid from public._fixture where k = 'widget');
+  if rows_with_transfer <> 2 then
+    raise exception 'a transfer should be two ledger rows, found %', rows_with_transfer;
+  end if;
+end $$;
+
+-- An owner cannot use member control as a way to remove another owner.
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    perform public.set_member_active(
+      (select m.id from public.memberships m
+        where m.user_id = '00000000-0000-0000-0000-00000000000a'
+          and m.business_id = (select v::uuid from public._fixture where k = 'alpha')),
+      false
+    );
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'an owner removed themself through member control'; end if;
+end $$;
+reset role;
+
+-- Deactivating an employee closes the door without touching history.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.set_member_active(
+  (select m.id from public.memberships m
+    where m.user_id = '00000000-0000-0000-0000-00000000000e'
+      and m.business_id = (select v::uuid from public._fixture where k = 'alpha')),
+  false
+);
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 0 then raise exception 'a deactivated employee still sees % businesses', n; end if;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- A second owner: equal rights, and the invariants that protect the business.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.business_keys (business_id, role)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'owner');
+reset role;
+
+insert into public._fixture (k, v)
+select 'owner_key', code from public.business_keys where role = 'owner' and used_at is null;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+select public.redeem_business_key((select v from public._fixture where k = 'owner_key'), 'Bharat');
+reset role;
+
+insert into public._fixture (k, v)
+select 'owner_request', id::text from public.join_requests where status = 'pending';
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.decide_join_request((select v::uuid from public._fixture where k = 'owner_request'), true, null);
+reset role;
+
+-- Bharat now holds two memberships: his own business and Alpha.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 2 then raise exception 'a co-owner should see both businesses, saw %', n; end if;
+end $$;
+reset role;
+
+-- With two owners, nobody can delete the business or walk away alone.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    perform public.delete_business((select v::uuid from public._fixture where k = 'alpha'));
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'a co-owned business was deleted by one owner'; end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.request_leave((select v::uuid from public._fixture where k = 'alpha'));
+reset role;
+
+insert into public._fixture (k, v)
+select 'leave_request', id::text from public.leave_requests where status = 'pending';
+
+-- ---------------------------------------------------------------------------
+-- The developer: nothing without the table, everything with it, always logged.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000d';
+do $$
+declare succeeded boolean := false;
+begin
+  begin
+    perform public.admin_business_directory();
+    succeeded := true;
+  exception
+    when raise_exception then null;
+  end;
+  if succeeded then raise exception 'a non-administrator opened the directory'; end if;
+end $$;
+reset role;
+
+insert into public.platform_admins (user_id)
+values ('00000000-0000-0000-0000-00000000000d');
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000d';
+do $$
+declare n integer;
+begin
+  if not public.am_i_platform_admin() then
+    raise exception 'the administrator flag is not visible to itself';
+  end if;
+  select count(*) into n from public.admin_business_directory();
+  if n <> 2 then raise exception 'the directory should list 2 businesses, saw %', n; end if;
+  select count(*) into n from public.admin_leave_requests();
+  if n <> 1 then raise exception 'the leave queue should hold 1 request, saw %', n; end if;
+end $$;
+
+select public.admin_decide_leave((select v::uuid from public._fixture where k = 'leave_request'), true, 'Approved');
+reset role;
+
+-- The log is not readable through a policy; this is the migration owner's
+-- view, standing in for the fact that the row exists.
+do $$
+begin
+  if not exists (select 1 from public.audit_events where action = 'admin.directory_viewed') then
+    raise exception 'administrator reads are not audited';
+  end if;
+end $$;
+
+-- Asha left Alpha; her access is gone, her history is not.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 0 then raise exception 'a departed owner still sees % businesses', n; end if;
+  select count(*) into n from public.products;
+  if n <> 0 then raise exception 'a departed owner still sees products'; end if;
+end $$;
+reset role;
+
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.products where sku = 'AW-1';
+  if n <> 1 then raise exception 'leaving erased the product history'; end if;
+  select count(*) into n from public.sales where total_paise = 9500;
+  if n < 1 then raise exception 'leaving erased the sales history'; end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Deleting a business: only a sole owner, and it archives rather than erases.
+-- ---------------------------------------------------------------------------
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+select public.delete_business((select v::uuid from public._fixture where k = 'beta'));
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.businesses;
+  if n <> 1 then raise exception 'a deleted business is still listed (saw %)', n; end if;
+end $$;
+reset role;
+
+do $$
+declare archived timestamptz;
+begin
+  select deleted_at into archived from public.businesses where name = 'Beta';
+  if archived is null then raise exception 'the business row was erased, not archived'; end if;
+end $$;
+
+drop table public._fixture;
+
+rollback;

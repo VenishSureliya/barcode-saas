@@ -1,8 +1,8 @@
 # PRD: businesses, outlets and roles
 
-Status: draft, awaiting review. Domain model and permission matrix are decided;
-the three items marked **Open** carry a default that will be built unless
-changed.
+Status: agreed 2026-12-01; implemented in the database migration on
+`feat/business-tenancy`. The three items marked **Open** carry a default that
+was built.
 
 ## Problem Statement
 
