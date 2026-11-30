@@ -26,3 +26,18 @@ jobs:
             "$SUPABASE_URL/rest/v1/heartbeat?select=id")
           echo "heartbeat: $body"
           test "$body" = '[{"id":true}]'
+
+  # Every update the phone accepts comes from these two files. If the manifest
+  # and the APK ever drift apart, or Pages starts serving something else, the
+  # first sign is a phone that refuses to update - and nobody is near it. This
+  # checks the pair once a day instead.
+  artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Verify the published APK still matches its manifest
+        env:
+          MANIFEST_URL: https://stockly-releases.pages.dev/latest.json
+          EXPECTED_CERT_SHA256: c95793622036a0d9df83232a0b8aea6741e905ce51df9ee3d2a96bfe41413367
+          ATTEMPTS: '1'
+        run: bash scripts/verify-release.sh

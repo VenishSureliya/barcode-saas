@@ -160,6 +160,14 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name=${{ env.PROJECT_NAME }} --branch=main
 
+      - name: Verify what the phone will actually download
+        env:
+          # The release key. A build signed with anything else cannot update an
+          # installed copy, and the phone would only find out after downloading.
+          EXPECTED_CERT_SHA256: c95793622036a0d9df83232a0b8aea6741e905ce51df9ee3d2a96bfe41413367
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: bash scripts/verify-release.sh
+
       - name: Write the manifest URL to the job summary
         run: |
           echo "Manifest: $MANIFEST_URL" >> "$GITHUB_STEP_SUMMARY"

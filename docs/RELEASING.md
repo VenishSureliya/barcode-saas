@@ -22,6 +22,41 @@ phone the first update asks once for "allow installs from GStock" and opens the 
 installer; later releases reuse that grant and only need the installer's Install tap.
 That is an Android policy boundary, not a missing feature.
 
+## Shipping without a cable
+
+Nothing below needs the phone plugged into this machine. No step in a release, a patch
+or a migration reads the device over USB, and none of them should: the machine that
+builds is the workflow runner, and the phone only ever pulls.
+
+| To ship | Do this | Where it is verified |
+|---|---|---|
+| Web | merge to `main` | CI build + `Deploy web`; the live CSP is checked on the deployed URL |
+| Tier 1 patch | Actions -> **Patch Android**, testable first with **dry run** | Shorebird console shows patch downloads; the change is visible in the app |
+| Tier 2 release | bump `version:` in `apps/mobile/pubspec.yaml`, push tag `app-v<name>+<build>` | the release job downloads the published APK and checks its hash and signing key |
+| Tier 3 schema | merge the migration, apply it in the Supabase SQL editor | query `pg_policies` / `information_schema` afterwards |
+
+What each release job proves by itself, with no device involved:
+
+- the tag matches `apps/mobile/pubspec.yaml`, so a typo cannot publish the wrong build;
+- the APK is built by `shorebird release`, so it can receive Dart patches later;
+- the bytes the manifest advertises are the bytes Pages serves, and their SHA-256 matches;
+- the published APK is signed by the release certificate, so an installed copy can update
+  to it.
+
+A failure there stops the job before anyone is told to update.
+
+**Rolling back without a phone.** A bad Dart patch is rolled back from the console or with
+`shorebird patches rollback --release-version 0.1.0+8`; the phone returns to the previous
+patch on its next launch. A bad native release cannot be undone remotely if the app no
+longer launches, because the updater lives inside the app - so native changes ship last in
+a cycle, after the Dart work in the same release has been exercised as a patch.
+
+**Testing on the phone without USB.** Android 11 and newer pair over Wi-Fi: Developer
+options -> Wireless debugging -> *Pair device with pairing code*, then
+`adb pair <ip>:<port>` followed by `adb connect <ip>:<port>`. Screenshots and logs then
+work exactly as they did over the cable. This is a testing convenience, not part of
+shipping, so a release never depends on it.
+
 ## Hosting map (all free)
 
 | Piece | Service | Free tier | Catch |
@@ -160,24 +195,15 @@ Three ways to install, easiest first:
    APK from `latest.json`, verifies SHA-256 and opens the installer. The result is
    a second app called GStock. Sign in, check the dashboard, then long-press the
    old icon and uninstall it.
-2. **Over USB**, from the repository root:
-
-   ```powershell
-   adb install apps\mobile\build\app\outputs\flutter-apk\app-release.apk
-   adb uninstall com.placeholder.app_mobile
-   ```
-
-3. **Manually.** Open https://stockly-releases.pages.dev/stockly.apk on the phone,
+2. **Manually.** Open https://stockly-releases.pages.dev/stockly.apk on the phone,
    install it, then remove the old icon.
 
-Check what is installed:
+Check what is installed in Android's app list: after cleanup only GStock
+(`com.gstock.app`) remains. If both appear, the old one was not removed yet;
+nothing is broken, but it will keep offering the same update.
 
-```powershell
-adb shell pm list packages | Select-String 'gstock|placeholder'
-```
-
-After cleanup only `com.gstock.app` remains. If both appear, the old one was not
-removed yet; nothing is broken, but it will keep offering the same update.
+This migration is history: it ran once in November 2026, partly over USB. Nothing
+later needs a cable - see "Shipping without a cable" above.
 
 The tag message becomes the note shown in the update dialog, so write it for the
 person holding the phone:
@@ -257,9 +283,10 @@ after a deploy downloads the diff, not the app.
   `0.1.0+7` it is `com.gstock.app`. Android treats those as different apps, so install
   +7 once (the old app's update prompt still works) and then uninstall the old entry.
   Every later release updates normally.
-- **Shorebird baseline.** The APK currently on the Redmi was built with plain Flutter, so
-  it cannot receive patches. We install one Shorebird-built APK (still over USB, once);
-  after that Dart updates are OTA.
+- **Shorebird baseline.** The Redmi runs `0.1.0+8`, built by `shorebird release` in
+  the release workflow, so it receives Dart patches over the air (patch 1 has been
+  applied). Every later release is built the same way, which is why no release needs
+  a cable.
 - **Patch timing.** A patch downloads on one launch and applies on the next. The first
   launch after publishing still runs the old code.
 - **Android developer verification.** Google is rolling out registration requirements
@@ -278,8 +305,9 @@ after a deploy downloads the diff, not the app.
 | A | Web demo online via Cloudflare Pages | done — https://stockly-demo-drv.pages.dev |
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
 | C | CI: PR checks, web deploy, migrations | done — PR checks and web deploy; migrations run by hand until a CLI token exists |
-| D | Shorebird baseline + patch drill on the Redmi | done - app `Stockly`, org `venish-sureliya` |
-| E | Tier 2 updater, signed APK releases, install flow | keystore (updater and release workflow are in place) |
+| D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya`; patch 1 applied to `0.1.0+8` |
+| E | Tier 2 updater, signed APK releases, install flow | done — the Redmi updated 7 -> 8 by itself after the one-time grant |
+| F | Every channel shippable with no cable | done — release job verifies the published bytes and signature; docs say what to press |
 
 Each phase is its own branch and PR. Nothing merges to `main` without approval.
 
