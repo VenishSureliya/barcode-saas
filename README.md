@@ -91,5 +91,6 @@ nothing: run the four suites above (CI runs them one by one).
    still reads mock data. Schema and RLS are in `supabase/migrations/`.
 2. **Online updates** - plan and required accounts in `docs/RELEASING.md`.
 3. **Package id** - `com.gstock.app` since `0.1.0+7`. The previous installs are
-   `com.placeholder.app_mobile`, which Android treats as a different app: install
-   +7 once, then remove the old one. Later releases update normally.
+   `com.placeholder.app_mobile`, which Android treats as a different app. Install
+   +7 once, sign in, then remove the old icon; steps in
+   `docs/RELEASING.md` § "Installing 0.1.0+7 over 0.1.0+6".

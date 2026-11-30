@@ -136,6 +136,55 @@ Check what an APK is signed with:
 ```
 
 
+## Installing 0.1.0+7 over 0.1.0+6 (package id change)
+
+From `0.1.0+7` the package is `com.gstock.app`; up to +6 it was
+`com.placeholder.app_mobile`. Android identifies an app by that string, so +7
+installs **beside** the old app, not over it. Nothing can upgrade across package
+names, so the old entry is removed by hand once.
+
+| | |
+|---|---|
+| Kept | the Supabase account, shop, invites and every server row - they belong to the login, not the APK |
+| Kept | the signing certificate, so the new APK is signed by the same key |
+| Not kept | the saved login inside the old app (per-package storage); sign in once |
+| Not kept | Android's per-app grants, including "Install unknown apps" |
+
+Three ways to install, easiest first:
+
+1. **From the old app.** Tap the amber "Update available" chip. It downloads the
+   APK from `latest.json`, verifies SHA-256 and opens the installer. The result is
+   a second app called GStock. Sign in, check the dashboard, then long-press the
+   old icon and uninstall it.
+2. **Over USB**, from the repository root:
+
+   ```powershell
+   adb install apps\mobile\build\app\outputs\flutter-apk\app-release.apk
+   adb uninstall com.placeholder.app_mobile
+   ```
+
+3. **Manually.** Open https://stockly-releases.pages.dev/stockly.apk on the phone,
+   install it, then remove the old icon.
+
+Check what is installed:
+
+```powershell
+adb shell pm list packages | Select-String 'gstock|placeholder'
+```
+
+After cleanup only `com.gstock.app` remains. If both appear, the old one was not
+removed yet; nothing is broken, but it will keep offering the same update.
+
+The tag message becomes the note shown in the update dialog, so write it for the
+person holding the phone:
+
+```powershell
+git tag -a "app-v0.1.0+7" -m "GStock: new name, same shop. Install this update, sign in once, then remove the old icon. Your account and stock stay as they are."
+git push origin "app-v0.1.0+7"
+```
+
+The workflow refuses any tag that is not exactly `app-v0.1.0+7`.
+
 ## Size budget
 
 The app is a dashboard and a scanner; it has no business being 50 MB. Measured on arm64
