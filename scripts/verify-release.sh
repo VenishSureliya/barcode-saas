@@ -77,10 +77,25 @@ signer=$(apksigner_path) || {
   echo "FAIL: no apksigner. Set APKSIGNER or ANDROID_HOME." >&2
   exit 1
 }
-cert=$("$signer" verify --print-certs served.apk |
-  sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+
+# apksigner's certificate report is stable in its label but not in surrounding
+# whitespace or flag combinations across build-tools versions, so parse the
+# digest out of whatever it printed and show the report if there is none.
+report=$("$signer" verify --print-certs served.apk 2>/dev/null || true)
+if ! printf '%s' "$report" | grep -qi 'sha-256 digest'; then
+  report=$("$signer" verify --verbose --print-certs served.apk 2>/dev/null || true)
+fi
+cert=$(printf '%s\n' "$report" | grep -i 'sha-256 digest' | head -1 |
+  sed 's/.*[Dd]igest:[[:space:]]*//' | tr -d '[:space:]')
+
+if [ -z "$cert" ]; then
+  echo "FAIL: could not read the signing certificate from the APK." >&2
+  printf '%s\n' "$report" >&2
+  exit 1
+fi
+
 if [ "$cert" != "$EXPECTED_CERT_SHA256" ]; then
-  echo "FAIL: signed by ${cert:-nobody}, not the release key." >&2
+  echo "FAIL: signed by $cert, not the release key." >&2
   exit 1
 fi
 echo "signature: release key ${cert:0:16}..."
