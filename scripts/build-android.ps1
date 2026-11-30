@@ -32,6 +32,9 @@ try {
     flutter build apk --release --target-platform android-arm64 `
       --obfuscate --split-debug-info=build/symbols @defines
     Write-Host "Symbols: build\symbols (keep them with this release)"
+    # Only a Shorebird release can receive a Dart patch. This build is a plain
+    # Flutter APK, so install it for testing, not as a customer baseline.
+    Write-Warning "Local APK: not patchable. Ship releases from the release workflow."
   } else {
     flutter build apk --debug @defines
   }

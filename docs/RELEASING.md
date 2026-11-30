@@ -315,7 +315,9 @@ a patched build must talk to the same Supabase project as the APK around it.
 Tier 1 covers Dart and assets. A new plugin, permission, Android class or engine
 change is tier 2: bump `version:` in `apps/mobile/pubspec.yaml` and push a tag.
 `release-android.yml` builds that tag with Shorebird, so every published APK
-starts life patchable.
+starts life patchable. `scripts/build-android.ps1 -Release` is a plain Flutter
+build for local testing and, because it is not a Shorebird release, can never
+receive a patch.
 
 ## Inputs needed
 
