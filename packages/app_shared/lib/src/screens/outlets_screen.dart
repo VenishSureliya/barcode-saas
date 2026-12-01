@@ -95,9 +95,10 @@ class _OutletList extends ConsumerWidget {
       eyebrow: outlets.length == 1 ? '1 outlet' : '${outlets.length} outlets',
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          // Four columns do not fit a phone; a sideways-scrolling table would
-          // hide the edit and transfer buttons, so the row stacks instead.
-          if (constraints.maxWidth < 640) {
+          // Four columns do not fit a phone, and below the table's own minimum
+          // a sideways scroll would hide the edit and transfer buttons, so the
+          // row stacks instead.
+          if (constraints.maxWidth < 720) {
             return Column(
               children: <Widget>[
                 for (int i = 0; i < outlets.length; i++) ...<Widget>[

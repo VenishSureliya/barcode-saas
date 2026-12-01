@@ -246,9 +246,10 @@ class _ProductRows extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         // On a phone the six-column table only ever shows its first two
         // columns, which hides both the stock and the edit button behind a
-        // sideways scroll nobody discovers. Below 720 the same product is a
-        // stacked row with its actions in reach.
-        final bool compact = constraints.maxWidth < 720;
+        // sideways scroll nobody discovers. Below 820 - the table's own
+        // minimum - the same product is a stacked row with its actions in
+        // reach.
+        final bool compact = constraints.maxWidth < 820;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

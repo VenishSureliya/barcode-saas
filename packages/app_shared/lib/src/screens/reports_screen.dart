@@ -203,9 +203,10 @@ class _OutletComparison extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         // Seven columns need 760 px. A phone only ever saw "Outlet" and a
         // clipped "Revenue", and the scroll bar that would reveal the rest is
-        // invisible on touch. Below 720 each shop becomes a short fact sheet:
-        // the same seven numbers, two per line, with nothing off-screen.
-        if (constraints.maxWidth < 720) {
+        // invisible on touch. Below the table's own minimum each shop becomes a
+        // short fact sheet: the same seven numbers, two per line, with nothing
+        // off-screen.
+        if (constraints.maxWidth < 760) {
           return _Facts(outlets: outlets);
         }
 
