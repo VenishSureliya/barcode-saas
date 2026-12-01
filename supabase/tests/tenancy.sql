@@ -22,6 +22,10 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000d', 'dev@example.test');
 
 create table public._fixture (k text primary key, v text);
+-- The real project turns on RLS for every new table in `public` (an event
+-- trigger does it), which would make these lookups return no rows to a
+-- signed-in caller. The fixture is a scratch table, not a tenant.
+alter table public._fixture disable row level security;
 grant select on public._fixture to authenticated;
 
 -- Alpha, created by Asha.
@@ -676,7 +680,12 @@ begin
   if not public.am_i_platform_admin() then
     raise exception 'the administrator flag is not visible to itself';
   end if;
-  select count(*) into n from public.admin_business_directory();
+  -- Scoped to the two businesses this file created: a project that already has
+  -- real shops would otherwise change the count and fail a test that is about
+  -- access, not about arithmetic.
+  select count(*) into n
+    from public.admin_business_directory() d
+   where d.name in ('Alpha', 'Beta');
   if n <> 2 then raise exception 'the directory should list 2 businesses, saw %', n; end if;
   select count(*) into n from public.admin_leave_requests();
   if n <> 1 then raise exception 'the leave queue should hold 1 request, saw %', n; end if;

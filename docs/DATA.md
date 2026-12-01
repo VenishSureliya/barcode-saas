@@ -94,8 +94,12 @@ gone, the same call is refused before a policy is consulted.
 
 `supabase/tests/tenancy.sql` acts as four signed-in identities — owner A, owner B of
 another business, an employee and the developer — and asserts the allowed and refused
-case for each. It runs inside a transaction and rolls back, so it is safe to run in the
-SQL editor of a fresh project.
+case for each. It runs inside a transaction and rolls back, so it is safe against the
+live project, and `Migrate database` runs it there after every migration:
+
+```powershell
+node scripts/run-sql-file.mjs supabase/tests/tenancy.sql
+```
 
 The two rules that are easy to get wrong are checked there explicitly: an employee
 cannot write into another tenant, and an employee cannot read the audit log or the
