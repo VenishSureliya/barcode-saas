@@ -45,6 +45,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(productsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
+        () => ref.read(outletsProvider.future),
+        () => ref.read(changeRequestsProvider.future),
+        () => ref.read(myChangeRequestsProvider.future),
+      ]),
       title: 'Inventory',
       subtitle:
           'One price for every outlet. Stock is counted outlet by outlet.',

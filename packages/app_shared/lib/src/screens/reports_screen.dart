@@ -30,6 +30,9 @@ class ReportsScreen extends ConsumerWidget {
     final ReportPeriod period = ref.watch(reportPeriodProvider);
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(outletComparisonProvider.future),
+      ]),
       title: 'Reports',
       subtitle:
           'Revenue, gross margin and stock, outlet by outlet. Everyone in the '

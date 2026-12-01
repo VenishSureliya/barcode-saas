@@ -197,6 +197,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         .length;
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(teamProvider.future),
+        () => ref.read(joinRequestsProvider.future),
+        () => ref.read(changeRequestsProvider.future),
+        () => ref.read(businessKeysProvider.future),
+      ]),
       title: 'Team',
       subtitle:
           'Owners are equal and can do everything. Employees sell and propose '
