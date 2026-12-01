@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../ui/skeleton.dart';
 
 /// What happened, who did it, and when - in one chronological list.
 ///
@@ -32,6 +33,54 @@ class ActivityFeed extends StatelessWidget {
         for (int i = 0; i < shown.length; i++) ...<Widget>[
           if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
           _ActivityRow(event: shown[i]),
+        ],
+      ],
+    );
+  }
+}
+
+/// The feed with the same row rhythm before any event has arrived.
+///
+/// The 30 px mark, the sentence and the line of time are the shape every real
+/// event makes; only the words are missing.
+class ActivityFeedSkeleton extends StatelessWidget {
+  const ActivityFeedSkeleton({this.rows = 6, super.key});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SkeletonBox(
+                  width: 30,
+                  height: 30,
+                  radius: BorderRadius.all(Radius.circular(8)),
+                ),
+                const SizedBox(width: Space.md),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SkeletonLine(width: i.isEven ? 0.78 : 0.62, height: 12),
+                        const SizedBox(height: Space.xs + 2),
+                        const SkeletonLine(width: 0.34, height: 9),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ],
     );

@@ -15,6 +15,7 @@ import '../widgets/ui/data_table.dart';
 import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/skeleton.dart';
 
 /// The shops in one business.
 ///
@@ -54,6 +55,7 @@ class OutletsScreen extends ConsumerWidget {
         AsyncContent<List<Outlet>>(
           value: outlets,
           height: 260,
+          skeleton: _OutletsLoading(owner: owner),
           onRetry: () => ref.invalidate(outletsProvider),
           builder: (List<Outlet> all) {
             if (all.isEmpty) {
@@ -74,6 +76,82 @@ class OutletsScreen extends ConsumerWidget {
     return showShadDialog<void>(
       context: context,
       builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
+    );
+  }
+}
+
+/// The shops panel before the outlet read answers.
+///
+/// The panel keeps its static title; the outlet rows take the same two shapes
+/// as the real screen - a four-column table, or stacked rows when the width
+/// cannot hold it.
+class _OutletsLoading extends StatelessWidget {
+  const _OutletsLoading({required this.owner});
+
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppPanel(
+      title: 'Shops in this business',
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (constraints.maxWidth < 720) {
+            return Column(
+              children: <Widget>[
+                for (int i = 0; i < 3; i++) ...<Widget>[
+                  if (i > 0)
+                    const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+                  _StackedOutletSkeleton(owner: owner),
+                ],
+              ],
+            );
+          }
+
+          return AppTableSkeleton(
+            minWidth: 720,
+            rows: 3,
+            columns: <AppColumn>[
+              const AppColumn('Outlet', flex: 5),
+              const AppColumn('Stock value', flex: 3, numeric: true),
+              const AppColumn('Below reorder', flex: 3, numeric: true),
+              if (owner) const AppColumn('', width: 168),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StackedOutletSkeleton extends StatelessWidget {
+  const _StackedOutletSkeleton({required this.owner});
+
+  final bool owner;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(child: SkeletonLine(width: 0.46, height: 12)),
+              const SizedBox(width: Space.sm),
+              if (owner) ...const <Widget>[
+                SkeletonBox(width: 48, height: 48),
+                SkeletonBox(width: 48, height: 48),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          const SkeletonLine(width: 0.34, height: 9),
+          const SizedBox(height: 2),
+          const SkeletonLine(width: 0.24, height: 9),
+        ],
+      ),
     );
   }
 }

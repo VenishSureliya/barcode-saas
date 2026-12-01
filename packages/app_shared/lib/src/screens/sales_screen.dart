@@ -13,6 +13,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/skeleton.dart';
 
 /// Ringing a sale.
 ///
@@ -149,6 +150,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
         AsyncContent<List<Outlet>>(
           value: outlets,
           height: 96,
+          skeleton: const _SalesLoading(),
           onRetry: () => ref.invalidate(outletsProvider),
           builder: (List<Outlet> all) {
             final List<Outlet> open = all
@@ -263,6 +265,174 @@ class _CartLine {
   void dispose() => qty.dispose();
 }
 
+/// The till before the outlet read answers.
+///
+/// "Selling from" is static copy, so it stays; the outlet chips, the item list
+/// and the basket take their real shapes. The basket is genuinely empty on a
+/// fresh screen, so it keeps its real empty state rather than a fake list.
+class _SalesLoading extends StatelessWidget {
+  const _SalesLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text('Selling from', style: theme.eyebrow),
+        const SizedBox(height: Space.sm),
+        const Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: <Widget>[
+            SkeletonBox(width: 104, height: 48),
+            SkeletonBox(width: 88, height: 48),
+            SkeletonBox(width: 112, height: 48),
+          ],
+        ),
+        const SizedBox(height: Space.lg),
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            const Widget picker = _PickerSkeleton();
+            const Widget basket = _BasketSkeleton();
+
+            if (constraints.maxWidth < 900) {
+              return const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  picker,
+                  SizedBox(height: Space.md),
+                  basket,
+                ],
+              );
+            }
+            return const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(flex: 6, child: picker),
+                SizedBox(width: Space.md + 4),
+                Expanded(flex: 5, child: basket),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _PickerSkeleton extends StatelessWidget {
+  const _PickerSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppPanel(
+      title: 'Add items',
+      subtitle: 'Tap an item to put it in the basket',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SkeletonBox(height: 40),
+          const SizedBox(height: Space.sm),
+          const _PickerRowsSkeleton(rows: 5),
+        ],
+      ),
+    );
+  }
+}
+
+/// Five product rows: a name, its SKU and stock, the price, and the add mark.
+class _PickerRowsSkeleton extends StatelessWidget {
+  const _PickerRowsSkeleton({required this.rows});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm + 6),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SkeletonLine(width: i.isEven ? 0.62 : 0.5, height: 12),
+                      const SizedBox(height: 2),
+                      const SkeletonLine(width: 0.38, height: 9),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                const SkeletonBox(width: 52, height: 12),
+                const SizedBox(width: Space.sm),
+                const SkeletonBox(
+                  width: 16,
+                  height: 16,
+                  radius: BorderRadius.all(Radius.circular(8)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _BasketSkeleton extends StatelessWidget {
+  const _BasketSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AppPanel(
+      title: 'Basket',
+      eyebrow: '0 items',
+      child: EmptyState(
+        title: 'Nothing in the basket',
+        body: 'Add items from the list, then record the sale.',
+        icon: LucideIcons.shoppingCart,
+      ),
+    );
+  }
+}
+
+class _RecentSalesSkeleton extends StatelessWidget {
+  const _RecentSalesSkeleton({required this.rows});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: SkeletonLine(width: i.isEven ? 0.42 : 0.3, height: 11),
+                ),
+                const SizedBox(width: Space.md),
+                const SkeletonBox(width: 68, height: 9),
+                const SizedBox(width: Space.md),
+                const SkeletonBox(width: 52, height: 11),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _ProductPicker extends StatelessWidget {
   const _ProductPicker({
     required this.products,
@@ -307,6 +477,7 @@ class _ProductPicker extends StatelessWidget {
           AsyncContent<List<Product>>(
             value: products,
             height: 260,
+            skeleton: const _PickerRowsSkeleton(rows: 5),
             onRetry: onRetry,
             builder: (List<Product> all) {
               final List<Product> shown =
@@ -560,6 +731,7 @@ class _RecentSalesPanel extends ConsumerWidget {
       subtitle: 'Only your own, at any outlet',
       child: AsyncContent<List<Map<String, dynamic>>>(
         value: sales,
+        skeleton: const _RecentSalesSkeleton(rows: 4),
         onRetry: () => ref.invalidate(mySalesProvider),
         builder: (List<Map<String, dynamic>> rows) {
           if (rows.isEmpty) {

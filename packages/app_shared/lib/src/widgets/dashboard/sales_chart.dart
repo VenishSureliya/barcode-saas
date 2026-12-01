@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
+import '../ui/skeleton.dart';
 
 /// Weekly revenue as bars, drawn from theme colours only.
 ///
@@ -297,6 +298,124 @@ class _SalesChartState extends State<SalesChart>
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The plot before its weeks arrive.
+///
+/// The axis stubs, the bars and the two footnotes are the same three parts the
+/// chart draws, at the same height, so the panel does not resize when the
+/// trend lands. Bar heights are fixed and uneven: an even row of bars would
+/// read as an empty chart rather than a business.
+class SalesChartSkeleton extends StatelessWidget {
+  const SalesChartSkeleton({this.plotHeight = 190, this.weeks = 12, super.key});
+
+  final double plotHeight;
+  final int weeks;
+
+  static const List<double> _heights = <double>[
+    0.34,
+    0.52,
+    0.44,
+    0.68,
+    0.56,
+    0.76,
+    0.5,
+    0.86,
+    0.6,
+    0.8,
+    0.46,
+    0.95,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    const double axisWidth = 42;
+
+    return ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(
+            height: plotHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                SizedBox(
+                  width: axisWidth,
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      SkeletonLine(width: 0.85, height: 9),
+                      SkeletonLine(width: 0.7, height: 9),
+                      SkeletonLine(width: 0.85, height: 9),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      for (int i = 0; i < weeks; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: LayoutBuilder(
+                              builder:
+                                  (
+                                    BuildContext context,
+                                    BoxConstraints constraints,
+                                  ) => Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: SkeletonBox(
+                                      width: double.infinity,
+                                      height:
+                                          constraints.maxHeight *
+                                          _heights[i % _heights.length],
+                                      radius: const BorderRadius.vertical(
+                                        top: Radius.circular(4),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Padding(
+            padding: const EdgeInsets.only(left: axisWidth + Space.sm),
+            child: Row(
+              children: <Widget>[
+                for (int i = 0; i < weeks; i++)
+                  Expanded(
+                    child: i % 3 == 0 || i == weeks - 1
+                        ? const Center(
+                            child: SkeletonLine(width: 0.62, height: 9),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          const Wrap(
+            spacing: Space.lg,
+            runSpacing: Space.xs,
+            children: <Widget>[
+              SkeletonBox(width: 104, height: 9),
+              SkeletonBox(width: 148, height: 9),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'skeleton.dart';
 
 /// One column of an [AppTable].
 class AppColumn {
@@ -98,6 +99,50 @@ class AppTable extends StatelessWidget {
           child: table,
         );
       },
+    );
+  }
+}
+
+/// An [AppTable] waiting for its rows.
+///
+/// The headings are static, so they stay as words: only the cells that need
+/// data become bars, in the same tracks and with the same row rhythm. A
+/// numeric column gets a shorter bar, flush right, where its figure will sit.
+class AppTableSkeleton extends StatelessWidget {
+  const AppTableSkeleton({
+    required this.columns,
+    this.rows = 4,
+    this.minWidth = 640,
+    super.key,
+  });
+
+  final List<AppColumn> columns;
+  final int rows;
+  final double minWidth;
+
+  static const List<double> _names = <double>[0.72, 0.58, 0.8, 0.64];
+  static const List<double> _figures = <double>[0.82, 0.58, 0.7, 0.5];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTable(
+      minWidth: minWidth,
+      columns: columns,
+      rows: <List<Widget>>[
+        for (int i = 0; i < rows; i++)
+          <Widget>[
+            for (int c = 0; c < columns.length; c++)
+              SkeletonLine(
+                width: columns[c].numeric
+                    ? _figures[(i + c) % _figures.length]
+                    : _names[(i + c) % _names.length],
+                height: 11,
+                align: columns[c].numeric
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+              ),
+          ],
+      ],
     );
   }
 }

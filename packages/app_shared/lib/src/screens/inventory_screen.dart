@@ -13,6 +13,7 @@ import '../widgets/ui/data_table.dart';
 import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/skeleton.dart';
 
 /// The catalogue and the stock behind it.
 ///
@@ -179,6 +180,7 @@ class _ProductTable extends StatelessWidget {
     return AsyncContent<List<Product>>(
       value: products,
       height: 260,
+      skeleton: const _ProductTableSkeleton(),
       onRetry: onRetry,
       builder: (List<Product> all) {
         final List<Product> shown = query.isEmpty
@@ -211,6 +213,113 @@ class _ProductTable extends StatelessWidget {
           onRemove: onRemove,
         );
       },
+    );
+  }
+}
+
+/// The catalogue before the product read answers.
+///
+/// Above 820 px it is the six-column table with its real headings; below, the
+/// stacked product row. The product count under the list waits as a short bar
+/// in the same place.
+class _ProductTableSkeleton extends StatelessWidget {
+  const _ProductTableSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool compact = constraints.maxWidth < 820;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (compact)
+              Column(
+                children: <Widget>[
+                  for (int i = 0; i < 3; i++) ...<Widget>[
+                    if (i > 0)
+                      const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+                    const _ProductCardSkeleton(),
+                  ],
+                ],
+              )
+            else
+              const AppTableSkeleton(
+                minWidth: 820,
+                rows: 4,
+                columns: <AppColumn>[
+                  AppColumn('Product', flex: 4),
+                  AppColumn('Price', flex: 2, numeric: true),
+                  AppColumn('Margin', flex: 2, numeric: true),
+                  AppColumn('On hand', flex: 2, numeric: true),
+                  AppColumn('Where', flex: 4),
+                  AppColumn('', width: 104),
+                ],
+              ),
+            const SizedBox(height: Space.sm),
+            const SkeletonLine(width: 0.12, height: 9),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ProductCardSkeleton extends StatelessWidget {
+  const _ProductCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: SkeletonLine(width: 0.52, height: 12)),
+              SizedBox(width: Space.sm),
+              SkeletonBox(width: 48, height: 48),
+              SkeletonBox(width: 48, height: 48),
+            ],
+          ),
+          SkeletonLine(width: 0.72, height: 9),
+          SizedBox(height: 2),
+          SkeletonLine(width: 0.56, height: 9),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProposalsSkeleton extends StatelessWidget {
+  const _ProposalsSkeleton({required this.rows});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: Row(
+              children: <Widget>[
+                const SkeletonBox(width: 15, height: 12),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: SkeletonLine(width: i.isEven ? 0.6 : 0.46, height: 11),
+                ),
+                const SizedBox(width: Space.sm),
+                const SkeletonBox(width: 46, height: 9),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -553,6 +662,7 @@ class _MyProposalsPanel extends ConsumerWidget {
 
     return AsyncContent<List<ChangeRequest>>(
       value: requests,
+      skeleton: const _ProposalsSkeleton(rows: 3),
       onRetry: () => ref.invalidate(myChangeRequestsProvider),
       builder: (List<ChangeRequest> all) {
         if (all.isEmpty) {

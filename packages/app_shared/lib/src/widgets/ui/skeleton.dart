@@ -1,18 +1,20 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 
 /// Placeholder shapes for content that has not arrived yet.
 ///
 /// A read reserves its space before the answer comes back, so the page never
-/// jumps and nobody watches a spinner: the grey shapes become the rows in
-/// place. One [Skeleton] region drives every shape beneath it, so a whole panel
-/// of placeholders costs a single ticker.
+/// jumps and nobody watches a spinner. The shapes are built from the same
+/// components as the real screen: a table keeps its headings, a panel keeps
+/// its title, and only the cells and figures that are still unknown become
+/// grey bars.
 ///
-/// The shimmer is suppressed when the platform asks for reduced motion; the
-/// shapes stay as still, readable placeholders.
+/// One [Skeleton] region drives every shape beneath it, so a whole page of
+/// placeholders costs a single ticker. The shimmer is suppressed when the
+/// platform asks for reduced motion; the shapes stay as still, readable
+/// placeholders.
 class Skeleton extends StatefulWidget {
   const Skeleton({required this.child, super.key});
 
@@ -133,102 +135,49 @@ class SkeletonBox extends StatelessWidget {
   }
 }
 
-/// A panel-shaped placeholder: a short heading, the large block that becomes a
-/// chart or a table, and the rows beneath it.
+/// A bar standing in for one line of text.
 ///
-/// It adapts to the height the page reserved. A short strip gets rows only; a
-/// tall page gets the block and fills the rest with rows, so the placeholder
-/// never overflows the space the real content will take.
-class SkeletonPanel extends StatelessWidget {
-  const SkeletonPanel({super.key});
+/// [width] is the fraction of the space the line is given, so a name and a
+/// timestamp keep their proportions instead of every placeholder becoming a
+/// full-width block. Set [align] to line a figure up with the numbers around
+/// it.
+class SkeletonLine extends StatelessWidget {
+  const SkeletonLine({
+    this.width = 1,
+    this.height = 12,
+    this.align = Alignment.centerLeft,
+    super.key,
+  });
 
-  static const double _line = 12;
-  static const double _heading = 14;
-  static const double _rowGap = Space.lg;
+  final double width;
+  final double height;
+  final Alignment align;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double height = constraints.maxHeight.isFinite
-            ? constraints.maxHeight
-            : 140;
-
-        final List<Widget> children = <Widget>[];
-        double used = 0;
-
-        if (height >= 112) {
-          children.add(const _Line(fraction: 0.26, height: _heading));
-          used = _heading + Space.md;
-        }
-
-        final double left = height - used;
-        if (left >= 132) {
-          final double block = (left * 0.42).clamp(64.0, 176.0);
-          children.add(
-            SkeletonBox(height: block, radius: BorderRadius.circular(8)),
-          );
-          children.add(const SizedBox(height: Space.md));
-          used += block + Space.md;
-        }
-
-        final int rows = (height - used + _rowGap) ~/ (_line + _rowGap);
-        for (int i = 0; i < rows.clamp(1, 9); i++) {
-          children.add(_Row(index: i));
-          if (i < rows - 1) children.add(const SizedBox(height: _rowGap));
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        );
-      },
+    return Align(
+      alignment: align,
+      child: FractionallySizedBox(
+        widthFactor: width.clamp(0.0, 1.0),
+        child: SkeletonBox(height: height),
+      ),
     );
   }
 }
 
-class _Line extends StatelessWidget {
-  const _Line({required this.fraction, required this.height});
+/// A pill: the shape of a badge or a chip whose label is not known yet.
+class SkeletonPill extends StatelessWidget {
+  const SkeletonPill({this.width = 64, this.height = 22, super.key});
 
-  final double fraction;
+  final double width;
   final double height;
 
   @override
   Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: fraction,
-      child: SkeletonBox(height: height),
-    );
-  }
-}
-
-/// Table-like rows: a wide first cell and two shorter figures, with the widths
-/// varied row by row so the placeholder reads as content rather than a pattern.
-class _Row extends StatelessWidget {
-  const _Row({required this.index});
-
-  final int index;
-
-  static const List<List<int>> _cells = <List<int>>[
-    <int>[5, 2, 2],
-    <int>[6, 1, 2],
-    <int>[4, 2, 3],
-    <int>[7, 2, 1],
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final List<int> cells = _cells[index % _cells.length];
-
-    return Row(
-      children: <Widget>[
-        Expanded(flex: cells[0], child: const SkeletonBox()),
-        const SizedBox(width: Space.lg),
-        Expanded(flex: cells[1], child: const SkeletonBox()),
-        const SizedBox(width: Space.lg),
-        Expanded(flex: cells[2], child: const SkeletonBox()),
-      ],
+    return SkeletonBox(
+      width: width,
+      height: height,
+      radius: BorderRadius.circular(height / 2),
     );
   }
 }
