@@ -9,6 +9,7 @@ import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/activity_feed.dart';
+import '../widgets/dashboard/dashboard_loading.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
@@ -54,6 +55,7 @@ class DashboardScreen extends ConsumerWidget {
         AsyncContent<DashboardData>(
           value: data,
           height: 420,
+          skeleton: DashboardLoading(owner: member?.role == BusinessRole.owner),
           onRetry: () => ref.invalidate(dashboardProvider),
           builder: (DashboardData dashboard) {
             return _Content(

@@ -14,6 +14,7 @@ import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/skeleton.dart';
 
 /// The developer's own interface, separate from every business.
 ///
@@ -381,6 +382,9 @@ class _DirectoryPage extends ConsumerWidget {
         AsyncContent<List<BusinessDirectoryEntry>>(
           value: directory,
           height: 320,
+          skeleton: const AppPanelSkeleton(
+            child: _BusinessRowsSkeleton(rows: 3),
+          ),
           onRetry: () => ref.invalidate(developerDirectoryProvider),
           builder: (List<BusinessDirectoryEntry> all) {
             if (all.isEmpty) {
@@ -406,6 +410,91 @@ class _DirectoryPage extends ConsumerWidget {
             );
           },
         ),
+      ],
+    );
+  }
+}
+
+/// A business: its name and people on the left, when it last sold and opened
+/// on the right.
+class _BusinessRowsSkeleton extends StatelessWidget {
+  const _BusinessRowsSkeleton({this.rows = 3});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SkeletonLine(width: i.isEven ? 0.42 : 0.34, height: 12),
+                      const SizedBox(height: 2),
+                      const SkeletonLine(width: 0.52, height: 9),
+                      const SkeletonLine(width: 0.64, height: 9),
+                      const SkeletonLine(width: 0.46, height: 9),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.md),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    SkeletonBox(width: 84, height: 9),
+                    SizedBox(height: 2),
+                    SkeletonBox(width: 72, height: 9),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A leave request: who, from where and when, then the two decisions.
+class _LeaveRowsSkeleton extends StatelessWidget {
+  const _LeaveRowsSkeleton({this.rows = 2});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SkeletonLine(width: i.isEven ? 0.38 : 0.3, height: 12),
+                const SizedBox(height: 2),
+                const SkeletonLine(width: 0.68, height: 9),
+                const SizedBox(height: Space.sm),
+                const Row(
+                  children: <Widget>[
+                    SkeletonBox(width: 128, height: 48),
+                    SizedBox(width: Space.sm),
+                    SkeletonBox(width: 88, height: 48),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -520,6 +609,7 @@ class _LeavePage extends ConsumerWidget {
         AsyncContent<List<LeaveRequest>>(
           value: queue,
           height: 220,
+          skeleton: const AppPanelSkeleton(child: _LeaveRowsSkeleton(rows: 2)),
           onRetry: () => ref.invalidate(developerLeaveQueueProvider),
           builder: (List<LeaveRequest> all) {
             if (all.isEmpty) {

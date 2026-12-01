@@ -10,6 +10,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/skeleton.dart';
 import '../widgets/ui/stat_tile.dart';
 
 /// The outlet comparison.
@@ -42,6 +43,7 @@ class ReportsScreen extends ConsumerWidget {
         AsyncContent<List<OutletSnapshot>>(
           value: data,
           height: 320,
+          skeleton: _ReportsLoading(period: period.label),
           onRetry: () => ref.invalidate(outletComparisonProvider),
           builder: (List<OutletSnapshot> outlets) {
             if (outlets.isEmpty) {
@@ -54,6 +56,174 @@ class ReportsScreen extends ConsumerWidget {
             return _Comparison(outlets: outlets, period: period.label);
           },
         ),
+      ],
+    );
+  }
+}
+
+/// The comparison page before the period's totals arrive.
+///
+/// The period is already known, so it stays in the panel eyebrow; the six
+/// totals, the outlet table and the top-seller panels are shaped around it.
+class _ReportsLoading extends StatelessWidget {
+  const _ReportsLoading({required this.period});
+
+  final String period;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        StatStrip(
+          tiles: <Widget>[
+            for (int i = 0; i < 6; i++)
+              StatTileSkeleton(tone: i == 0 ? PanelTone.wash : PanelTone.plain),
+          ],
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'Outlet comparison',
+          eyebrow: period,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              if (constraints.maxWidth < 760) {
+                return const _FactsSkeleton(outlets: 2);
+              }
+              return const AppTableSkeleton(
+                minWidth: 760,
+                rows: 3,
+                columns: <AppColumn>[
+                  AppColumn('Outlet', flex: 4),
+                  AppColumn('Revenue', flex: 3, numeric: true),
+                  AppColumn('Gross margin', flex: 3, numeric: true),
+                  AppColumn('Sales', flex: 2, numeric: true),
+                  AppColumn('Items sold', flex: 2, numeric: true),
+                  AppColumn('Stock value', flex: 3, numeric: true),
+                  AppColumn('Below reorder', flex: 2, numeric: true),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final int columns = constraints.maxWidth >= 900 ? 2 : 1;
+            final double width =
+                (constraints.maxWidth - Space.lg * (columns - 1)) / columns;
+            return Wrap(
+              spacing: Space.lg,
+              runSpacing: Space.lg,
+              children: <Widget>[
+                for (int i = 0; i < columns; i++)
+                  SizedBox(
+                    width: width,
+                    child: const AppPanelSkeleton(
+                      eyebrow: 'Top sellers',
+                      child: _TopItemsSkeleton(rows: 4),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Two shops as fact sheets, the shape [_Facts] makes below 760 px.
+class _FactsSkeleton extends StatelessWidget {
+  const _FactsSkeleton({required this.outlets});
+
+  final int outlets;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool single = MediaQuery.textScalerOf(context).scale(14) > 19;
+        final double pairWidth = single
+            ? constraints.maxWidth
+            : (constraints.maxWidth - Space.lg) / 2;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (int i = 0; i < outlets; i++) ...<Widget>[
+              if (i > 0)
+                const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const SkeletonLine(width: 0.34, height: 12),
+                    const SizedBox(height: Space.sm),
+                    Wrap(
+                      spacing: Space.lg,
+                      runSpacing: Space.xs,
+                      children: <Widget>[
+                        for (int fact = 0; fact < 6; fact++)
+                          SizedBox(
+                            width: pairWidth,
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: <Widget>[
+                                Expanded(
+                                  child: SkeletonLine(width: 0.4, height: 9),
+                                ),
+                                SizedBox(width: Space.sm),
+                                SkeletonBox(width: 44, height: 11),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Rank, name, quantity and revenue: one top-seller row, without the words.
+class _TopItemsSkeleton extends StatelessWidget {
+  const _TopItemsSkeleton({required this.rows});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        for (int i = 0; i < rows; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 20,
+                  child: SkeletonLine(width: 0.6, height: 9),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: SkeletonLine(width: i.isEven ? 0.66 : 0.5, height: 12),
+                ),
+                const SizedBox(width: Space.sm),
+                const SkeletonBox(width: 28, height: 11),
+                const SizedBox(width: Space.md),
+                const SkeletonBox(width: 56, height: 9),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

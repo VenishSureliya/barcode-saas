@@ -11,11 +11,17 @@ import 'skeleton.dart';
 /// Every panel on every screen asks the same three questions, so the answer is
 /// drawn once here. A failure keeps the retry beside the message instead of
 /// leaving the person to reload the whole app.
+///
+/// [skeleton] is the loading answer, and it belongs to the screen: a table
+/// passes its own headings and cells, a page passes its own panels. There is
+/// no generic placeholder, because a grey rectangle tells a person nothing
+/// about what is arriving.
 class AsyncContent<T> extends StatelessWidget {
   const AsyncContent({
     required this.value,
     required this.builder,
     required this.onRetry,
+    required this.skeleton,
     this.height = 140,
     super.key,
   });
@@ -23,6 +29,12 @@ class AsyncContent<T> extends StatelessWidget {
   final AsyncValue<T> value;
   final Widget Function(T data) builder;
   final VoidCallback onRetry;
+
+  /// What the block looks like before its answer arrives.
+  final Widget skeleton;
+
+  /// The space a failure needs. The loading state sizes itself, because it is
+  /// the real layout with grey values.
   final double height;
 
   @override
@@ -30,13 +42,12 @@ class AsyncContent<T> extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return value.when(
-      loading: () => SizedBox(
-        height: height,
-        child: Semantics(
-          container: true,
-          label: 'Loading',
-          child: const Skeleton(child: SkeletonPanel()),
-        ),
+      loading: () => Semantics(
+        container: true,
+        label: 'Loading',
+        liveRegion: true,
+        // The placeholders are shapes; only the announcement is read out.
+        child: ExcludeSemantics(child: Skeleton(child: skeleton)),
       ),
       error: (Object error, StackTrace stack) => SizedBox(
         height: height,

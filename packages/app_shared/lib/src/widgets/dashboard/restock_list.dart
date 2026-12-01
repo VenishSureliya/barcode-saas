@@ -4,6 +4,21 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
+import '../ui/skeleton.dart';
+
+/// How many restock tiles fit side by side at [width].
+///
+/// Shared with [RestockListSkeleton] so the queue keeps its shape while the
+/// stock read is in flight.
+int _columnsFor(double width) => width >= 1080
+    ? 5
+    : width >= 860
+    ? 4
+    : width >= 620
+    ? 3
+    : width >= 440
+    ? 2
+    : 1;
 
 /// Products at or below their reorder point, worst first, across all outlets.
 ///
@@ -33,15 +48,7 @@ class RestockList extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
-        final int columns = width >= 1080
-            ? 5
-            : width >= 860
-            ? 4
-            : width >= 620
-            ? 3
-            : width >= 440
-            ? 2
-            : 1;
+        final int columns = _columnsFor(width);
         final double gap = Space.md;
         final double tileWidth = (width - gap * (columns - 1)) / columns;
 
@@ -57,6 +64,72 @@ class RestockList extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The restock queue before the stock read answers: the same wrap and the same
+/// tile rhythm, so the panel keeps its height when the rows arrive.
+class RestockListSkeleton extends StatelessWidget {
+  const RestockListSkeleton({this.items = 4, super.key});
+
+  final int items;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth;
+        final int columns = _columnsFor(width);
+        final double gap = Space.md;
+        final double tileWidth = (width - gap * (columns - 1)) / columns;
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: Space.lg,
+          children: <Widget>[
+            for (int i = 0; i < items; i++)
+              SizedBox(width: tileWidth, child: const _RestockTileSkeleton()),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RestockTileSkeleton extends StatelessWidget {
+  const _RestockTileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const <Widget>[
+              SkeletonBox(
+                width: 28,
+                height: 28,
+                radius: BorderRadius.all(Radius.circular(8)),
+              ),
+              SizedBox(width: Space.sm),
+              Expanded(child: SkeletonLine(width: 0.78, height: 12)),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+          const SkeletonBox(
+            width: double.infinity,
+            height: 5,
+            radius: BorderRadius.all(Radius.circular(999)),
+          ),
+          const SizedBox(height: Space.sm),
+          const SkeletonLine(width: 0.52, height: 12),
+          const SizedBox(height: 2),
+          const SkeletonLine(width: 0.3, height: 9),
+        ],
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import 'app_panel.dart';
+import 'skeleton.dart';
 
 /// One number, its label, and the line of context that makes it mean
 /// something.
@@ -63,6 +64,41 @@ class StatTile extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The same card with grey bars where its number and context will be.
+///
+/// Sizes come from the real type scale - the eyebrow, the 24 px figure and the
+/// memo line - so a strip of these keeps the height of the strip it replaces.
+class StatTileSkeleton extends StatelessWidget {
+  const StatTileSkeleton({this.tone = PanelTone.plain, super.key});
+
+  final PanelTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return ExcludeSemantics(
+      child: ShadCard(
+        padding: const EdgeInsets.all(18),
+        backgroundColor: tone == PanelTone.wash ? theme.wash : null,
+        rowMainAxisSize: MainAxisSize.max,
+        columnCrossAxisAlignment: CrossAxisAlignment.stretch,
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SkeletonLine(width: 0.58, height: 11),
+            SizedBox(height: Space.sm),
+            SkeletonLine(width: 0.72, height: 23),
+            SizedBox(height: Space.xs),
+            SkeletonLine(width: 0.8, height: 11),
+          ],
         ),
       ),
     );
