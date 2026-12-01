@@ -85,6 +85,26 @@ void main() {
     });
   });
 
+  group('low stock', () {
+    test('a product with no reorder point is never low', () {
+      // Zero is the column default: the shop never set a threshold, so a
+      // freshly added product with no stock must not appear in the reminder.
+      expect(isLowStock(onHand: 0, reorderPoint: 0), isFalse);
+      expect(isLowStock(onHand: 12, reorderPoint: 0), isFalse);
+    });
+
+    test('a product at or under its reorder point is low', () {
+      expect(isLowStock(onHand: 0, reorderPoint: 5), isTrue);
+      expect(isLowStock(onHand: 5, reorderPoint: 5), isTrue);
+      expect(isLowStock(onHand: 4.5, reorderPoint: 5), isTrue);
+    });
+
+    test('stock above the reorder point is fine', () {
+      expect(isLowStock(onHand: 5.5, reorderPoint: 5), isFalse);
+      expect(isLowStock(onHand: 40, reorderPoint: 5), isFalse);
+    });
+  });
+
   group('request status', () {
     test('only a pending request is decidable', () {
       expect(RequestStatus.pending.isDecidable, isTrue);

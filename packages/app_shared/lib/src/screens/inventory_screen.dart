@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/inventory/stock_dialog.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
@@ -87,6 +88,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ref.invalidate(outletsProvider);
           },
           onEdit: (Product product) => _openForm(context, ref, product),
+          onStock: (Product product) => _openStock(context, product),
           onRemove: (Product product) => _remove(context, ref, product),
         ),
         if (!owner) ...<Widget>[
@@ -146,6 +148,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
   }
 
+  Future<void> _openStock(BuildContext context, Product product) {
+    return showShadDialog<void>(
+      context: context,
+      builder: (BuildContext context) => StockDialog(product: product),
+    );
+  }
+
   static void _toast(
     BuildContext context, {
     required String title,
@@ -164,6 +173,7 @@ class _ProductTable extends StatelessWidget {
     required this.query,
     required this.onRetry,
     required this.onEdit,
+    required this.onStock,
     required this.onRemove,
   });
 
@@ -173,6 +183,7 @@ class _ProductTable extends StatelessWidget {
   final String query;
   final VoidCallback onRetry;
   final ValueChanged<Product> onEdit;
+  final ValueChanged<Product> onStock;
   final ValueChanged<Product> onRemove;
 
   @override
@@ -210,6 +221,7 @@ class _ProductTable extends StatelessWidget {
           stock: stock.value ?? const <StockLevel>[],
           outlets: outlets.value ?? const <Outlet>[],
           onEdit: onEdit,
+          onStock: onStock,
           onRemove: onRemove,
         );
       },
@@ -254,7 +266,7 @@ class _ProductTableSkeleton extends StatelessWidget {
                   AppColumn('Margin', flex: 2, numeric: true),
                   AppColumn('On hand', flex: 2, numeric: true),
                   AppColumn('Where', flex: 4),
-                  AppColumn('', width: 104),
+                  AppColumn('', width: 152),
                 ],
               ),
             const SizedBox(height: Space.sm),
@@ -280,6 +292,7 @@ class _ProductCardSkeleton extends StatelessWidget {
             children: <Widget>[
               Expanded(child: SkeletonLine(width: 0.52, height: 12)),
               SizedBox(width: Space.sm),
+              SkeletonBox(width: 48, height: 48),
               SkeletonBox(width: 48, height: 48),
               SkeletonBox(width: 48, height: 48),
             ],
@@ -330,6 +343,7 @@ class _ProductRows extends StatelessWidget {
     required this.stock,
     required this.outlets,
     required this.onEdit,
+    required this.onStock,
     required this.onRemove,
   });
 
@@ -337,6 +351,7 @@ class _ProductRows extends StatelessWidget {
   final List<StockLevel> stock;
   final List<Outlet> outlets;
   final ValueChanged<Product> onEdit;
+  final ValueChanged<Product> onStock;
   final ValueChanged<Product> onRemove;
 
   @override
@@ -382,6 +397,7 @@ class _ProductRows extends StatelessWidget {
                       places:
                           where[products[i].id] ?? const <(String, double)>[],
                       onEdit: () => onEdit(products[i]),
+                      onStock: () => onStock(products[i]),
                       onRemove: () => onRemove(products[i]),
                     ),
                   ],
@@ -396,7 +412,7 @@ class _ProductRows extends StatelessWidget {
                   AppColumn('Margin', flex: 2, numeric: true),
                   AppColumn('On hand', flex: 2, numeric: true),
                   AppColumn('Where', flex: 4),
-                  AppColumn('', width: 104),
+                  AppColumn('', width: 152),
                 ],
                 rows: <List<Widget>>[
                   for (final Product product in products)
@@ -406,6 +422,7 @@ class _ProductRows extends StatelessWidget {
                       onHand: totals[product.id] ?? 0,
                       places: where[product.id] ?? const <(String, double)>[],
                       onEdit: () => onEdit(product),
+                      onStock: () => onStock(product),
                       onRemove: () => onRemove(product),
                     ),
                 ],
@@ -434,12 +451,12 @@ class _ProductRows extends StatelessWidget {
     required double onHand,
     required List<(String, double)> places,
     required VoidCallback onEdit,
+    required VoidCallback onStock,
     required VoidCallback onRemove,
   }) {
     final bool low =
         product.active &&
-        onHand <= product.reorderPoint &&
-        product.reorderPoint > 0;
+        isLowStock(onHand: onHand, reorderPoint: product.reorderPoint);
     final int margin = product.pricePaise - product.costPaise;
 
     final String placeText = places.isEmpty
@@ -507,6 +524,11 @@ class _ProductRows extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             _RowAction(
+              label: 'Stock for ${product.name}',
+              icon: LucideIcons.packagePlus,
+              onPressed: onStock,
+            ),
+            _RowAction(
               label: 'Edit ${product.name}',
               icon: LucideIcons.pencil,
               onPressed: onEdit,
@@ -534,6 +556,7 @@ class _ProductCard extends StatelessWidget {
     required this.onHand,
     required this.places,
     required this.onEdit,
+    required this.onStock,
     required this.onRemove,
   });
 
@@ -541,6 +564,7 @@ class _ProductCard extends StatelessWidget {
   final double onHand;
   final List<(String, double)> places;
   final VoidCallback onEdit;
+  final VoidCallback onStock;
   final VoidCallback onRemove;
 
   @override
@@ -548,8 +572,7 @@ class _ProductCard extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool low =
         product.active &&
-        onHand <= product.reorderPoint &&
-        product.reorderPoint > 0;
+        isLowStock(onHand: onHand, reorderPoint: product.reorderPoint);
     final int margin = product.pricePaise - product.costPaise;
     final String placeText = places.isEmpty
         ? 'not stocked yet'
@@ -586,8 +609,32 @@ class _ProductCard extends StatelessWidget {
                     ShadBadge.secondary(child: const Text('Removed'))
                   else if (low)
                     ShadBadge.destructive(child: const Text('Low')),
-                  const Spacer(),
+                ],
+              ),
+              Text(
+                '${product.sku} · ${formatPaise(product.pricePaise)} · '
+                '${formatPaise(margin)} margin per ${product.unit}',
+                maxLines: 2,
+                style: theme.tiny,
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '${formatQty(onHand)} on hand · $placeText',
+                      maxLines: 2,
+                      style: low
+                          ? theme.tiny.copyWith(color: theme.dangerText)
+                          : theme.tiny,
+                    ),
+                  ),
                   if (product.active) ...<Widget>[
+                    _RowAction(
+                      label: 'Stock for ${product.name}',
+                      icon: LucideIcons.packagePlus,
+                      onPressed: onStock,
+                    ),
                     _RowAction(
                       label: 'Edit ${product.name}',
                       icon: LucideIcons.pencil,
@@ -600,20 +647,6 @@ class _ProductCard extends StatelessWidget {
                     ),
                   ],
                 ],
-              ),
-              Text(
-                '${product.sku} · ${formatPaise(product.pricePaise)} · '
-                '${formatPaise(margin)} margin per ${product.unit}',
-                maxLines: 2,
-                style: theme.tiny,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${formatQty(onHand)} on hand · $placeText',
-                maxLines: 2,
-                style: low
-                    ? theme.tiny.copyWith(color: theme.dangerText)
-                    : theme.tiny,
               ),
             ],
           ),
@@ -753,6 +786,9 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
   late final TextEditingController _barcode = TextEditingController(
     text: widget.product?.barcode ?? '',
   );
+  final TextEditingController _opening = TextEditingController();
+  String? _openingOutletId;
+  String? _createdProductId;
   bool _busy = false;
   String? _error;
 
@@ -769,8 +805,14 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
     _reorder.dispose();
     _category.dispose();
     _barcode.dispose();
+    _opening.dispose();
     super.dispose();
   }
+
+  List<Outlet> _activeOutlets(AsyncValue<List<Outlet>> value) =>
+      (value.value ?? const <Outlet>[])
+          .where((Outlet outlet) => outlet.active)
+          .toList();
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -793,6 +835,32 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
       return;
     }
 
+    final String? businessId = ref.read(businessIdProvider);
+    final bool owner = ref.read(roleProvider) == BusinessRole.owner;
+    if (businessId == null) return;
+
+    // Opening stock is a movement against an outlet, so it only exists once
+    // the product does. An employee's proposal has no product to attach it to:
+    // they record stock after an owner approves the product.
+    final bool creating = widget.product == null;
+    final List<Outlet> outlets = _activeOutlets(ref.read(outletsProvider));
+    final String? openingOutlet =
+        _openingOutletId ?? (outlets.length == 1 ? outlets.first.id : null);
+    final bool takesOpening = owner && creating && outlets.isNotEmpty;
+    double opening = 0;
+    if (takesOpening && _opening.text.trim().isNotEmpty) {
+      final double? parsed = double.tryParse(_opening.text.trim());
+      if (parsed == null || parsed < 0) {
+        setState(() => _error = 'Opening stock must be zero or more.');
+        return;
+      }
+      opening = parsed;
+      if (opening > 0 && openingOutlet == null) {
+        setState(() => _error = 'Pick the outlet the opening stock is at.');
+        return;
+      }
+    }
+
     final ProductDraft draft = ProductDraft(
       sku: sku,
       name: name,
@@ -803,10 +871,6 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
       category: _category.text.trim().isEmpty ? null : _category.text.trim(),
       barcode: _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
     );
-
-    final String? businessId = ref.read(businessIdProvider);
-    final bool owner = ref.read(roleProvider) == BusinessRole.owner;
-    if (businessId == null) return;
 
     setState(() {
       _busy = true;
@@ -819,7 +883,12 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
 
       if (owner) {
         if (existing == null) {
-          await repo.createProduct(businessId: businessId, draft: draft);
+          // If the product was created before stock failed, the retry only
+          // records the stock: creating it again would duplicate the catalogue.
+          _createdProductId ??= await repo.createProduct(
+            businessId: businessId,
+            draft: draft,
+          );
         } else {
           await repo.updateProduct(existing.id, draft);
         }
@@ -832,10 +901,29 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         );
       }
 
+      final String? productId = existing?.id ?? _createdProductId;
+      if (opening > 0 && openingOutlet != null && productId != null) {
+        await repo.recordStock(
+          businessId: businessId,
+          outletId: openingOutlet,
+          productId: productId,
+          kind: 'purchase',
+          qty: opening,
+          note: 'Opening stock',
+        );
+      }
+
       refreshBusiness(ref);
       if (mounted) Navigator.of(context).pop();
     } on TenancyFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+      if (mounted) {
+        setState(
+          () => _error = _createdProductId == null
+              ? failure.message
+              : 'The product is saved, but its stock was not recorded: '
+                    '${failure.message} Save again to retry the stock.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -852,6 +940,10 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool owner = ref.watch(roleProvider) == BusinessRole.owner;
     final bool creating = widget.product == null;
+    final List<Outlet> outlets = _activeOutlets(ref.watch(outletsProvider));
+    final String? openingOutlet =
+        _openingOutletId ?? (outlets.length == 1 ? outlets.first.id : null);
+    final bool takesOpening = owner && creating && outlets.isNotEmpty;
 
     return ShadDialog(
       title: Semantics(
@@ -860,7 +952,8 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
       ),
       description: Text(
         owner
-            ? 'The price applies at every outlet.'
+            ? 'The price applies at every outlet. Stock is counted outlet by '
+                  'outlet.'
             : 'An owner has to approve this before it takes effect.',
       ),
       constraints: const BoxConstraints(maxWidth: 460),
@@ -970,6 +1063,56 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
               ),
             ],
           ),
+          if (takesOpening) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            FieldSemantics(
+              label: 'Opening stock',
+              child: ShadInput(
+                controller: _opening,
+                placeholder: const Text('Opening stock'),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                enabled: !_busy,
+              ),
+            ),
+            if (outlets.length > 1) ...<Widget>[
+              const SizedBox(height: Space.sm),
+              Text('Opening stock sits at', style: theme.eyebrow),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: <Widget>[
+                  for (final Outlet outlet in outlets)
+                    outlet.id == openingOutlet
+                        ? ShadButton.secondary(
+                            height: 48,
+                            onPressed: () {},
+                            child: ButtonLabel(outlet.name),
+                          )
+                        : ShadButton.outline(
+                            height: 48,
+                            onPressed: _busy
+                                ? null
+                                : () => setState(
+                                    () => _openingOutletId = outlet.id,
+                                  ),
+                            child: ButtonLabel(outlet.name),
+                          ),
+                ],
+              ),
+            ],
+            const SizedBox(height: Space.xs),
+            Text(
+              'How many are on the shelf right now. Leave it blank to record '
+              'stock later.',
+              style: theme.tiny,
+            ),
+          ],
           const SizedBox(height: Space.sm),
           FieldSemantics(
             label: 'Category',

@@ -454,6 +454,43 @@ begin
     raise exception 'stock value should be 36000, was %', summary.stock_value_paise;
   end if;
 
+  -- A product with the default reorder point is not low, even with nothing on
+  -- hand: zero means no threshold was set. The moment a real threshold exists,
+  -- the same product does count.
+  insert into public.products (business_id, sku, name, price_paise)
+  values (
+    (select v::uuid from public._fixture where k = 'alpha'),
+    'AW-NOPOINT',
+    'No Reorder Point',
+    1000
+  );
+
+  select * into summary
+    from public.business_summary(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    );
+  if summary.low_stock_count <> 0 then
+    raise exception 'a product with no reorder point counted as low (saw %)',
+      summary.low_stock_count;
+  end if;
+
+  update public.products set reorder_point = 1 where sku = 'AW-NOPOINT';
+
+  select * into summary
+    from public.business_summary(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      '2000-01-01'::timestamptz,
+      '2100-01-01'::timestamptz
+    );
+  if summary.low_stock_count <> 1 then
+    raise exception 'a product at its reorder point should be low (saw %)',
+      summary.low_stock_count;
+  end if;
+
+  update public.products set reorder_point = 0 where sku = 'AW-NOPOINT';
+
   select * into main_row
     from public.outlet_comparison(
       (select v::uuid from public._fixture where k = 'alpha'),
