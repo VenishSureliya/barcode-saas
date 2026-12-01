@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import 'button_label.dart';
+import 'skeleton.dart';
 
 /// A read that is still loading, failed, or has an answer.
 ///
@@ -31,15 +32,10 @@ class AsyncContent<T> extends StatelessWidget {
     return value.when(
       loading: () => SizedBox(
         height: height,
-        child: const Center(
-          child: SizedBox(
-            width: 120,
-            child: ShadProgress(
-              value: null,
-              minHeight: 3,
-              semanticsLabel: 'Loading',
-            ),
-          ),
+        child: Semantics(
+          container: true,
+          label: 'Loading',
+          child: const Skeleton(child: SkeletonPanel()),
         ),
       ),
       error: (Object error, StackTrace stack) => SizedBox(

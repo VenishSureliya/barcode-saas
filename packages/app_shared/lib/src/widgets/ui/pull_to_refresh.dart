@@ -9,10 +9,10 @@ import '../../theme/motion.dart';
 /// Pull to refresh with the page itself under the finger.
 ///
 /// The stock refresh spinner hovers over the content. Here the whole page moves
-/// down with the drag, which opens a gap above it; the mark and the instruction
-/// live in that gap, uncovered as it grows. On release the page either closes
-/// again (the pull was short) or stays open while [onRefresh] runs, then closes
-/// once the new rows are in.
+/// down with the drag, which opens a gap above it; the instruction lives in
+/// that gap, uncovered as it grows. On release the page either closes again
+/// (the pull was short) or stays open while [onRefresh] runs, then closes once
+/// the new rows are in.
 ///
 /// Only the native app uses this; the web build keeps its ordinary scroll
 /// behaviour because a mouse drag down a page is not a refresh.
@@ -37,8 +37,8 @@ class _PullToRefreshState extends State<PullToRefresh>
   /// How far the finger must go before letting go refreshes.
   static const double _threshold = 64;
 
-  /// How far the page stays down while the new rows load. Enough for the mark
-  /// and its caption.
+  /// How far the page stays down while the new rows load. A single line has
+  /// room to sit centred in the gap instead of crowding the content edge.
   static const double _hold = 64;
 
   /// A hard stop, so a long drag cannot push the page off the window.
@@ -52,8 +52,8 @@ class _PullToRefreshState extends State<PullToRefresh>
   /// Drives the page back up, or down to its held position.
   late final AnimationController _settle;
 
-  /// Runs the scanner across the mark while a refresh is in flight.
-  late final AnimationController _sweep;
+  /// Types the three dots while a refresh is in flight.
+  late final AnimationController _dots;
 
   double _from = 0;
   double _to = 0;
@@ -64,9 +64,9 @@ class _PullToRefreshState extends State<PullToRefresh>
     _settle = AnimationController(vsync: this)
       ..addListener(_onSettleTick)
       ..addStatusListener(_onSettleStatus);
-    _sweep = AnimationController(
+    _dots = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 1200),
     );
   }
 
@@ -79,7 +79,7 @@ class _PullToRefreshState extends State<PullToRefresh>
   @override
   void dispose() {
     _settle.dispose();
-    _sweep.dispose();
+    _dots.dispose();
     super.dispose();
   }
 
@@ -130,7 +130,7 @@ class _PullToRefreshState extends State<PullToRefresh>
 
     if (_offset >= _threshold) {
       setState(() => _refreshing = true);
-      if (!_reduced) _sweep.repeat();
+      if (!_reduced) _dots.repeat();
       _animateOffset(_hold, Motion.base);
       unawaited(_refresh());
       return;
@@ -146,7 +146,7 @@ class _PullToRefreshState extends State<PullToRefresh>
       // The page renders its own failure; the gap still has to close.
     }
     if (!mounted) return;
-    _sweep.stop();
+    _dots.stop();
     _animateOffset(0, Motion.slow);
   }
 
@@ -191,7 +191,7 @@ class _PullToRefreshState extends State<PullToRefresh>
   @override
   Widget build(BuildContext context) {
     final double progress = (_offset / _threshold).clamp(0.0, 1.0).toDouble();
-    final bool showMark = _offset > 0.5 || _refreshing;
+    final bool showLabel = _offset > 0.5 || _refreshing;
 
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -204,28 +204,28 @@ class _PullToRefreshState extends State<PullToRefresh>
               child: widget.child,
             ),
           ),
-          if (showMark)
+          if (showLabel)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               height: _offset,
-              // The mark is attached to the page: as the gap opens it rises out
-              // from under the content, and it sinks back as the gap closes.
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: Alignment.bottomCenter,
-                  minHeight: 0,
-                  maxHeight: _hold,
+              // The label is attached to the page: as the gap opens it rises
+              // out from under the content, and it sinks back as the gap
+              // closes.
+              child: IgnorePointer(
+                child: ClipRect(
                   child: Opacity(
                     // Fade in over the last third of the pull so a tiny motion
-                    // does not flash a clipped mark.
+                    // does not flash a clipped line.
                     opacity: (_offset / 48).clamp(0.0, 1.0).toDouble(),
-                    child: _Mark(
-                      progress: progress,
-                      refreshing: _refreshing,
-                      sweep: _sweep,
-                      reduced: _reduced,
+                    child: Center(
+                      child: _Instruction(
+                        progress: progress,
+                        refreshing: _refreshing,
+                        dots: _dots,
+                        reduced: _reduced,
+                      ),
                     ),
                   ),
                 ),
@@ -237,26 +237,26 @@ class _PullToRefreshState extends State<PullToRefresh>
   }
 }
 
-/// The mark and its instruction, drawn into the gap above the page.
-class _Mark extends StatelessWidget {
-  const _Mark({
+/// The instruction in the gap above the page.
+class _Instruction extends StatelessWidget {
+  const _Instruction({
     required this.progress,
     required this.refreshing,
-    required this.sweep,
+    required this.dots,
     required this.reduced,
   });
 
   /// 0 at rest, 1 at the release threshold.
   final double progress;
   final bool refreshing;
-  final Animation<double> sweep;
+  final Animation<double> dots;
   final bool reduced;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final String label = refreshing
-        ? 'Refreshing…'
+        ? 'Refreshing'
         : progress >= 1
         ? 'Release to refresh'
         : 'Pull to refresh';
@@ -266,100 +266,55 @@ class _Mark extends StatelessWidget {
       liveRegion: refreshing,
       label: label,
       child: ExcludeSemantics(
-        child: Column(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            AnimatedBuilder(
-              animation: sweep,
-              builder: (BuildContext context, Widget? child) {
-                final double line = refreshing
-                    ? (reduced ? 0.62 : _pingPong(sweep.value))
-                    : progress;
-                return CustomPaint(
-                  size: const Size(56, 24),
-                  painter: _ScanPainter(
-                    line: line,
-                    accent: theme.colorScheme.primary,
-                    track: theme.colorScheme.border,
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: Space.xs + 2),
             Text(label, style: theme.tiny),
+            if (refreshing) _TypingDots(animation: dots, reduced: reduced),
           ],
         ),
       ),
     );
   }
-
-  static double _pingPong(double t) => t <= 0.5 ? t * 2 : 2 - t * 2;
 }
 
-/// A miniature barcode with a scanner crossing it.
+/// Three dots that type themselves one after another while the page reloads.
 ///
-/// The bars light up as the line passes, so the mark reads as work in progress
-/// rather than decoration. While pulling the line is the finger's progress;
-/// while refreshing it sweeps back and forth.
-class _ScanPainter extends CustomPainter {
-  const _ScanPainter({
-    required this.line,
-    required this.accent,
-    required this.track,
-  });
+/// Each dot keeps its space when hidden, so the line does not shift as they
+/// appear. Reduced motion shows them all at once.
+class _TypingDots extends StatelessWidget {
+  const _TypingDots({required this.animation, required this.reduced});
 
-  final double line;
-  final Color accent;
-  final Color track;
-
-  static const List<double> _bars = <double>[
-    0.42,
-    0.7,
-    0.3,
-    0.9,
-    0.55,
-    1,
-    0.5,
-    0.78,
-    0.38,
-  ];
+  final Animation<double> animation;
+  final bool reduced;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    const double barWidth = 2.5;
-    final double gap =
-        (size.width - _bars.length * barWidth) / (_bars.length - 1);
-    final double lineX = 1 + (size.width - 2) * line.clamp(0.0, 1.0);
+  Widget build(BuildContext context) {
+    final TextStyle style = ShadTheme.of(context).tiny;
 
-    final Paint paint = Paint();
-    double x = 0;
-    for (final double fraction in _bars) {
-      final double centre = x + barWidth / 2;
-      paint.color = (centre - lineX).abs() <= 5 ? accent : track;
-      final double height = fraction * size.height;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, (size.height - height) / 2, barWidth, height),
-          const Radius.circular(1.25),
-        ),
-        paint,
+    Widget dot(double opacity) => Opacity(
+      opacity: opacity,
+      child: Text('.', style: style),
+    );
+
+    if (reduced) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[dot(1), dot(1), dot(1)],
       );
-      x += barWidth + gap;
     }
 
-    paint.color = accent;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(lineX - 1, 0, 2, size.height),
-        const Radius.circular(1),
-      ),
-      paint,
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (BuildContext context, Widget? child) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int i = 0; i < 3; i++)
+              dot((animation.value * 4 - i).clamp(0.0, 1.0).toDouble()),
+          ],
+        );
+      },
     );
   }
-
-  @override
-  bool shouldRepaint(_ScanPainter oldDelegate) =>
-      oldDelegate.line != line ||
-      oldDelegate.accent != accent ||
-      oldDelegate.track != track;
 }
