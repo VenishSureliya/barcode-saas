@@ -114,7 +114,12 @@ class TenancyRepository {
     final List<Map<String, dynamic>> rows = await _client
         .from('product_stock')
         .select('product_id, outlet_id, qty_on_hand')
-        .eq('business_id', businessId);
+        .eq('business_id', businessId)
+        // The view is a left join, so a product that has never moved comes back
+        // once with `outlet_id = null` and a zero. There is no such outlet:
+        // zero stock is the absence of a row, which every caller already reads
+        // as nothing on hand.
+        .not('outlet_id', 'is', null);
     return rows
         .map(
           (Map<String, dynamic> row) => StockLevel(

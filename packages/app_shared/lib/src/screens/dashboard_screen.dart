@@ -14,11 +14,15 @@ import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/stat_tile.dart';
 
-/// The business at a glance: what it took, what it made, what is running out,
-/// and what changed.
+/// The business at a glance: what it took, what it made, where it sold, and
+/// what is running out.
 ///
+/// The page answers three questions in that order - today, this month, this
+/// week's work - so it is read top to bottom rather than scanned card by card.
 /// Every number comes from an aggregate function, so an employee reads the same
 /// totals as an owner without being able to open a colleague's sale.
 class DashboardScreen extends ConsumerWidget {
@@ -46,11 +50,14 @@ class DashboardScreen extends ConsumerWidget {
       children: <Widget>[
         AsyncContent<DashboardData>(
           value: data,
-          height: 360,
+          height: 420,
           onRetry: () => ref.invalidate(dashboardProvider),
           builder: (DashboardData dashboard) {
-            final bool owner = member?.role == BusinessRole.owner;
-            return _Content(data: dashboard, owner: owner, member: member);
+            return _Content(
+              data: dashboard,
+              member: member,
+              owner: member?.role == BusinessRole.owner,
+            );
           },
         ),
         const SizedBox(height: Space.xl),
@@ -82,6 +89,11 @@ class _Content extends StatelessWidget {
         final bool wide = constraints.maxWidth >= 1000;
         final double gap = wide ? Space.lg + 4 : Space.md;
 
+        final Widget trend = _RevenuePanel(data: data, wide: wide);
+        final Widget side = owner
+            ? _ActivityPanel(data: data)
+            : _MySalesPanel(data: data);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -89,40 +101,97 @@ class _Content extends StatelessWidget {
               _PendingPanel(count: data.pendingApprovals),
               SizedBox(height: gap),
             ],
+            _TodayStrip(data: data),
+            SizedBox(height: gap),
+            // Two independent stacks rather than one row of two cards: the
+            // chart and the activity list rarely have the same height, and a
+            // shared row would leave a card-shaped hole under the shorter one.
             if (wide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(flex: 7, child: _RevenuePanel(data: data)),
+                  Expanded(
+                    flex: 8,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        trend,
+                        SizedBox(height: gap),
+                        _OutletsPanel(data: data),
+                      ],
+                    ),
+                  ),
                   SizedBox(width: gap),
-                  Expanded(flex: 4, child: _LedgerPanel(data: data)),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        side,
+                        SizedBox(height: gap),
+                        _RestockPanel(data: data),
+                      ],
+                    ),
+                  ),
                 ],
               )
             else ...<Widget>[
-              _RevenuePanel(data: data, wide: false),
+              trend,
               SizedBox(height: gap),
-              _LedgerPanel(data: data),
-            ],
-            SizedBox(height: gap),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(flex: 7, child: _OutletPanel(data: data)),
-                  SizedBox(width: gap),
-                  Expanded(flex: 4, child: _SidePanel(data: data)),
-                ],
-              )
-            else ...<Widget>[
-              _OutletPanel(data: data),
+              side,
               SizedBox(height: gap),
-              _SidePanel(data: data),
+              _OutletsPanel(data: data),
+              SizedBox(height: gap),
+              _RestockPanel(data: data),
             ],
-            SizedBox(height: gap),
-            _RestockPanel(data: data),
           ],
         );
       },
+    );
+  }
+}
+
+/// Today, in four numbers. The one strip a person should be able to read from
+/// across the room, and the reason the dashboard does not open with a chart.
+class _TodayStrip extends StatelessWidget {
+  const _TodayStrip({required this.data});
+
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final BusinessSummary today = data.today;
+
+    return StatStrip(
+      tiles: <Widget>[
+        StatTile(
+          label: 'Revenue · today',
+          value: formatPaise(today.revenuePaise),
+          memo: today.saleCount == 1
+              ? 'from 1 sale'
+              : 'from ${today.saleCount} sales',
+          tone: PanelTone.wash,
+        ),
+        StatTile(
+          label: 'Gross profit · today',
+          value: formatPaise(today.profitPaise),
+          memo: '${formatPaise(today.cogsPaise)} cost of goods',
+        ),
+        StatTile(
+          label: 'Items sold · today',
+          value: formatQty(today.itemsSold),
+          memo:
+              'across ${today.outletCount} '
+              '${today.outletCount == 1 ? 'outlet' : 'outlets'}',
+        ),
+        StatTile(
+          label: 'Stock value',
+          value: compactPaise(today.stockValuePaise),
+          memo: today.productCount == 1
+              ? '1 product at cost'
+              : '${today.productCount} products at cost',
+        ),
+      ],
     );
   }
 }
@@ -166,7 +235,7 @@ class _PendingPanel extends StatelessWidget {
 }
 
 class _RevenuePanel extends StatelessWidget {
-  const _RevenuePanel({required this.data, this.wide = true});
+  const _RevenuePanel({required this.data, required this.wide});
 
   final DashboardData data;
   final bool wide;
@@ -174,16 +243,15 @@ class _RevenuePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final BusinessSummary month = data.month;
 
     return AppPanel(
       title: 'Revenue',
       eyebrow: 'This month',
-      tone: PanelTone.wash,
+      tone: PanelTone.plain,
       trailing: ShadBadge.secondary(
         child: Text(
-          data.month.saleCount == 1
-              ? '1 sale'
-              : '${data.month.saleCount} sales',
+          month.saleCount == 1 ? '1 sale' : '${month.saleCount} sales',
         ),
       ),
       child: Column(
@@ -194,185 +262,45 @@ class _RevenuePanel extends StatelessWidget {
             spacing: Space.md,
             runSpacing: Space.xs,
             children: <Widget>[
-              Text(compactPaise(data.month.revenuePaise), style: theme.hero),
+              Text(compactPaise(month.revenuePaise), style: theme.hero),
               Padding(
                 padding: const EdgeInsets.only(bottom: 5),
                 child: Text(
-                  '${compactPaise(data.month.profitPaise)} gross profit',
+                  '${formatPaise(month.profitPaise)} gross profit · '
+                  '${formatQty(month.itemsSold)} items',
                   style: theme.tiny,
                 ),
               ),
             ],
           ),
           const SizedBox(height: Space.lg),
-          SalesChart(points: data.trend, plotHeight: wide ? 230 : 170),
+          SalesChart(points: data.trend, plotHeight: wide ? 220 : 170),
         ],
       ),
     );
   }
 }
 
-class _LedgerPanel extends StatelessWidget {
-  const _LedgerPanel({required this.data});
-
-  final DashboardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final BusinessSummary today = data.today;
-
-    return AppPanel(
-      title: 'Shop ledger',
-      eyebrow: 'Today',
-      child: MetricLedger(
-        entries: <LedgerEntry>[
-          LedgerEntry(
-            label: 'Revenue',
-            value: formatPaise(today.revenuePaise),
-            memo: today.saleCount == 1
-                ? 'from 1 sale'
-                : 'from ${today.saleCount} sales',
-          ),
-          LedgerEntry(
-            label: 'Gross profit',
-            value: formatPaise(today.profitPaise),
-            memo: '${formatPaise(today.cogsPaise)} cost of goods',
-          ),
-          LedgerEntry(
-            label: 'Items sold',
-            value: formatQty(today.itemsSold),
-            memo: 'across ${today.outletCount} outlets',
-          ),
-          LedgerEntry(
-            label: 'Stock value',
-            value: compactPaise(today.stockValuePaise),
-            memo: '${today.productCount} products at cost',
-          ),
-          LedgerEntry(
-            label: 'Below reorder point',
-            value: '${today.lowStockCount}',
-            memo: today.lowStockCount == 0
-                ? 'nothing needs ordering'
-                : 'products need restocking',
-            alert: today.lowStockCount > 0,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OutletPanel extends StatelessWidget {
-  const _OutletPanel({required this.data});
+/// The owner's answer to "what changed while I was away".
+class _ActivityPanel extends StatelessWidget {
+  const _ActivityPanel({required this.data});
 
   final DashboardData data;
 
   @override
   Widget build(BuildContext context) {
     return AppPanel(
-      title: 'Outlets this month',
-      subtitle: 'Revenue and gross margin, outlet by outlet',
-      child: data.outlets.isEmpty
-          ? EmptyState(
-              title: 'No outlets yet',
-              body: 'Open one from the Outlets screen.',
-              icon: LucideIcons.store,
-            )
-          : Column(
-              children: <Widget>[
-                for (int i = 0; i < data.outlets.length; i++) ...<Widget>[
-                  if (i > 0)
-                    const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-                  _OutletRow(snapshot: data.outlets[i]),
-                ],
-              ],
-            ),
+      title: 'Recent activity',
+      subtitle: 'Sales, stock and decisions',
+      child: ActivityFeed(events: data.activity, limit: 6),
     );
   }
 }
 
-class _OutletRow extends StatelessWidget {
-  const _OutletRow({required this.snapshot});
-
-  final OutletSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    // At 200 % text the figures cannot sit in a column beside the name, so the
-    // row becomes two stacked blocks instead of clipping a number.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
-
-    final Widget name = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          snapshot.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.bodyStrong,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          snapshot.saleCount == 1
-              ? '1 sale · ${formatQty(snapshot.itemsSold)} items'
-              : '${snapshot.saleCount} sales · '
-                    '${formatQty(snapshot.itemsSold)} items',
-          style: theme.tiny,
-        ),
-      ],
-    );
-
-    final Widget figures = Column(
-      crossAxisAlignment: stacked
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.end,
-      children: <Widget>[
-        Text(
-          formatPaise(snapshot.revenuePaise),
-          style: theme.figure.copyWith(fontSize: 15),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '${formatPaise(snapshot.grossMarginPaise)} margin',
-          style: theme.tiny,
-        ),
-      ],
-    );
-
-    return Semantics(
-      container: true,
-      label:
-          '${snapshot.name}, ${formatPaise(snapshot.revenuePaise)} revenue, '
-          '${formatPaise(snapshot.grossMarginPaise)} gross margin, '
-          '${snapshot.saleCount} sales',
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.md),
-          child: stacked
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    name,
-                    const SizedBox(height: Space.sm),
-                    figures,
-                  ],
-                )
-              : Row(
-                  children: <Widget>[
-                    Expanded(child: name),
-                    const SizedBox(width: Space.sm),
-                    figures,
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SidePanel extends StatelessWidget {
-  const _SidePanel({required this.data});
+/// An employee's own month, not the business's: what they rang up, and what it
+/// kept. It sits beside the business chart so the comparison is immediate.
+class _MySalesPanel extends StatelessWidget {
+  const _MySalesPanel({required this.data});
 
   final DashboardData data;
 
@@ -380,36 +308,79 @@ class _SidePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final PersonSummary? mine = data.mineMonth;
 
-    if (mine != null) {
-      return AppPanel(
-        title: 'Your sales',
-        eyebrow: 'This month',
-        child: MetricLedger(
-          entries: <LedgerEntry>[
-            LedgerEntry(
-              label: 'Revenue',
-              value: formatPaise(mine.revenuePaise),
-              memo: mine.saleCount == 1 ? '1 sale' : '${mine.saleCount} sales',
-            ),
-            LedgerEntry(
-              label: 'Gross profit',
-              value: formatPaise(mine.profitPaise),
-              memo: '${formatPaise(mine.cogsPaise)} cost of goods',
-            ),
-            LedgerEntry(
-              label: 'Items sold',
-              value: formatQty(mine.itemsSold),
-              memo: 'by you, at any outlet',
-            ),
-          ],
-        ),
-      );
-    }
+    return AppPanel(
+      title: 'Your sales',
+      eyebrow: 'This month',
+      subtitle: mine?.saleCount == 1
+          ? '1 sale at any outlet'
+          : '${mine?.saleCount ?? 0} sales at any outlet',
+      child: MetricLedger(
+        entries: <LedgerEntry>[
+          LedgerEntry(
+            label: 'Revenue',
+            value: formatPaise(mine?.revenuePaise ?? 0),
+            memo: 'what you rang up',
+          ),
+          LedgerEntry(
+            label: 'Gross profit',
+            value: formatPaise(mine?.profitPaise ?? 0),
+            memo: '${formatPaise(mine?.cogsPaise ?? 0)} cost of goods',
+          ),
+          LedgerEntry(
+            label: 'Items sold',
+            value: formatQty(mine?.itemsSold ?? 0),
+            memo: 'by you, at any outlet',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutletsPanel extends StatelessWidget {
+  const _OutletsPanel({required this.data});
+
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
 
     return AppPanel(
-      title: 'Recent activity',
-      subtitle: 'Sales, stock and decisions',
-      child: ActivityFeed(events: data.activity),
+      title: 'Outlets this month',
+      subtitle: 'Revenue, sales and margin, outlet by outlet',
+      child: data.outlets.isEmpty
+          ? const EmptyState(
+              title: 'No outlets yet',
+              body: 'Open one from the Outlets screen.',
+              icon: LucideIcons.store,
+            )
+          : AppTable(
+              minWidth: 620,
+              columns: const <AppColumn>[
+                AppColumn('Outlet', flex: 4),
+                AppColumn('Revenue', flex: 3, numeric: true),
+                AppColumn('Sales', flex: 2, numeric: true),
+                AppColumn('Gross margin', flex: 3, numeric: true),
+                AppColumn('Stock value', flex: 3, numeric: true),
+              ],
+              rows: <List<Widget>>[
+                for (final OutletSnapshot outlet in data.outlets)
+                  <Widget>[
+                    Text(outlet.name, style: theme.bodyStrong),
+                    Text(formatPaise(outlet.revenuePaise), style: theme.figure),
+                    Text('${outlet.saleCount}', style: theme.figure),
+                    Text(
+                      formatPaise(outlet.grossMarginPaise),
+                      style: theme.figure,
+                    ),
+                    Text(
+                      formatPaise(outlet.stockValuePaise),
+                      style: theme.figure,
+                    ),
+                  ],
+              ],
+            ),
     );
   }
 }

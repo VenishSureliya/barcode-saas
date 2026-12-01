@@ -8,6 +8,7 @@ import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
@@ -167,7 +168,10 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                   children: <Widget>[
                     for (final Outlet outlet in open)
                       outlet.id == chosen.id
-                          ? ShadButton(
+                          // Secondary, not primary: the chosen outlet is a
+                          // state, and the primary fill belongs to "Record sale"
+                          // in the basket a few rows below.
+                          ? ShadButton.secondary(
                               height: 48,
                               onPressed: () {},
                               child: ButtonLabel(outlet.name),
@@ -367,9 +371,11 @@ class _PickerRow extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool empty = onHand <= 0;
 
-    return ShadButton.ghost(
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+    return AppRowButton(
+      // A plain ShadButton would shrink-wrap the row: it lays its child out with
+      // unbounded width, so the expanded name and the trailing price collapse
+      // into each other. This keeps the row full width and tappable.
+      minHeight: 56,
       onPressed: onAdd,
       child: Row(
         children: <Widget>[

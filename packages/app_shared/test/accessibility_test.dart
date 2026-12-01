@@ -146,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
   });
 
   testWidgets('the desktop layout survives 200 % text scaling', (
@@ -180,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
   });
 
   testWidgets('the sign-in screen survives 200 % text scaling', (

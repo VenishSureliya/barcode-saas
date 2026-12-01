@@ -131,6 +131,18 @@ class _Body extends StatelessWidget {
       duration: duration,
       switchInCurve: Motion.emphasized,
       switchOutCurve: Motion.standard,
+      // A Stack's default loose fit lets a page shrink-wrap to its content, and
+      // its default centre alignment then floats the shorter pages in the
+      // middle of the window: the heading lands at a different height on every
+      // tab, with dead space above it. Pages must own the full height and start
+      // at the top, so the frame asks for exactly that.
+      layoutBuilder: (Widget? current, List<Widget> previous) {
+        return Stack(
+          fit: StackFit.expand,
+          alignment: Alignment.topCenter,
+          children: <Widget>[...previous, ?current],
+        );
+      },
       transitionBuilder: (Widget child, Animation<double> animation) {
         return FadeTransition(
           opacity: animation,

@@ -12,18 +12,15 @@ Widget _app() => ShadApp(theme: AppTheme.light(), home: const AuthGate());
 /// point it is short of, and an activity row names the person. These tests hold
 /// the claims, not the pixels.
 void main() {
-  testWidgets('a ledger row is announced as one sentence', (
+  testWidgets('a metric tile is announced as one sentence', (
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(signedInApp(_app()));
     await tester.pumpAndSettle();
 
+    expect(find.bySemanticsLabel(RegExp('^Revenue · today, ')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Stock value, ')), findsOneWidget);
-    expect(
-      find.bySemanticsLabel(RegExp('^Below reorder point, 2, ')),
-      findsOneWidget,
-    );
 
     handle.dispose();
   });
