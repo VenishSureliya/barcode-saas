@@ -6,18 +6,44 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Future<void> main() async {
   trimIconFonts();
   final bool ready = await startBackend();
-  runApp(ProviderScope(child: WebApp(backendReady: ready)));
+  runApp(
+    ProviderScope(
+      child: WebApp(
+        backendReady: ready,
+        openConsole: Uri.base.fragment == 'console',
+      ),
+    ),
+  );
 }
 
-class WebApp extends ConsumerWidget {
-  const WebApp({this.backendReady = true, super.key});
+class WebApp extends ConsumerStatefulWidget {
+  const WebApp({this.backendReady = true, this.openConsole = false, super.key});
 
   /// False when the build carried no Supabase credentials; the app then says
   /// so instead of failing on the first query.
   final bool backendReady;
 
+  /// Set by the entry point when the address was `…/#console`, so the developer
+  /// interface has a link of its own instead of being reachable only from the
+  /// account dialog.
+  final bool openConsole;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WebApp> createState() => _WebAppState();
+}
+
+class _WebAppState extends ConsumerState<WebApp> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.openConsole) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(developerConsoleProvider.notifier).open();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ShadThemeData theme = ref.watch(darkModeProvider)
         ? AppTheme.dark()
         : AppTheme.light();
@@ -26,7 +52,9 @@ class WebApp extends ConsumerWidget {
       title: 'GStock',
       theme: theme,
       darkTheme: theme,
-      home: backendReady ? const AuthGate() : const BackendMissingScreen(),
+      home: widget.backendReady
+          ? const AuthGate()
+          : const BackendMissingScreen(),
     );
   }
 }

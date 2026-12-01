@@ -15,15 +15,7 @@ final Provider<AuthRepository> authRepositoryProvider =
     );
 
 /// Signed out is `null`. Emits the restored session first, so a returning
-/// employee goes straight to the dashboard.
+/// person goes straight to the dashboard.
 final StreamProvider<Account?> accountProvider = StreamProvider<Account?>(
   (Ref ref) => ref.watch(authRepositoryProvider).accounts,
 );
-
-/// `null` while signed in but not yet a member of any shop.
-final FutureProvider<Membership?> membershipProvider =
-    FutureProvider<Membership?>((Ref ref) async {
-      final Account? account = await ref.watch(accountProvider.future);
-      if (account == null) return null;
-      return ref.watch(authRepositoryProvider).membership();
-    });

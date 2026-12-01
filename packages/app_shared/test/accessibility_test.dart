@@ -66,12 +66,18 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
     await tester.pumpWidget(signedInApp(_app()));
-    final Finder bar = find.byKey(const ValueKey<String>('bar-23 Nov'));
+    final Finder bars = find.byWidgetPredicate(
+      (Widget widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('bar-'),
+    );
     // The gate resolves its providers over a couple of frames; stop as soon as
     // the chart exists so the entrance has only just begun.
-    for (int i = 0; i < 6 && bar.evaluate().isEmpty; i++) {
+    for (int i = 0; i < 6 && bars.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
+    final Key key = bars.evaluate().first.widget.key!;
+    final Finder bar = find.byKey(key);
 
     expect(tester.takeException(), isNull);
     // The bars are already at full height on the first frame: no growth.
@@ -85,10 +91,16 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(signedInApp(_app()));
-    final Finder bar = find.byKey(const ValueKey<String>('bar-23 Nov'));
-    for (int i = 0; i < 6 && bar.evaluate().isEmpty; i++) {
+    final Finder bars = find.byWidgetPredicate(
+      (Widget widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('bar-'),
+    );
+    for (int i = 0; i < 6 && bars.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
+    final Key key = bars.evaluate().first.widget.key!;
+    final Finder bar = find.byKey(key);
     final double firstFrame = tester.getSize(bar).height;
     await tester.pumpAndSettle();
     expect(firstFrame, lessThan(tester.getSize(bar).height));
@@ -188,7 +200,7 @@ void main() {
     expect(find.text('Sign in'), findsWidgets);
   });
 
-  testWidgets('the invite screen meets the guidelines at 200 % text', (
+  testWidgets('the onboarding screen meets the guidelines at 200 % text', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -307,7 +319,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the invite form names each field', (WidgetTester tester) async {
+  testWidgets('the onboarding form names each field', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -328,11 +342,12 @@ void main() {
         )
         .toList();
 
-    expect(labels, hasLength(4));
-    expect(labels[0], contains('Shop name'));
-    expect(labels[1], contains('Your full name'));
-    expect(labels[2], contains('Invite code'));
-    expect(labels[3], contains('Your full name'));
+    expect(labels, hasLength(5));
+    expect(labels[0], contains('Business name'));
+    expect(labels[1], contains('First outlet'));
+    expect(labels[2], contains('Your full name'));
+    expect(labels[3], contains('Business key'));
+    expect(labels[4], contains('Your full name'));
 
     handle.dispose();
   });

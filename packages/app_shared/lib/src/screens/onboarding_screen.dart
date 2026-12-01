@@ -1,4 +1,5 @@
-﻿import 'package:flutter/services.dart';
+import 'package:app_core/app_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -6,24 +7,33 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../auth/session.dart';
+import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
 
-/// Shown once, between creating a login and belonging to a shop.
+/// Shown between signing in and belonging to a business.
 ///
-/// Two ways in: start a shop (you become its owner) or redeem a code from
-/// someone who already has one. Both paths end in the same place - the gate
-/// re-reads the membership and swaps in the dashboard.
+/// Two doors: open a business (you own it) or redeem a key from someone who
+/// already runs one. Redemption produces a request, not a membership, so a
+/// third state follows - waiting for an owner - and the same screen shows it.
 class OnboardingScreen extends ConsumerWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({required this.session, super.key});
+
+  final Session session;
+
+  Future<void> _checkAgain(WidgetRef ref) async {
+    ref.invalidate(myJoinRequestsProvider);
+    ref.invalidate(sessionProvider);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Account? account = ref.watch(accountProvider).value;
+    final List<JoinRequest> requests =
+        ref.watch(myJoinRequestsProvider).value ?? const <JoinRequest>[];
 
     return ColoredBox(
       color: theme.colorScheme.background,
@@ -32,7 +42,7 @@ class OnboardingScreen extends ConsumerWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(Space.xl),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 720),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -44,15 +54,47 @@ class OnboardingScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: Space.xs),
                   Text(
-                    'Signed in as ${account?.email ?? 'this account'}, but not '
-                    'part of a shop yet. Create one, or join with an invite '
-                    'code.',
+                    'Signed in as ${session.account.email ?? 'this account'}, '
+                    'but not part of a business yet. Open one, or join with a '
+                    'key from its owner.',
                     style: theme.muted,
                   ),
+                  if (requests.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: Space.lg),
+                    _RequestsPanel(
+                      requests: requests,
+                      onCheckAgain: () => _checkAgain(ref),
+                    ),
+                  ],
                   const SizedBox(height: Space.lg),
-                  const _CreateShopCard(),
-                  const SizedBox(height: Space.md),
-                  const _JoinShopCard(),
+                  LayoutBuilder(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                          final bool wide = constraints.maxWidth >= 620;
+                          final Widget create = _CreateBusinessCard(
+                            session: session,
+                          );
+                          final Widget join = _JoinCard(session: session);
+                          if (!wide) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                create,
+                                const SizedBox(height: Space.md),
+                                join,
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(child: create),
+                              const SizedBox(width: Space.md),
+                              Expanded(child: join),
+                            ],
+                          );
+                        },
+                  ),
                   const SizedBox(height: Space.md),
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -82,30 +124,106 @@ class OnboardingScreen extends ConsumerWidget {
   }
 }
 
-class _CreateShopCard extends ConsumerStatefulWidget {
-  const _CreateShopCard();
+class _RequestsPanel extends StatelessWidget {
+  const _RequestsPanel({required this.requests, required this.onCheckAgain});
+
+  final List<JoinRequest> requests;
+  final VoidCallback onCheckAgain;
 
   @override
-  ConsumerState<_CreateShopCard> createState() => _CreateShopCardState();
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return AppPanel(
+      title: 'Waiting for an owner',
+      eyebrow: 'Your requests',
+      trailing: ShadButton.outline(
+        height: 48,
+        onPressed: onCheckAgain,
+        child: const ButtonLabel('Check again'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final JoinRequest request in requests) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    request.businessName.isEmpty
+                        ? 'A business'
+                        : request.businessName,
+                    style: theme.bodyStrong,
+                  ),
+                ),
+                Text(request.role.label, style: theme.tiny),
+                const SizedBox(width: Space.sm),
+                _StatusBadge(status: request.status),
+              ],
+            ),
+            const SizedBox(height: Space.xs),
+          ],
+          Text(
+            'A key is spent when it is redeemed. An owner of that business '
+            'still has to approve you before you can sell.',
+            style: theme.tiny,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
-  final TextEditingController _shop = TextEditingController();
-  final TextEditingController _name = TextEditingController();
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status});
+
+  final RequestStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label = switch (status) {
+      RequestStatus.pending => 'Pending',
+      RequestStatus.approved => 'Approved',
+      RequestStatus.rejected => 'Declined',
+      RequestStatus.cancelled => 'Cancelled',
+    };
+    return status == RequestStatus.rejected
+        ? ShadBadge.destructive(child: Text(label))
+        : ShadBadge.secondary(child: Text(label));
+  }
+}
+
+class _CreateBusinessCard extends ConsumerStatefulWidget {
+  const _CreateBusinessCard({required this.session});
+
+  final Session session;
+
+  @override
+  ConsumerState<_CreateBusinessCard> createState() =>
+      _CreateBusinessCardState();
+}
+
+class _CreateBusinessCardState extends ConsumerState<_CreateBusinessCard> {
+  final TextEditingController _business = TextEditingController();
+  final TextEditingController _outlet = TextEditingController();
+  late final TextEditingController _name = TextEditingController(
+    text: widget.session.fullName,
+  );
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _shop.dispose();
+    _business.dispose();
+    _outlet.dispose();
     _name.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy) return;
-    if (_shop.text.trim().isEmpty || _name.text.trim().isEmpty) {
-      setState(() => _error = 'Both fields are required.');
+    if (_business.text.trim().isEmpty || _name.text.trim().isEmpty) {
+      setState(() => _error = 'A business name and your name are required.');
       return;
     }
 
@@ -117,8 +235,14 @@ class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
     try {
       await ref
           .read(authRepositoryProvider)
-          .createOrg(shopName: _shop.text.trim(), ownerName: _name.text.trim());
-      ref.invalidate(membershipProvider);
+          .createBusiness(
+            businessName: _business.text.trim(),
+            ownerName: _name.text.trim(),
+            firstOutlet: _outlet.text.trim().isEmpty
+                ? null
+                : _outlet.text.trim(),
+          );
+      ref.invalidate(sessionProvider);
     } on AuthFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
     } finally {
@@ -129,15 +253,26 @@ class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
   @override
   Widget build(BuildContext context) {
     return _Panel(
-      title: 'Start your shop',
-      description: 'You become the owner and can invite your staff.',
+      title: 'Open a business',
+      description:
+          'You become an owner. If you later add a second owner, you are '
+          'equal partners.',
       error: _error,
       children: <Widget>[
         FieldSemantics(
-          label: 'Shop name',
+          label: 'Business name',
           child: ShadInput(
-            controller: _shop,
-            placeholder: const Text('Shop name'),
+            controller: _business,
+            placeholder: const Text('Business name'),
+            enabled: !_busy,
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+        FieldSemantics(
+          label: 'First outlet',
+          child: ShadInput(
+            controller: _outlet,
+            placeholder: const Text('First outlet (optional)'),
             enabled: !_busy,
           ),
         ),
@@ -156,25 +291,30 @@ class _CreateShopCardState extends ConsumerState<_CreateShopCard> {
           width: double.infinity,
           height: 48,
           onPressed: _busy ? null : _submit,
-          child: const ButtonLabel('Create shop'),
+          child: const ButtonLabel('Open business'),
         ),
       ],
     );
   }
 }
 
-class _JoinShopCard extends ConsumerStatefulWidget {
-  const _JoinShopCard();
+class _JoinCard extends ConsumerStatefulWidget {
+  const _JoinCard({required this.session});
+
+  final Session session;
 
   @override
-  ConsumerState<_JoinShopCard> createState() => _JoinShopCardState();
+  ConsumerState<_JoinCard> createState() => _JoinCardState();
 }
 
-class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
+class _JoinCardState extends ConsumerState<_JoinCard> {
   final TextEditingController _code = TextEditingController();
-  final TextEditingController _name = TextEditingController();
+  late final TextEditingController _name = TextEditingController(
+    text: widget.session.fullName,
+  );
   bool _busy = false;
   String? _error;
+  String? _done;
 
   @override
   void dispose() {
@@ -186,20 +326,29 @@ class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
   Future<void> _submit() async {
     if (_busy) return;
     if (_code.text.trim().isEmpty || _name.text.trim().isEmpty) {
-      setState(() => _error = 'Both fields are required.');
+      setState(() => _error = 'The key and your name are required.');
       return;
     }
 
     setState(() {
       _busy = true;
       _error = null;
+      _done = null;
     });
 
     try {
-      await ref
+      final JoinOutcome outcome = await ref
           .read(authRepositoryProvider)
-          .claimInvite(code: _code.text.trim(), name: _name.text.trim());
-      ref.invalidate(membershipProvider);
+          .redeemKey(code: _code.text.trim(), name: _name.text.trim());
+      ref.invalidate(myJoinRequestsProvider);
+      ref.invalidate(sessionProvider);
+      if (mounted) {
+        setState(
+          () => _done =
+              'Key accepted for ${outcome.businessName}. An owner there has to '
+              'approve you.',
+        );
+      }
     } on AuthFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
     } finally {
@@ -209,16 +358,20 @@ class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
     return _Panel(
-      title: 'Join a shop',
-      description: 'Ask the owner for a code. It works once.',
+      title: 'Join with a key',
+      description:
+          'Ask an owner for a key. It works once, and an owner still approves '
+          'you.',
       error: _error,
       children: <Widget>[
         FieldSemantics(
-          label: 'Invite code',
+          label: 'Business key',
           child: ShadInput(
             controller: _code,
-            placeholder: const Text('Invite code'),
+            placeholder: const Text('Business key'),
             enabled: !_busy,
             textCapitalization: TextCapitalization.characters,
           ),
@@ -238,8 +391,15 @@ class _JoinShopCardState extends ConsumerState<_JoinShopCard> {
           width: double.infinity,
           height: 48,
           onPressed: _busy ? null : _submit,
-          child: const ButtonLabel('Join shop'),
+          child: const ButtonLabel('Redeem key'),
         ),
+        if (_done != null) ...<Widget>[
+          const SizedBox(height: Space.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(_done!, style: theme.tiny.copyWith(color: theme.link)),
+          ),
+        ],
       ],
     );
   }

@@ -1,33 +1,38 @@
-﻿import 'package:app_shared/testing.dart';
+import 'package:app_shared/testing.dart';
 import 'package:app_web/main.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('renders the headline metrics', (WidgetTester tester) async {
+  testWidgets('renders the dashboard', (WidgetTester tester) async {
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Shop ledger'), findsOneWidget);
     expect(find.text('Needs restocking'), findsOneWidget);
   });
 
-  testWidgets('switching the activity tab swaps the feed', (
+  testWidgets('switching a destination swaps the screen', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Aurora Wireless Earbuds'), findsOneWidget);
+    expect(find.text('Shop ledger'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Stocked'));
-    await tester.tap(find.text('Stocked'));
+    await tester.ensureVisible(find.text('Inventory').last);
+    await tester.tap(find.text('Inventory').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Nimbus Office Chair'), findsOneWidget);
+    expect(
+      find.text(
+        'One price for every outlet. Stock is counted outlet by outlet.',
+      ),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('wide layout renders the rail and side-by-side panels', (
+  testWidgets('wide layout renders the rail and the business name', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -37,10 +42,9 @@ void main() {
 
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
 
-    expect(find.text('Search products, SKUs...'), findsOneWidget);
-    expect(find.text('Revenue'), findsOneWidget);
-    expect(find.text('Stock by category'), findsOneWidget);
+    expect(find.text('Workspace'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
+    expect(find.text('Sureliya Traders'), findsWidgets);
   });
 }

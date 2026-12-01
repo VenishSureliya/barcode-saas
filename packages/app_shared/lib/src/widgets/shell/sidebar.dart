@@ -8,21 +8,24 @@ import '../../theme/motion.dart';
 import '../../update/version_chip.dart';
 import '../brand_mark.dart';
 import '../ui/app_pressable.dart';
-import '../ui/button_label.dart';
 import '../ui/initials_avatar.dart';
 import 'nav_destination.dart';
 
-/// Desktop navigation rail: brand, destinations, plan usage and the account.
+/// Desktop navigation rail: brand, the destinations the role has, the account.
 class Sidebar extends StatelessWidget {
   const Sidebar({
+    required this.destinations,
     required this.selected,
     required this.onSelect,
+    required this.session,
     required this.member,
     super.key,
   });
 
-  final int selected;
-  final ValueChanged<int> onSelect;
+  final List<NavDestination> destinations;
+  final NavSection selected;
+  final ValueChanged<NavSection> onSelect;
+  final Session session;
   final Membership member;
 
   @override
@@ -41,7 +44,7 @@ class Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
             child: BrandMark(
-              subtitle: member.orgName,
+              subtitle: member.businessName,
               footer: const VersionChip(),
             ),
           ),
@@ -50,25 +53,19 @@ class Sidebar extends StatelessWidget {
             child: Text('Workspace', style: theme.eyebrow),
           ),
           Expanded(
-            // At 200 % text the five destinations and the plan card no longer
-            // fit a laptop-height rail. The list scrolls instead of pushing
-            // the account row off screen; at normal text there is nothing to
-            // scroll, so it looks exactly like a fixed rail.
+            // At 200 % text six destinations no longer fit a laptop-height
+            // rail. The list scrolls instead of pushing the account row off
+            // screen; at normal text there is nothing to scroll.
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  for (int i = 0; i < appDestinations.length; i++)
+                  for (final NavDestination destination in destinations)
                     _RailItem(
-                      destination: appDestinations[i],
-                      active: selected == i,
-                      onTap: () => onSelect(i),
+                      destination: destination,
+                      active: selected == destination.section,
+                      onTap: () => onSelect(destination.section),
                     ),
-                  const SizedBox(height: Space.lg),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: Space.lg),
-                    child: _PlanCard(),
-                  ),
                 ],
               ),
             ),
@@ -77,7 +74,7 @@ class Sidebar extends StatelessWidget {
           const ShadSeparator.horizontal(margin: EdgeInsets.zero),
           Padding(
             padding: const EdgeInsets.all(Space.lg),
-            child: _AccountRow(member: member),
+            child: _AccountRow(session: session, member: member),
           ),
         ],
       ),
@@ -170,57 +167,10 @@ class _RailItem extends StatelessWidget {
   }
 }
 
-class _PlanCard extends StatelessWidget {
-  const _PlanCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(Space.md + 2),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.card,
-        border: Border.all(color: theme.colorScheme.border),
-        borderRadius: theme.radius,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text('Plan', style: theme.eyebrow),
-          const SizedBox(height: Space.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(child: Text('Free plan', style: theme.bodyStrong)),
-              Text('82%', style: theme.figure.copyWith(fontSize: 15)),
-            ],
-          ),
-          const SizedBox(height: Space.sm),
-          const ShadProgress(
-            value: 0.82,
-            minHeight: 6,
-            semanticsLabel: 'Plan usage',
-            semanticsValue: '410 of 500 SKUs used',
-          ),
-          const SizedBox(height: Space.xs + 2),
-          Text('410 of 500 SKUs used', style: theme.tiny),
-          const SizedBox(height: Space.md - 2),
-          ShadButton.outline(
-            height: 48,
-            width: double.infinity,
-            onPressed: () {},
-            child: const ButtonLabel('Upgrade'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _AccountRow extends StatelessWidget {
-  const _AccountRow({required this.member});
+  const _AccountRow({required this.session, required this.member});
 
+  final Session session;
   final Membership member;
 
   @override
@@ -230,7 +180,7 @@ class _AccountRow extends StatelessWidget {
 
     return AppPressable(
       onTap: () => showAccountDialog(context),
-      label: 'Account, ${member.fullName}, ${member.role.label}',
+      label: 'Account, ${session.fullName}, ${member.role.label}',
       excludeSemantics: true,
       builder: (BuildContext context, PressableState state) {
         return AnimatedContainer(
@@ -251,7 +201,7 @@ class _AccountRow extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              InitialsAvatar(initials: member.initials),
+              InitialsAvatar(initials: session.initials),
               const SizedBox(width: Space.sm + 2),
               Expanded(
                 child: Column(
@@ -259,7 +209,7 @@ class _AccountRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      member.fullName,
+                      session.fullName,
                       style: theme.bodyStrong,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

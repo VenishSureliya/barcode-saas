@@ -33,7 +33,7 @@ builds is the workflow runner, and the phone only ever pulls.
 | Web | merge to `main` | CI build + `Deploy web`; the live CSP is checked on the deployed URL |
 | Tier 1 patch | Actions -> **Patch Android**, testable first with **dry run** | Shorebird console shows patch downloads; the change is visible in the app |
 | Tier 2 release | bump `version:` in `apps/mobile/pubspec.yaml`, push tag `app-v<name>+<build>` | the release job downloads the published APK and checks its hash and signing key |
-| Tier 3 schema | merge the migration, apply it in the Supabase SQL editor | query `pg_policies` / `information_schema` afterwards |
+| Tier 3 schema | merge the migration; `Migrate database` applies it to the project | `supabase migration list` and the policy assertions afterwards |
 
 What each release job proves by itself, with no device involved:
 
@@ -86,14 +86,31 @@ Paid plans remove the pause but cost $25/month.
 All of this lives in `.github/workflows/`, and nothing deploys from a feature branch.
 
 1. **Pull request** - format, analyze, all tests, web build. No deploy.
-2. **Merge to `main`** - deploy web to Cloudflare Pages. Supabase migrations are
-   not applied by CI: no Supabase CLI or access token is configured for the repo.
-   Apply them by hand before the deploy that needs them:
+2. **Merge to `main`** - two jobs start together: `Migrate database` applies the
+   pending migrations to the project, and `Deploy web` publishes the client that
+   needs them. The migration is the shorter of the two, so the schema is in
+   place before anyone can load the new bundle.
+
+   `Migrate database` needs one repository secret, `SUPABASE_ACCESS_TOKEN`. It
+   does not need the database password: `scripts/apply-migrations.mjs` goes
+   through the Supabase Management API, records each file in the same history
+   table the CLI uses, and then runs `supabase/tests/tenancy.sql` against the
+   real project, which creates its own fixtures and rolls back.
+
+   By hand, from this machine:
 
    ```powershell
-   supabase db push            # local migrations -> linked project
-   supabase config push        # auth/site settings from supabase/config.jsonc
+   $env:SUPABASE_ACCESS_TOKEN='sbp_...'
+   $env:SUPABASE_PROJECT_REF='vvudnolnlddzeiybcjbq'
+   node scripts/apply-migrations.mjs
+   node scripts/run-sql-file.mjs supabase/tests/tenancy.sql
    ```
+
+   With the CLI instead, `supabase db push` and `supabase config push` do the
+   same thing. In the SQL editor, paste each migration file as its **own run**,
+   in filename order: Postgres refuses to use an enum value added in the same
+   transaction, so `20261201080000_transfer_movement_kinds.sql` cannot share one
+   with the file after it.
 
 3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
    up on the next launch and run it the launch after.
@@ -314,7 +331,7 @@ after a deploy downloads the diff, not the app.
 |---|---|---|
 | A | Web demo online via Cloudflare Pages | done — https://stockly-demo-drv.pages.dev |
 | B | Supabase project, schema, RLS, keep-alive, client wiring | Supabase account |
-| C | CI: PR checks, web deploy, migrations | done — PR checks and web deploy; migrations run by hand until a CLI token exists |
+| C | CI: PR checks, web deploy, migrations | done - PR checks, web deploy, and `Migrate database` with one access token |
 | D | Shorebird baseline + patch drill on the Redmi | done — app `Stockly`, org `venish-sureliya`; patch 1 applied to `0.1.0+8` |
 | E | Tier 2 updater, signed APK releases, install flow | done — the Redmi updated 7 -> 8 by itself after the one-time grant |
 | F | Every channel shippable with no cable | done — release job verifies the published bytes and signature; docs say what to press |

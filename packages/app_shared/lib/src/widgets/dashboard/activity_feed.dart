@@ -1,181 +1,176 @@
+import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../demo/demo_data.dart';
 import '../../theme/app_theme.dart';
-import '../ui/button_label.dart';
 
-/// Recently sold and recently stocked, behind a tab switch.
-class ActivityFeed extends StatefulWidget {
-  const ActivityFeed({super.key});
-
-  @override
-  State<ActivityFeed> createState() => _ActivityFeedState();
-}
-
-class _ActivityFeedState extends State<ActivityFeed> {
-  late final ShadTabsController<int> _controller = ShadTabsController<int>(
-    value: 0,
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ShadTabs<int>(
-      controller: _controller,
-      tabs: <ShadTab<int>>[
-        const ShadTab<int>(
-          value: 0,
-          height: 48,
-          content: _ActivityRows(entries: recentlySold),
-          child: ButtonLabel('Sold'),
-        ),
-        const ShadTab<int>(
-          value: 1,
-          height: 48,
-          content: _ActivityRows(entries: recentlyStocked),
-          child: ButtonLabel('Stocked'),
-        ),
-      ],
-    );
-  }
-}
-
-/// One continuous thread down the panel, newest at the top.
+/// What happened, who did it, and when - in one chronological list.
 ///
-/// A vertical rule ties the entries together and the glyph says which way the
-/// stock moved, so the feed reads as a sequence of events rather than a list of
-/// unrelated rows.
-class _ActivityRows extends StatelessWidget {
-  const _ActivityRows({required this.entries});
+/// Sales and stock belong here beside approvals, because the question an owner
+/// asks is "what changed in my business", not "what is in the audit table".
+/// Every row names the person, so an approval is attributable.
+class ActivityFeed extends StatelessWidget {
+  const ActivityFeed({required this.events, this.limit = 8, super.key});
 
-  final List<ActivityEntry> entries;
+  final List<ActivityEvent> events;
+  final int limit;
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final List<ActivityEvent> shown = events.take(limit).toList();
+
+    if (shown.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xl),
+        child: Text('Nothing has happened yet.', style: theme.muted),
+      );
+    }
+
     return Column(
       children: <Widget>[
-        for (int i = 0; i < entries.length; i++)
-          _ActivityRow(entry: entries[i], last: i == entries.length - 1),
+        for (int i = 0; i < shown.length; i++) ...<Widget>[
+          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          _ActivityRow(event: shown[i]),
+        ],
       ],
     );
   }
 }
 
 class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.entry, required this.last});
+  const _ActivityRow({required this.event});
 
-  final ActivityEntry entry;
-  final bool last;
+  final ActivityEvent event;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final String direction = entry.inbound ? 'Stocked in' : 'Sold';
-    // At 200 % text the right-hand column no longer fits beside the product,
-    // so amount and time move under it instead of overflowing.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
-
-    final Widget trailing = Column(
-      crossAxisAlignment: stacked
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.end,
-      children: <Widget>[
-        Text(entry.trailing, style: theme.figure),
-        const SizedBox(height: 3),
-        Text(entry.time, style: theme.tiny),
-      ],
-    );
+    final String sentence = _sentence(event);
+    final String when = DateFormat('d MMM, HH:mm').format(event.occurredAt);
+    final String? amount = _amount(event);
 
     return Semantics(
       container: true,
       label:
-          '$direction, ${entry.title}, ${entry.detail}, ${entry.trailing}, '
-          '${entry.time}',
+          '${event.actorName} $sentence, $when${amount == null ? '' : ', $amount'}',
       child: ExcludeSemantics(
-        child: Stack(
-          children: <Widget>[
-            if (!last)
-              Positioned(
-                left: 13,
-                top: 0,
-                bottom: 0,
-                child: Container(width: 1, color: scheme.border),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.muted,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  _icon(event.action),
+                  size: 15,
+                  color: scheme.mutedForeground,
+                ),
               ),
-            Padding(
-              padding: EdgeInsets.only(bottom: last ? 0 : Space.xs),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: entry.inbound ? scheme.secondary : scheme.muted,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      entry.inbound
-                          ? LucideIcons.packageCheck
-                          : LucideIcons.receipt,
-                      size: 14,
-                      color: entry.inbound
-                          ? theme.link
-                          : scheme.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  entry.title,
-                                  maxLines: stacked ? 2 : 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.bodyStrong,
-                                ),
-                              ),
-                              if (!stacked) ...<Widget>[
-                                const SizedBox(width: Space.sm),
-                                trailing,
-                              ],
-                            ],
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text.rich(
+                      TextSpan(
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: event.actorName,
+                            style: theme.bodyStrong,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            entry.detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.tiny,
-                          ),
-                          if (stacked) ...<Widget>[
-                            const SizedBox(height: Space.xs),
-                            trailing,
-                          ],
+                          TextSpan(text: ' $sentence', style: theme.body),
                         ],
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Wrap(
+                      spacing: Space.sm,
+                      runSpacing: 2,
+                      children: <Widget>[
+                        Text(when, style: theme.tiny),
+                        if (amount != null)
+                          Text(
+                            amount,
+                            style: theme.tiny.copyWith(
+                              color: theme.fg,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  static IconData _icon(String action) {
+    if (action == 'sale.recorded') return LucideIcons.receipt;
+    if (action.startsWith('stock.transfer')) return LucideIcons.arrowLeftRight;
+    if (action.startsWith('stock.')) return LucideIcons.packagePlus;
+    if (action.startsWith('join.')) return LucideIcons.userPlus;
+    if (action.startsWith('change.')) return LucideIcons.clipboardCheck;
+    if (action.startsWith('leave.')) return LucideIcons.logOut;
+    if (action.startsWith('product.')) return LucideIcons.tag;
+    if (action.startsWith('outlet.')) return LucideIcons.store;
+    if (action.startsWith('member.')) return LucideIcons.users;
+    return LucideIcons.activity;
+  }
+
+  static String _sentence(ActivityEvent event) => switch (event.action) {
+    'business.created' => 'opened the business',
+    'business.deleted' => 'deleted the business',
+    'join.requested' => 'asked to join',
+    'join.approved' => 'approved a join request',
+    'join.rejected' => 'declined a join request',
+    'change.approved' => 'approved a catalogue change',
+    'change.rejected' => 'declined a catalogue change',
+    'leave.requested' => 'asked the developer to leave',
+    'leave.approved' => 'was released from the business',
+    'leave.rejected' => 'was refused a leave request',
+    'member.activated' => 'restored access for a teammate',
+    'member.deactivated' => 'suspended a teammate',
+    'outlet.created' => 'opened an outlet',
+    'outlet.updated' => 'changed an outlet',
+    'product.created' => 'added a product',
+    'product.updated' => 'edited a product',
+    'sale.recorded' => 'recorded a sale',
+    'stock.purchase' => 'recorded stock in',
+    'stock.adjustment' => 'adjusted stock',
+    'stock.waste' => 'wrote stock off',
+    'stock.return' => 'recorded a return',
+    'stock.transfer_out' => 'sent stock to another outlet',
+    'stock.transfer_in' => 'received stock from another outlet',
+    _ => event.action.replaceAll('.', ' '),
+  };
+
+  static String? _amount(ActivityEvent event) {
+    if (event.action == 'sale.recorded') {
+      final Object? total = event.detail['total_paise'];
+      if (total is num) return formatPaise(total.toInt());
+    }
+    if (event.action.startsWith('stock.')) {
+      final Object? qty = event.detail['qty'];
+      if (qty is num) {
+        final double value = qty.toDouble();
+        return value < 0 ? '-${formatQty(-value)}' : '+${formatQty(value)}';
+      }
+    }
+    return null;
   }
 }

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../demo/demo_data.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 
@@ -19,7 +19,7 @@ import '../../theme/motion.dart';
 class SalesChart extends StatefulWidget {
   const SalesChart({required this.points, this.plotHeight = 190, super.key});
 
-  final List<SalesPoint> points;
+  final List<TrendPoint> points;
   final double plotHeight;
 
   @override
@@ -61,20 +61,32 @@ class _SalesChartState extends State<SalesChart>
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final List<Color> palette = ChartPalette.of(context);
-    final List<SalesPoint> points = widget.points;
+    final List<TrendPoint> points = widget.points;
 
-    final num peak = math.max(
+    if (points.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xl),
+        child: Text('No sales recorded yet.', style: theme.muted),
+      );
+    }
+
+    final List<String> labels = points
+        .map((TrendPoint point) => DateFormat('d MMM').format(point.weekStart))
+        .toList();
+
+    final int peak = math.max(
       1,
-      points.map((SalesPoint point) => point.value).reduce(math.max),
+      points.map((TrendPoint point) => point.revenuePaise).reduce(math.max),
     );
-    final num total = points.fold<num>(
+    final int total = points.fold<int>(
       0,
-      (num sum, SalesPoint point) => sum + point.value,
+      (int sum, TrendPoint point) => sum + point.revenuePaise,
     );
-    final num average = total / points.length;
-    final SalesPoint best = points.reduce(
-      (SalesPoint a, SalesPoint b) => a.value >= b.value ? a : b,
+    final int average = total ~/ points.length;
+    final TrendPoint best = points.reduce(
+      (TrendPoint a, TrendPoint b) => a.revenuePaise >= b.revenuePaise ? a : b,
     );
+    final String bestLabel = DateFormat('d MMM').format(best.weekStart);
 
     // Axis labels grow with the text setting, so the gutter widens and the plot
     // gets a little taller instead of the labels wrapping under themselves.
@@ -85,8 +97,8 @@ class _SalesChartState extends State<SalesChart>
     return Semantics(
       label: 'Weekly revenue, last ${points.length} weeks',
       value:
-          'Total ${money(total)}. Average ${money(average)}. '
-          'Best week ${best.label} at ${money(best.value)}.',
+          'Total ${formatPaise(total)}. Average ${formatPaise(average)}. '
+          'Best week $bestLabel at ${formatPaise(best.revenuePaise)}.',
       child: ExcludeSemantics(
         child: RepaintBoundary(
           child: AnimatedBuilder(
@@ -108,7 +120,7 @@ class _SalesChartState extends State<SalesChart>
                             children: <Widget>[
                               for (int step = 2; step >= 0; step--)
                                 Text(
-                                  compactMoney(peak * step / 2),
+                                  compactPaise(peak * step ~/ 2),
                                   maxLines: 1,
                                   softWrap: false,
                                   style: theme.tiny.copyWith(fontSize: 11),
@@ -152,19 +164,19 @@ class _SalesChartState extends State<SalesChart>
                                             ),
                                             child: ShadTooltip(
                                               builder: (_) => Text(
-                                                '${points[i].label} · '
-                                                '${compactMoney(points[i].value)}',
+                                                '${labels[i]} · '
+                                                '${compactPaise(points[i].revenuePaise)}',
                                               ),
                                               child: Align(
                                                 alignment:
                                                     Alignment.bottomCenter,
                                                 child: Container(
                                                   key: ValueKey<String>(
-                                                    'bar-${points[i].label}',
+                                                    'bar-${labels[i]}',
                                                   ),
                                                   height:
                                                       height *
-                                                      points[i].value /
+                                                      points[i].revenuePaise /
                                                       peak *
                                                       _grow.value,
                                                   decoration: BoxDecoration(
@@ -237,10 +249,8 @@ class _SalesChartState extends State<SalesChart>
                                     child: Text(
                                       i % 3 == 0 || i == points.length - 1
                                           ? showMonth
-                                                ? points[i].label
-                                                : points[i].label
-                                                      .split(' ')
-                                                      .first
+                                                ? labels[i]
+                                                : labels[i].split(' ').first
                                           : '',
                                       textAlign: TextAlign.center,
                                       maxLines: 1,
@@ -261,11 +271,11 @@ class _SalesChartState extends State<SalesChart>
                     runSpacing: Space.xs,
                     children: <Widget>[
                       Text(
-                        'Average ${compactMoney(average)}',
+                        'Average ${compactPaise(average)}',
                         style: theme.tiny,
                       ),
                       Text(
-                        'Best ${best.label} · ${compactMoney(best.value)}',
+                        'Best $bestLabel · ${compactPaise(best.revenuePaise)}',
                         style: theme.tiny,
                       ),
                     ],

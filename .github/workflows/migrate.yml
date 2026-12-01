@@ -1,0 +1,46 @@
+name: Migrate database
+
+# The one job that touches the live database. It runs from `main` only, after the
+# migration is reviewed in a pull request, and `deploy-web` runs alongside it:
+# both finish in about two minutes, and the client is useless until the schema
+# is there, so the order in practice is migration first.
+#
+# It needs one repository secret, SUPABASE_ACCESS_TOKEN (a personal access token
+# from the dashboard). No database password: `scripts/apply-migrations.mjs`
+# speaks to the Management API, which is the same credential that can change the
+# project at all.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/migrations/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: vvudnolnlddzeiybcjbq
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Apply pending migrations
+        run: node scripts/apply-migrations.mjs
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+
+      # The same assertions CI runs locally, now against the project that matters.
+      # The file creates its fixtures and rolls back, so a live database is safe.
+      - name: Prove the policies on the project
+        run: node scripts/run-sql-file.mjs supabase/tests/tenancy.sql
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

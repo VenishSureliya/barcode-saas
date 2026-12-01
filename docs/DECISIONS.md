@@ -260,3 +260,93 @@ because layout alone is invisible to a screen reader.
 second store, where the ribbon and the queue would both need a different
 comparison (stacked over time, or grouped by supplier).
 
+---
+
+## 12. Tenancy: a business has outlets and people, not one shop and one owner
+
+The first schema tied a person to exactly one business by making the profile
+primary key the auth user, and every business table hung directly off that
+business. That was honest for a single shop and wrong the moment a customer
+opens a second outlet or takes a partner: an outlet had nowhere to exist, an
+owner could not be equal to another owner, and a person could never hold a
+place in two businesses.
+
+The model now separates the three things that were fused together:
+
+- **The business** is the tenant. Outlets belong to it. The catalogue and its
+  prices belong to it, because the price is the same in every shop.
+- **The outlet** is a dimension on transactions, not a permission boundary.
+  Staff are not assigned to a shop; they choose the outlet at the moment of
+  sale, which is also the moment it matters. That choice is simpler than an
+  assignment roster and matches how a counter actually works, and it keeps
+  stock visible everywhere, which is what a seller needs.
+- **The membership** is the person's place in a business, `(business, user)`,
+  with a role of `owner` or `employee`. The profile is just the person. One
+  login can therefore hold places in several businesses, and the app needs a
+  business switcher because of it.
+
+Two consequences are deliberate. Stock stays derived from the append-only
+ledger and merely gains an outlet, so two people scanning at once still cannot
+overwrite each other. And the transfer between outlets writes both sides in one
+transaction instead of modelling goods in a van: with shops that close enough
+together, an in-transit state would be a second state machine to explain to
+staff, and it would be wrong the first time someone forgot to confirm receipt.
+
+**What would change our mind:** a warehouse or a courier leg where goods
+genuinely sit between two places for hours, which would need an in-transit
+state and a reconciliation report.
+
+---
+
+## 13. Approvals are domain objects; privileged access is functions, not policies
+
+An owner has to be able to trust a shop they are not standing in, and an
+employee has to be able to do their job without waiting for a phone call. That
+is a workflow, not a permission flag, so the schema records it:
+
+- **A one-time key carries a role.** Redeeming it does not grant access; it
+  opens a join request. Any owner approves, and the key is spent either way.
+  Co-owners and employees use the same path, so there is one flow to explain
+  and one place where a mistake can happen.
+- **A product change is a request, not an edit.** Employees can add, edit or
+  remove a product, but the catalogue only changes when an owner approves the
+  diff. Owners' own changes apply immediately and are logged. One pending
+  request per product: a newer request replaces an older pending one rather
+  than stacking decisions on top of a version nobody has seen.
+- **Decisions are recorded separately from facts.** Sales and stock movements
+  are the facts and live in their own append-only tables. Who approved what,
+  who joined, who left, which outlet was opened, is an audit event. Deriving
+  the second from the first is impossible once an approval has no sales row.
+
+The developer profile is the exception that has to be designed against itself.
+A platform operator who can read every business is the most valuable account
+in the system, so it is not a role, not a membership, and not a claim the
+client can set. Cross-tenant access exists only as a named server-side
+function that checks a platform-admin table and writes an audit row before it
+returns anything. No Row Level Security policy ever widens a query across
+tenants. If that account is compromised, the logs are the only thing that will
+say what was read — so the logs come before the capability, not after it.
+
+**What would change our mind:** a support team instead of one operator, which
+would need scoped support roles, time-boxed access and a break-glass approval
+rather than one all-or-nothing identity.
+
+---
+
+## 14. Margin is a fact, so the cost is copied onto the sale line
+
+Gross margin is one of the numbers the owner will compare outlets on. Computing
+it from the product's current `cost_paise` would mean that editing a cost today
+silently rewrites last month's margin, and two owners looking at the same month
+would see different numbers depending on when they looked.
+
+The sale line therefore stores the unit cost at the time of sale, next to the
+price it already stores. Margin is then arithmetic over rows that never change,
+the same reason stock is a ledger rather than a column. The cost snapshot is
+also what makes a historical comparison between outlets honest: each shop is
+measured against the cost that applied when it sold.
+
+**What would change our mind:** weighted-average costing across purchases, which
+would make the snapshot a computed average at sale time rather than the product
+cost.
+

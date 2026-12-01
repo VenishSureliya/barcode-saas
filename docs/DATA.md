@@ -1,38 +1,83 @@
 ﻿# Data model
 
-Postgres on Supabase. One customer today, but every row is scoped by `org_id` so a
+Postgres on Supabase. A business is the tenant; it has outlets and people. Every
+fact row is scoped by `business_id`, and stock and sales also carry `outlet_id`, so a
 second shop is a row, not a rewrite.
 
 ## Shape
 
 | Table | Holds |
 |---|---|
-| `orgs` | the shop, its currency |
-| `profiles` | one row per employee, keyed by the auth user, with a role |
-| `products` | SKU, barcode, cost, price, reorder point |
-| `stock_movements` | the ledger: purchases, sales, returns, adjustments, waste |
-| `sales` / `sale_items` | what left the shop and for how much |
+| `businesses` | the tenant, its currency, and `deleted_at` when it is archived |
+| `outlets` | a shop inside the business |
+| `profiles` | a person: display name only, keyed by the auth user |
+| `memberships` | a person's place in a business: role `owner` or `employee`, unique per `(business, user)` |
+| `products` | SKU, barcode, cost, price, reorder point, one price per business |
+| `stock_movements` | the ledger: purchases, sales, returns, adjustments, waste, transfers |
+| `sales` / `sale_items` | what left an outlet, for how much, at what cost |
 | `suppliers` | who restocks what |
-| `invites` | one-time codes that tie a new login to a shop |
+| `business_keys` | one-time codes; the key carries the role it grants |
+| `join_requests` | someone redeemed a key and is waiting for an owner |
+| `change_requests` | an employee's proposed product add, edit or delete |
+| `leave_requests` | an owner asking to leave a business with more than one owner |
+| `audit_events` | append-only record of decisions and configuration changes |
+| `platform_admins` | the developer identity; no policy, no grants |
 | `heartbeat` | one row, read anonymously, keeps the free project from pausing |
 
-`product_stock` is a view, not a table. Stock on hand is `sum(qty)` over the ledger.
+`product_stock` is a view, not a table. Stock on hand is `sum(qty)` over the ledger,
+grouped by product and outlet.
 
-## Three rules that matter
+## Rules that matter
 
 **Stock is derived, never stored.** A scan inserts a movement; it never updates a
 running total. Two employees scanning the same product at the same time can't overwrite
-each other, and the books can always be rebuilt from the ledger.
+each other, and the books can always be rebuilt from the ledger. A transfer between
+outlets is two rows with a shared `transfer_id`, not an in-transit state.
 
 **Money is integer paise.** `cost_paise`, `price_paise`, `total_paise`,
-`unit_price_paise`. Floats lose rupees once you sum enough rows. Formatting to `â‚¹48.7L`
-happens in the UI, not the database.
+`unit_price_paise`, `unit_cost_paise`. Floats lose rupees once you sum enough rows.
+Formatting to `₹148.7L` happens in the UI, not the database.
+
+**Margin is a fact.** A sale line stores the unit cost that applied when it was sold,
+so editing a product's cost tomorrow cannot rewrite last month's margin.
 
 **The ledger is append-only.** There are `select` and `insert` policies on
-`stock_movements`, and no `update` or `delete` - and the same privileges are
-revoked from `authenticated`, so a stray write answers `permission denied`
-instead of a quiet `204`. Corrections are new movements (`adjustment`), which
-leaves an audit trail for free.
+`stock_movements`, no `update` or `delete`, and the privileges are revoked, so a stray
+write answers `permission denied` instead of a quiet `204`. Corrections are new
+movements (`adjustment`), which leaves an audit trail for free.
+
+**An outlet is a dimension, not a boundary.** Staff are not assigned to a shop. They
+choose the outlet when they sell, and stock is visible everywhere because a seller
+needs to know where the item is.
+
+## Who can do what
+
+- A member sees the catalogue and stock of their business, across every outlet.
+- An owner edits the catalogue directly; an employee's add, edit or delete is a
+  `change_request` that an owner approves. Owners' direct edits are logged too.
+- Seats are granted by approval, never by a key alone: redeeming a key writes a
+  `join_request`, and any owner decides it. The key is spent on redemption.
+- An owner cannot remove another owner, leave alone, or delete a co-owned business.
+  Leaving is a `leave_request`; only the developer decides it.
+- A business with one owner is archived, not erased, so history survives.
+
+## The developer identity
+
+`platform_admins` is not a role and not a membership. No policy grants a row across
+tenants; cross-tenant reads exist only as `admin_*` functions that check the table and
+write an `audit_event` before returning. A client can learn one thing about it:
+`am_i_platform_admin()` for itself.
+
+The first developer is seeded by hand, once, after their account exists:
+
+```sql
+insert into public.platform_admins (user_id)
+select id from auth.users where email = 'you@example.com'
+on conflict do nothing;
+```
+
+There is no second way in: the table has RLS on and no policy, and no function grants
+it, so a row can only be added with the service role.
 
 ## Anonymous access
 
@@ -42,57 +87,20 @@ The publishable key is public: it ships inside the web bundle and the APK. So th
 tables and functions created later.
 
 RLS alone was not enough: with the grants in place, `anon` got `204` from
-`PATCH /heartbeat` â€” no rows touched, but the request was accepted. With the grants
-revoked it gets `permission denied`. A table added later with a sloppy `using (true)`
-policy now fails closed instead of leaking.
+`PATCH /heartbeat` — no rows touched, but the request was accepted. With the grants
+gone, the same call is refused before a policy is consulted.
 
-Verified from outside, with the publishable key and no session:
+## Proving it
 
-| Request | Result |
-|---|---|
-| `GET /heartbeat` | `200 [{"id":true}]` |
-| `GET /products`, `/profiles` | `401 permission denied` |
-| `POST /products`, `POST/PATCH/DELETE /heartbeat` | `401 permission denied` |
-| `POST /rpc/current_org_id` | `401 permission denied` |
-
-## Roles
-
-| Role | Can |
-|---|---|
-| `staff` | read products/sales/stock, record scans and sales |
-| `manager` | + create and edit products, suppliers, invite staff |
-| `owner` | + edit the org, change roles |
-
-Enforced by RLS, not by the app. The app is public code; the database is not.
-
-## Migrations
-
-SQL lives in `supabase/migrations/` and is the source of truth for the schema. The
-dashboard's table editor is a convenience, not the record.
+`supabase/tests/tenancy.sql` acts as four signed-in identities — owner A, owner B of
+another business, an employee and the developer — and asserts the allowed and refused
+case for each. It runs inside a transaction and rolls back, so it is safe against the
+live project, and `Migrate database` runs it there after every migration:
 
 ```powershell
-npx supabase@latest login                          # once per machine
-npx supabase@latest link --project-ref <ref>       # once per repo clone
-npx supabase@latest db push                        # apply new migrations
-npx supabase@latest migration list                 # local vs remote state
+node scripts/run-sql-file.mjs supabase/tests/tenancy.sql
 ```
 
-Rules for writing them:
-
-- Never edit a migration that has been pushed. Add another one.
-- Additive first: add a column, backfill, drop it in a later release. An app version
-  that is still installed must not break mid-rollout.
-- `supabase db diff -f <name>` needs Docker; hand-written SQL is fine and used here.
-
-## Keep-alive
-
-Free projects pause after seven days of low activity. `.github/workflows/keep-alive.yml`
-selects the `heartbeat` row once a day with the publishable key. Restoring a paused
-project is possible for a year, but it needs a dashboard visit and users see errors
-until it is done.
-
-## Not built yet
-
-- Editing roles, revoking invites, removing a member (the SQL exists, the UI does not).
-- The dashboard still renders mock data from `demo_data.dart`.
-- Realtime, offline queue, receipt printing.
+The two rules that are easy to get wrong are checked there explicitly: an employee
+cannot write into another tenant, and an employee cannot read the audit log or the
+key table.

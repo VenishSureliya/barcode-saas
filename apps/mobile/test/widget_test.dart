@@ -9,14 +9,15 @@ void main() {
     await tester.pumpWidget(signedInApp(const MobileApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Shop ledger'), findsOneWidget);
 
     await tester.tap(find.text('Inventory').last);
     await tester.pumpAndSettle();
-    expect(find.text('This section is not part of the demo.'), findsOneWidget);
+    expect(find.text('Inventory'), findsWidgets);
+    expect(find.text('Owner · edits apply immediately'), findsOneWidget);
 
-    await tester.tap(find.text('Back to dashboard'));
+    await tester.tap(find.text('Dashboard').last);
     await tester.pumpAndSettle();
-    expect(find.text('Stock value'), findsOneWidget);
+    expect(find.text('Shop ledger'), findsOneWidget);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -5,25 +6,39 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../auth/account_dialog.dart';
 import '../../auth/session.dart';
 import '../../providers/app_providers.dart';
+import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
-import '../../update/version_chip.dart';
 import '../ui/app_pressable.dart';
 import '../ui/initials_avatar.dart';
+import 'business_switcher.dart';
 
-/// The app bar. Desktop carries search and notifications; the phone build
-/// keeps the brand, the version chip and the two controls that matter.
+/// The app bar. It carries the two pieces of context that are true for every
+/// screen - which business, and who you are - plus the approvals counter.
 class TopBar extends ConsumerWidget {
-  const TopBar({this.compact = false, required this.member, super.key});
+  const TopBar({
+    this.compact = false,
+    required this.session,
+    required this.member,
+    required this.onOpenApprovals,
+    super.key,
+  });
 
   final bool compact;
+  final Session session;
   final Membership member;
+
+  /// Owners are told where their two queues live; on a phone this is the only
+  /// way to reach them without a tab of their own.
+  final VoidCallback onOpenApprovals;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final bool dark = ref.watch(darkModeProvider);
+    final int waiting = ref.watch(pendingApprovalsProvider);
+    final bool owner = member.role == BusinessRole.owner;
 
     void toggleTheme() => ref.read(darkModeProvider.notifier).toggle();
 
@@ -39,71 +54,59 @@ class TopBar extends ConsumerWidget {
       constraints: const BoxConstraints(minHeight: 64),
       child: Row(
         children: <Widget>[
-          if (compact)
-            const Flexible(child: _CompactBrand())
-          else
-            SizedBox(
-              width: 300,
-              child: ShadInput(
-                leading: Icon(
-                  LucideIcons.search,
-                  size: 15,
-                  color: scheme.mutedForeground,
-                ),
-                placeholder: const Text('Search products, SKUs...'),
-              ),
+          if (compact) ...<Widget>[
+            const _CompactBrand(),
+            const SizedBox(width: Space.sm),
+          ],
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: BusinessSwitcher(session: session, current: member),
             ),
-          const Spacer(),
-          if (compact)
-            _IconAction(
-              label: 'Search',
-              icon: LucideIcons.search,
-              color: scheme.mutedForeground,
-              onPressed: () {},
-            ),
+          ),
           _IconAction(
             label: dark ? 'Switch to light theme' : 'Switch to dark theme',
             icon: dark ? LucideIcons.sun : LucideIcons.moon,
             color: scheme.mutedForeground,
             onPressed: toggleTheme,
           ),
-          if (!compact)
+          if (owner)
             Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
                 _IconAction(
-                  label: 'Notifications',
+                  label: waiting == 1
+                      ? 'Approvals, 1 waiting'
+                      : 'Approvals, $waiting waiting',
                   icon: LucideIcons.bell,
                   color: scheme.mutedForeground,
-                  onPressed: () {},
+                  onPressed: onOpenApprovals,
                 ),
-                Positioned(
-                  top: 11,
-                  right: 11,
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: scheme.destructive,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: scheme.background,
-                          width: 1.5,
+                if (waiting > 0)
+                  Positioned(
+                    top: 11,
+                    right: 11,
+                    child: ExcludeSemantics(
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: scheme.destructive,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: scheme.background,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           const SizedBox(width: Space.xs),
-          // On a phone the header is the only door: the bell had nothing
-          // behind it, the avatar opens the account sheet, where updates and
-          // sign-out live.
           AppPressable(
             onTap: () => showAccountDialog(context),
-            label: 'Account, ${member.fullName}',
+            label: 'Account, ${session.fullName}',
             excludeSemantics: true,
             builder: (BuildContext context, PressableState state) {
               return AnimatedContainer(
@@ -122,7 +125,7 @@ class TopBar extends ConsumerWidget {
                     width: 2,
                   ),
                 ),
-                child: InitialsAvatar(initials: member.initials, size: 30),
+                child: InitialsAvatar(initials: session.initials, size: 30),
               );
             },
           ),
@@ -135,49 +138,23 @@ class TopBar extends ConsumerWidget {
 class _CompactBrand extends StatelessWidget {
   const _CompactBrand();
 
+  /// On a phone the top bar is context, not branding: which business, who you
+  /// are, what is waiting. The wordmark and the version chip live in the
+  /// sidebar and in the account dialog, where there is room for them.
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: scheme.primary,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(
-            LucideIcons.boxes,
-            size: 15,
-            color: scheme.primaryForeground,
-          ),
-        ),
-        const SizedBox(width: Space.sm),
-        Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'GStock',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.large.copyWith(
-                  color: theme.fg,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
-                ),
-              ),
-              const VersionChip(),
-            ],
-          ),
-        ),
-      ],
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: scheme.primary,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(LucideIcons.boxes, size: 16, color: scheme.primaryForeground),
     );
   }
 }

@@ -1,43 +1,60 @@
+import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/session.dart';
 import '../screens/dashboard_screen.dart';
-import '../theme/app_theme.dart';
+import '../screens/inventory_screen.dart';
+import '../screens/outlets_screen.dart';
+import '../screens/reports_screen.dart';
+import '../screens/sales_screen.dart';
+import '../screens/team_screen.dart';
 import '../theme/motion.dart';
 import 'shell/bottom_bar.dart';
 import 'shell/nav_destination.dart';
 import 'shell/sidebar.dart';
 import 'shell/top_bar.dart';
-import 'ui/button_label.dart';
 
 /// The app frame: brand rail on desktop, top bar + bottom tabs on phones.
 ///
-/// It owns only navigation state. Screens stay unaware of the frame, so the
-/// same `DashboardScreen` renders in both layouts.
-class AppShell extends StatefulWidget {
-  const AppShell({required this.member, super.key});
+/// It owns only navigation state. Screens stay unaware of the frame, so the same
+/// `DashboardScreen` renders in both layouts. The rail is rebuilt from the
+/// role, which is why an employee never sees Team or Outlets.
+class AppShell extends ConsumerStatefulWidget {
+  const AppShell({required this.session, required this.member, super.key});
 
-  /// The signed-in employee. The frame shows their shop and name; the screens
-  /// below it read data through providers.
+  final Session session;
   final Membership member;
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   static const double _railBreakpoint = 1024;
-  int _selected = 0;
 
-  void _select(int index) {
-    if (index == _selected) return;
-    setState(() => _selected = index);
+  /// The section, not its index: switching to a business where the person is
+  /// an employee drops Team and Outlets from the list, and an index would then
+  /// point at a different screen.
+  NavSection _section = NavSection.dashboard;
+
+  void _select(NavSection section) {
+    if (section == _section) return;
+    setState(() => _section = section);
   }
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final BusinessRole role = widget.member.role;
+    final List<NavDestination> destinations = destinationsFor(role);
+    final NavSection shown =
+        destinations.any(
+          (NavDestination destination) => destination.section == _section,
+        )
+        ? _section
+        : NavSection.dashboard;
 
     return ColoredBox(
       color: theme.colorScheme.background,
@@ -45,23 +62,26 @@ class _AppShellState extends State<AppShell> {
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final bool wide = constraints.maxWidth >= _railBreakpoint;
-            final Widget body = _Body(
-              selected: _selected,
-              onBack: () => _select(0),
-            );
+            final Widget body = _Body(section: shown, role: role);
 
             if (wide) {
               return Row(
                 children: <Widget>[
                   Sidebar(
-                    selected: _selected,
+                    destinations: destinations,
+                    selected: shown,
                     onSelect: _select,
+                    session: widget.session,
                     member: widget.member,
                   ),
                   Expanded(
                     child: Column(
                       children: <Widget>[
-                        TopBar(member: widget.member),
+                        TopBar(
+                          session: widget.session,
+                          member: widget.member,
+                          onOpenApprovals: () => _select(NavSection.team),
+                        ),
                         Expanded(child: body),
                       ],
                     ),
@@ -72,9 +92,18 @@ class _AppShellState extends State<AppShell> {
 
             return Column(
               children: <Widget>[
-                TopBar(compact: true, member: widget.member),
+                TopBar(
+                  compact: true,
+                  session: widget.session,
+                  member: widget.member,
+                  onOpenApprovals: () => _select(NavSection.team),
+                ),
                 Expanded(child: body),
-                BottomBar(selected: _selected, onSelect: _select),
+                BottomBar(
+                  destinations: destinations,
+                  selected: shown,
+                  onSelect: _select,
+                ),
               ],
             );
           },
@@ -89,10 +118,10 @@ class _AppShellState extends State<AppShell> {
 /// A fade plus 8 px of travel keeps the change noticeable without sliding the
 /// body sideways on every tab tap.
 class _Body extends StatelessWidget {
-  const _Body({required this.selected, required this.onBack});
+  const _Body({required this.section, required this.role});
 
-  final int selected;
-  final VoidCallback onBack;
+  final NavSection section;
+  final BusinessRole role;
 
   @override
   Widget build(BuildContext context) {
@@ -114,53 +143,27 @@ class _Body extends StatelessWidget {
           ),
         );
       },
-      child: selected == 0
-          ? const DashboardScreen(key: ValueKey<int>(0))
-          : _ComingSoon(
-              key: ValueKey<int>(selected),
-              title: appDestinations[selected].label,
-              onBack: onBack,
-            ),
-    );
-  }
-}
-
-// --- placeholder for the not-built sections ---------------------------------
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.title, required this.onBack, super.key});
-
-  final String title;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(Space.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              LucideIcons.construction,
-              size: 28,
-              color: theme.colorScheme.mutedForeground,
-            ),
-            const SizedBox(height: Space.md),
-            Semantics(header: true, child: Text(title, style: theme.cardTitle)),
-            const SizedBox(height: Space.xs),
-            Text('This section is not part of the demo.', style: theme.muted),
-            const SizedBox(height: Space.lg),
-            ShadButton.outline(
-              height: 48,
-              onPressed: onBack,
-              child: const ButtonLabel('Back to dashboard'),
-            ),
-          ],
+      child: switch (section) {
+        NavSection.dashboard => const DashboardScreen(
+          key: ValueKey<NavSection>(NavSection.dashboard),
         ),
-      ),
+        NavSection.sales => const SalesScreen(
+          key: ValueKey<NavSection>(NavSection.sales),
+        ),
+        NavSection.inventory => const InventoryScreen(
+          key: ValueKey<NavSection>(NavSection.inventory),
+        ),
+        NavSection.reports => const ReportsScreen(
+          key: ValueKey<NavSection>(NavSection.reports),
+        ),
+        NavSection.team => const TeamScreen(
+          key: ValueKey<NavSection>(NavSection.team),
+        ),
+        NavSection.outlets => OutletsScreen(
+          key: const ValueKey<NavSection>(NavSection.outlets),
+          role: role,
+        ),
+      },
     );
   }
 }

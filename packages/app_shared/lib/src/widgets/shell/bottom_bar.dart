@@ -9,11 +9,19 @@ import 'nav_destination.dart';
 /// The phone tab bar. Each destination is a full-height 56 px target with a
 /// short indicator, so it stays reachable one-handed and reads as selected
 /// without relying on colour alone.
+///
+/// The list comes from the role: an owner has six places, an employee four.
 class BottomBar extends StatelessWidget {
-  const BottomBar({required this.selected, required this.onSelect, super.key});
+  const BottomBar({
+    required this.destinations,
+    required this.selected,
+    required this.onSelect,
+    super.key,
+  });
 
-  final int selected;
-  final ValueChanged<int> onSelect;
+  final List<NavDestination> destinations;
+  final NavSection selected;
+  final ValueChanged<NavSection> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +36,12 @@ class BottomBar extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          for (int i = 0; i < appDestinations.length; i++)
+          for (final NavDestination destination in destinations)
             Expanded(
               child: _Tab(
-                destination: appDestinations[i],
-                active: selected == i,
-                onTap: () => onSelect(i),
+                destination: destination,
+                active: selected == destination.section,
+                onTap: () => onSelect(destination.section),
               ),
             ),
         ],
