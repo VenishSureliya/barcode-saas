@@ -82,6 +82,18 @@ class _SalesChartState extends State<SalesChart>
       0,
       (int sum, TrendPoint point) => sum + point.revenuePaise,
     );
+    // An all-zero series has nothing to plot: peak would become one paisa and
+    // the axis would read "₹0.01" over an empty grid, which looks like a bug.
+    if (total == 0) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xl),
+        child: Text(
+          'No sales recorded in these weeks yet.',
+          style: theme.muted,
+        ),
+      );
+    }
+
     final int average = total ~/ points.length;
     final TrendPoint best = points.reduce(
       (TrendPoint a, TrendPoint b) => a.revenuePaise >= b.revenuePaise ? a : b,

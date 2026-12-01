@@ -24,6 +24,7 @@ class AppPanel extends StatelessWidget {
     this.eyebrow,
     this.subtitle,
     this.trailing,
+    this.stackTrailing = false,
     this.tone = PanelTone.plain,
     this.padding = const EdgeInsets.all(20),
     required this.child,
@@ -34,6 +35,14 @@ class AppPanel extends StatelessWidget {
   final String? eyebrow;
   final String? subtitle;
   final Widget? trailing;
+
+  /// Put the trailing slot under the heading on narrow cards.
+  ///
+  /// A badge stays beside the title on a phone, but a pair of buttons does not:
+  /// sharing the line leaves the heading a 120 px column. Panels with controls
+  /// in the trailing slot opt in here; everything else keeps the desktop row.
+  final bool stackTrailing;
+
   final PanelTone tone;
   final EdgeInsetsGeometry padding;
   final Widget child;
@@ -41,9 +50,6 @@ class AppPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    // At 200 % text a title and a wide badge cannot share one line on a phone,
-    // so the trailing slot moves under the title instead of squeezing it.
-    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
 
     final Widget heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,33 +71,41 @@ class AppPanel extends StatelessWidget {
       backgroundColor: tone == PanelTone.wash ? theme.wash : null,
       rowMainAxisSize: MainAxisSize.max,
       columnCrossAxisAlignment: CrossAxisAlignment.stretch,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (stacked) ...<Widget>[
-            heading,
-            if (trailing case final Widget widget) ...<Widget>[
-              const SizedBox(height: Space.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: widget,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // A title, its subtitle and a pair of buttons cannot share one line
+          // on a phone. Large text always stacks; otherwise only a panel that
+          // asked for it does, so a small badge keeps its place beside the
+          // title and short panels stay short.
+          final bool stacked =
+              MediaQuery.textScalerOf(context).scale(14) > 19 ||
+              (stackTrailing && constraints.maxWidth < 420);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (stacked) ...<Widget>[
+                heading,
+                if (trailing case final Widget widget) ...<Widget>[
+                  const SizedBox(height: Space.md),
+                  Align(alignment: Alignment.centerLeft, child: widget),
+                ],
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(child: heading),
+                    if (trailing case final Widget widget) ...<Widget>[
+                      const SizedBox(width: Space.md),
+                      widget,
+                    ],
+                  ],
                 ),
-              ),
+              const SizedBox(height: Space.lg),
+              child,
             ],
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(child: heading),
-                ?trailing,
-              ],
-            ),
-          const SizedBox(height: Space.lg),
-          child,
-        ],
+          );
+        },
       ),
     );
   }

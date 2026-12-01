@@ -7,8 +7,11 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/data_table.dart';
 import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
@@ -79,6 +82,7 @@ class _OutletList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
     final List<OutletSnapshot> snapshots =
         ref.watch(outletComparisonProvider).value ?? const <OutletSnapshot>[];
     final Map<String, OutletSnapshot> byId = <String, OutletSnapshot>{
@@ -86,97 +90,195 @@ class _OutletList extends ConsumerWidget {
         snapshot.outletId: snapshot,
     };
 
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < outlets.length; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          _OutletRow(
-            outlet: outlets[i],
-            snapshot: byId[outlets[i].id],
-            owner: owner,
-          ),
-        ],
-      ],
+    return AppPanel(
+      title: 'Shops in this business',
+      eyebrow: outlets.length == 1 ? '1 outlet' : '${outlets.length} outlets',
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // Four columns do not fit a phone, and below the table's own minimum
+          // a sideways scroll would hide the edit and transfer buttons, so the
+          // row stacks instead.
+          if (constraints.maxWidth < 720) {
+            return Column(
+              children: <Widget>[
+                for (int i = 0; i < outlets.length; i++) ...<Widget>[
+                  if (i > 0)
+                    const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+                  _stackedRow(
+                    context: context,
+                    theme: theme,
+                    outlet: outlets[i],
+                    data: byId[outlets[i].id],
+                  ),
+                ],
+              ],
+            );
+          }
+
+          return AppTable(
+            minWidth: 720,
+            columns: const <AppColumn>[
+              AppColumn('Outlet', flex: 5),
+              AppColumn('Stock value', flex: 3, numeric: true),
+              AppColumn('Below reorder', flex: 3, numeric: true),
+              AppColumn('', width: 168),
+            ],
+            rows: <List<Widget>>[
+              for (final Outlet outlet in outlets)
+                _row(
+                  context: context,
+                  theme: theme,
+                  outlet: outlet,
+                  data: byId[outlet.id],
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
-}
 
-class _OutletRow extends ConsumerWidget {
-  const _OutletRow({
-    required this.outlet,
-    required this.snapshot,
-    required this.owner,
-  });
-
-  final Outlet outlet;
-  final OutletSnapshot? snapshot;
-  final bool owner;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final OutletSnapshot? data = snapshot;
+  /// The same shop as a stacked row, for phones.
+  Widget _stackedRow({
+    required BuildContext context,
+    required ShadThemeData theme,
+    required Outlet outlet,
+    required OutletSnapshot? data,
+  }) {
+    final bool low = (data?.lowStockCount ?? 0) > 0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        outlet.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.bodyStrong,
-                      ),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    if (!outlet.active)
-                      ShadBadge.secondary(child: const Text('Closed')),
-                  ],
+          Row(
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  outlet.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyStrong,
                 ),
-                if (outlet.address case final String address)
-                  Text(address, style: theme.tiny),
-                const SizedBox(height: 2),
-                Wrap(
-                  spacing: Space.lg,
-                  runSpacing: 2,
-                  children: <Widget>[
-                    Text(
-                      data == null
-                          ? 'Stock value unavailable'
-                          : '${formatPaise(data.stockValuePaise)} stock',
-                      style: theme.tiny,
+              ),
+              const SizedBox(width: Space.sm),
+              if (!outlet.active)
+                ShadBadge.secondary(child: const Text('Closed')),
+              const Spacer(),
+              if (owner && outlet.active) ...<Widget>[
+                Semantics(
+                  label: 'Move stock from ${outlet.name}',
+                  child: ShadIconButton.ghost(
+                    width: 48,
+                    height: 48,
+                    icon: Icon(
+                      LucideIcons.arrowLeftRight,
+                      size: 16,
+                      color: theme.colorScheme.mutedForeground,
                     ),
-                    if (data != null && data.lowStockCount > 0)
-                      Text(
-                        '${data.lowStockCount} below reorder',
-                        style: theme.tiny.copyWith(color: theme.dangerText),
-                      ),
-                  ],
+                    onPressed: () => _openTransfer(context, outlet),
+                  ),
+                ),
+                Semantics(
+                  label: 'Edit ${outlet.name}',
+                  child: ShadIconButton.ghost(
+                    width: 48,
+                    height: 48,
+                    icon: Icon(
+                      LucideIcons.pencil,
+                      size: 16,
+                      color: theme.colorScheme.mutedForeground,
+                    ),
+                    onPressed: () => _openForm(context, outlet),
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
-          if (owner && outlet.active) ...<Widget>[
+          Text(
+            data == null
+                ? 'Stock value unavailable'
+                : '${formatPaise(data.stockValuePaise)} stock',
+            style: theme.tiny,
+          ),
+          if (low) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              '${data!.lowStockCount} below reorder',
+              style: theme.tiny.copyWith(color: theme.dangerText),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// One table row: the shop, what the stock is worth, what is running low,
+  /// then the two things an owner can do with it.
+  List<Widget> _row({
+    required BuildContext context,
+    required ShadThemeData theme,
+    required Outlet outlet,
+    required OutletSnapshot? data,
+  }) {
+    final bool low = (data?.lowStockCount ?? 0) > 0;
+
+    return <Widget>[
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  outlet.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyStrong,
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              if (!outlet.active)
+                ShadBadge.secondary(child: const Text('Closed')),
+            ],
+          ),
+          if (outlet.address case final String address)
+            Text(
+              address,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.tiny,
+            ),
+        ],
+      ),
+      Text(
+        data == null ? '—' : formatPaise(data.stockValuePaise),
+        style: theme.figure,
+      ),
+      Text(
+        data == null ? '—' : '${data.lowStockCount}',
+        style: low
+            ? theme.figure.copyWith(color: theme.dangerText)
+            : theme.figure,
+      ),
+      if (owner && outlet.active)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
             ShadButton.outline(
-              height: 48,
+              height: 40,
               leading: const Icon(LucideIcons.arrowLeftRight, size: 15),
               onPressed: () => _openTransfer(context, outlet),
               child: const ButtonLabel('Transfer'),
             ),
-            const SizedBox(width: Space.sm),
+            const SizedBox(width: Space.xs),
             Semantics(
               label: 'Edit ${outlet.name}',
               child: ShadIconButton.ghost(
-                width: 48,
-                height: 48,
+                width: 40,
+                height: 40,
                 icon: Icon(
                   LucideIcons.pencil,
                   size: 16,
@@ -186,9 +288,10 @@ class _OutletRow extends ConsumerWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
+        )
+      else
+        const SizedBox.shrink(),
+    ];
   }
 
   Future<void> _openForm(BuildContext context, Outlet outlet) {
@@ -494,7 +597,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
         ),
         ShadButton(
           height: 48,
-          onPressed: _busy ? null : _submit,
+          onPressed: _busy || targets.isEmpty ? null : _submit,
           child: ButtonLabel(_busy ? 'Moving…' : 'Move stock'),
         ),
       ],
@@ -517,8 +620,9 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
               child: Column(
                 children: <Widget>[
                   for (final Product product in shown)
-                    ShadButton.ghost(
-                      height: 48,
+                    AppRowButton(
+                      minHeight: 48,
+                      selected: _product?.id == product.id,
                       onPressed: _busy
                           ? null
                           : () => setState(() => _product = product),
@@ -563,7 +667,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
             children: <Widget>[
               for (final Outlet outlet in targets)
                 outlet.id == _toOutletId
-                    ? ShadButton(
+                    ? ShadButton.secondary(
                         height: 48,
                         onPressed: () {},
                         child: ButtonLabel(outlet.name),
@@ -578,45 +682,47 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
             ],
           ),
           if (targets.isEmpty) ...<Widget>[
-            const SizedBox(height: Space.xs),
+            const SizedBox(height: Space.sm),
             Text(
-              'There is no other open outlet to move stock to.',
-              style: theme.tiny.copyWith(color: theme.dangerText),
+              'Open a second outlet first: stock moves between two shops in the '
+              'same business.',
+              style: theme.muted,
+            ),
+          ] else ...<Widget>[
+            const SizedBox(height: Space.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: FieldSemantics(
+                    label: 'Quantity',
+                    child: ShadInput(
+                      controller: _qty,
+                      placeholder: const Text('Quantity'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      enabled: !_busy,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  flex: 2,
+                  child: FieldSemantics(
+                    label: 'Note',
+                    child: ShadInput(
+                      controller: _note,
+                      placeholder: const Text('Note (optional)'),
+                      enabled: !_busy,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
-          const SizedBox(height: Space.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: FieldSemantics(
-                  label: 'Quantity',
-                  child: ShadInput(
-                    controller: _qty,
-                    placeholder: const Text('Quantity'),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                    ],
-                    enabled: !_busy,
-                  ),
-                ),
-              ),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                flex: 2,
-                child: FieldSemantics(
-                  label: 'Note',
-                  child: ShadInput(
-                    controller: _note,
-                    placeholder: const Text('Note (optional)'),
-                    enabled: !_busy,
-                  ),
-                ),
-              ),
-            ],
-          ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: Space.sm),
             Semantics(

@@ -7,7 +7,9 @@ import '../../theme/app_theme.dart';
 /// heading, and any actions beside it.
 ///
 /// The heading is drawn once here rather than in each screen, so the title
-/// scale and the gap to the content cannot drift between sections.
+/// scale, the gap under it and the page margin cannot drift between sections.
+/// The content always starts at the top of the window: a page that is short is
+/// a short page, not a page floating in the middle.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
     required this.title,
@@ -24,13 +26,17 @@ class PageScaffold extends StatelessWidget {
   final List<Widget> actions;
   final List<Widget> children;
 
+  /// Wide enough for a seven-column table, narrow enough that a line of prose
+  /// stays readable on a large monitor.
+  static const double maxWidth = 1280;
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool wide = constraints.maxWidth >= 1000;
+        final bool wide = constraints.maxWidth >= 900;
 
         final Widget heading = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,17 +47,23 @@ class PageScaffold extends StatelessWidget {
             ],
             Semantics(header: true, child: Text(title, style: theme.pageTitle)),
             if (subtitle case final String text) ...<Widget>[
-              const SizedBox(height: Space.xs),
+              const SizedBox(height: Space.xs + 2),
               Text(text, style: theme.muted),
             ],
           ],
         );
 
         return SingleChildScrollView(
-          padding: EdgeInsets.all(wide ? 28 : Space.lg),
-          child: Center(
+          padding: EdgeInsets.fromLTRB(
+            wide ? 32 : Space.lg,
+            wide ? 28 : Space.lg,
+            wide ? 32 : Space.lg,
+            48,
+          ),
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1360),
+              constraints: const BoxConstraints(maxWidth: maxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -62,6 +74,7 @@ class PageScaffold extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: <Widget>[
                         Expanded(child: heading),
+                        const SizedBox(width: Space.lg),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
@@ -79,14 +92,14 @@ class PageScaffold extends StatelessWidget {
                     )
                   else ...<Widget>[
                     heading,
-                    const SizedBox(height: Space.md),
+                    const SizedBox(height: Space.lg),
                     Wrap(
                       spacing: Space.sm,
                       runSpacing: Space.sm,
                       children: actions,
                     ),
                   ],
-                  SizedBox(height: wide ? Space.xl : Space.lg),
+                  const SizedBox(height: Space.xl),
                   ...children,
                 ],
               ),

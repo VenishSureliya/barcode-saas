@@ -9,6 +9,7 @@ import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/data_table.dart';
 import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
@@ -72,7 +73,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           stock: stock,
           outlets: outlets,
           query: _query,
-          owner: owner,
           onRetry: () {
             ref.invalidate(productsProvider);
             ref.invalidate(stockLevelsProvider);
@@ -154,7 +154,6 @@ class _ProductTable extends StatelessWidget {
     required this.stock,
     required this.outlets,
     required this.query,
-    required this.owner,
     required this.onRetry,
     required this.onEdit,
     required this.onRemove,
@@ -164,7 +163,6 @@ class _ProductTable extends StatelessWidget {
   final AsyncValue<List<StockLevel>> stock;
   final AsyncValue<List<Outlet>> outlets;
   final String query;
-  final bool owner;
   final VoidCallback onRetry;
   final ValueChanged<Product> onEdit;
   final ValueChanged<Product> onRemove;
@@ -202,7 +200,6 @@ class _ProductTable extends StatelessWidget {
           products: shown,
           stock: stock.value ?? const <StockLevel>[],
           outlets: outlets.value ?? const <Outlet>[],
-          owner: owner,
           onEdit: onEdit,
           onRemove: onRemove,
         );
@@ -216,7 +213,6 @@ class _ProductRows extends StatelessWidget {
     required this.products,
     required this.stock,
     required this.outlets,
-    required this.owner,
     required this.onEdit,
     required this.onRemove,
   });
@@ -224,7 +220,6 @@ class _ProductRows extends StatelessWidget {
   final List<Product> products;
   final List<StockLevel> stock;
   final List<Outlet> outlets;
-  final bool owner;
   final ValueChanged<Product> onEdit;
   final ValueChanged<Product> onRemove;
 
@@ -247,52 +242,84 @@ class _ProductRows extends StatelessWidget {
       }
     }
 
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < products.length; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          _ProductRow(
-            product: products[i],
-            onHand: totals[products[i].id] ?? 0,
-            places: where[products[i].id] ?? const <(String, double)>[],
-            owner: owner,
-            onEdit: () => onEdit(products[i]),
-            onRemove: () => onRemove(products[i]),
-          ),
-        ],
-        const SizedBox(height: Space.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            products.length == 1 ? '1 product' : '${products.length} products',
-            style: theme.tiny,
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // On a phone the six-column table only ever shows its first two
+        // columns, which hides both the stock and the edit button behind a
+        // sideways scroll nobody discovers. Below 820 - the table's own
+        // minimum - the same product is a stacked row with its actions in
+        // reach.
+        final bool compact = constraints.maxWidth < 820;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (compact)
+              Column(
+                children: <Widget>[
+                  for (int i = 0; i < products.length; i++) ...<Widget>[
+                    if (i > 0)
+                      const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+                    _ProductCard(
+                      product: products[i],
+                      onHand: totals[products[i].id] ?? 0,
+                      places:
+                          where[products[i].id] ?? const <(String, double)>[],
+                      onEdit: () => onEdit(products[i]),
+                      onRemove: () => onRemove(products[i]),
+                    ),
+                  ],
+                ],
+              )
+            else
+              AppTable(
+                minWidth: 820,
+                columns: const <AppColumn>[
+                  AppColumn('Product', flex: 4),
+                  AppColumn('Price', flex: 2, numeric: true),
+                  AppColumn('Margin', flex: 2, numeric: true),
+                  AppColumn('On hand', flex: 2, numeric: true),
+                  AppColumn('Where', flex: 4),
+                  AppColumn('', width: 104),
+                ],
+                rows: <List<Widget>>[
+                  for (final Product product in products)
+                    _cells(
+                      theme: theme,
+                      product: product,
+                      onHand: totals[product.id] ?? 0,
+                      places: where[product.id] ?? const <(String, double)>[],
+                      onEdit: () => onEdit(product),
+                      onRemove: () => onRemove(product),
+                    ),
+                ],
+              ),
+            const SizedBox(height: Space.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                products.length == 1
+                    ? '1 product'
+                    : '${products.length} products',
+                style: theme.tiny,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
-}
 
-class _ProductRow extends StatelessWidget {
-  const _ProductRow({
-    required this.product,
-    required this.onHand,
-    required this.places,
-    required this.owner,
-    required this.onEdit,
-    required this.onRemove,
-  });
-
-  final Product product;
-  final double onHand;
-  final List<(String, double)> places;
-  final bool owner;
-  final VoidCallback onEdit;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
+  /// One table row. The cells share the column tracks with the header above
+  /// them, which is the whole reason a row is a list of plain widgets.
+  List<Widget> _cells({
+    required ShadThemeData theme,
+    required Product product,
+    required double onHand,
+    required List<(String, double)> places,
+    required VoidCallback onEdit,
+    required VoidCallback onRemove,
+  }) {
     final bool low =
         product.active &&
         onHand <= product.reorderPoint &&
@@ -308,70 +335,170 @@ class _ProductRow extends StatelessWidget {
               )
               .join(' · ');
 
+    return <Widget>[
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyStrong,
+                ),
+              ),
+              if (!product.active) ...<Widget>[
+                const SizedBox(width: Space.sm),
+                ShadBadge.secondary(child: const Text('Removed')),
+              ] else if (low) ...<Widget>[
+                const SizedBox(width: Space.sm),
+                ShadBadge.destructive(child: const Text('Low')),
+              ],
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(product.sku, style: theme.tiny),
+        ],
+      ),
+      Text(formatPaise(product.pricePaise), style: theme.figure),
+      Text(
+        '${formatPaise(margin)} / ${product.unit}',
+        style: theme.tiny.copyWith(color: theme.fg),
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            formatQty(onHand),
+            style: theme.figure.copyWith(color: low ? theme.dangerText : null),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            product.reorderPoint > 0
+                ? 'reorder at ${formatQty(product.reorderPoint)}'
+                : 'no reorder point',
+            style: theme.tiny,
+          ),
+        ],
+      ),
+      Text(placeText, style: theme.tiny, maxLines: 2),
+      if (product.active)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _RowAction(
+              label: 'Edit ${product.name}',
+              icon: LucideIcons.pencil,
+              onPressed: onEdit,
+            ),
+            _RowAction(
+              label: 'Remove ${product.name}',
+              icon: LucideIcons.trash2,
+              onPressed: onRemove,
+            ),
+          ],
+        )
+      else
+        const SizedBox.shrink(),
+    ];
+  }
+}
+
+/// One product as a stacked row, for phones.
+///
+/// The same facts as a table row, in three lines instead of six columns: the
+/// name and its state, the money, then the stock. Editing stays on the row.
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({
+    required this.product,
+    required this.onHand,
+    required this.places,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final Product product;
+  final double onHand;
+  final List<(String, double)> places;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool low =
+        product.active &&
+        onHand <= product.reorderPoint &&
+        product.reorderPoint > 0;
+    final int margin = product.pricePaise - product.costPaise;
+    final String placeText = places.isEmpty
+        ? 'not stocked yet'
+        : places
+              .map(
+                ((String, double) place) =>
+                    '${place.$1} ${formatQty(place.$2)}',
+              )
+              .join(' · ');
+
     return Semantics(
       container: true,
       label:
           '${product.name}, ${product.sku}, ${formatPaise(product.pricePaise)}, '
-          '$placeText',
+          '${formatQty(onHand)} on hand, $placeText',
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.md),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            product.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.bodyStrong,
-                          ),
-                        ),
-                        if (!product.active) ...<Widget>[
-                          const SizedBox(width: Space.sm),
-                          ShadBadge.secondary(child: const Text('Removed')),
-                        ] else if (low) ...<Widget>[
-                          const SizedBox(width: Space.sm),
-                          ShadBadge.destructive(child: const Text('Low')),
-                        ],
-                      ],
+              Row(
+                children: <Widget>[
+                  Flexible(
+                    child: Text(
+                      product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.bodyStrong,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${product.sku} · ${formatPaise(product.pricePaise)} · '
-                      '${formatPaise(margin)} margin per ${product.unit}',
-                      maxLines: 2,
-                      style: theme.tiny,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  if (!product.active)
+                    ShadBadge.secondary(child: const Text('Removed'))
+                  else if (low)
+                    ShadBadge.destructive(child: const Text('Low')),
+                  const Spacer(),
+                  if (product.active) ...<Widget>[
+                    _RowAction(
+                      label: 'Edit ${product.name}',
+                      icon: LucideIcons.pencil,
+                      onPressed: onEdit,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$placeText · reorder at '
-                      '${formatQty(product.reorderPoint)}',
-                      maxLines: 2,
-                      style: theme.tiny,
+                    _RowAction(
+                      label: 'Remove ${product.name}',
+                      icon: LucideIcons.trash2,
+                      onPressed: onRemove,
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: Space.sm),
-              if (product.active) ...<Widget>[
-                _RowAction(
-                  label: 'Edit ${product.name}',
-                  icon: LucideIcons.pencil,
-                  onPressed: onEdit,
-                ),
-                _RowAction(
-                  label: 'Remove ${product.name}',
-                  icon: LucideIcons.trash2,
-                  onPressed: onRemove,
-                ),
-              ],
+              Text(
+                '${product.sku} · ${formatPaise(product.pricePaise)} · '
+                '${formatPaise(margin)} margin per ${product.unit}',
+                maxLines: 2,
+                style: theme.tiny,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${formatQty(onHand)} on hand · $placeText',
+                maxLines: 2,
+                style: low
+                    ? theme.tiny.copyWith(color: theme.dangerText)
+                    : theme.tiny,
+              ),
             ],
           ),
         ),

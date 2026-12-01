@@ -281,6 +281,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           subtitle:
               'A key is spent when it is redeemed. The person still waits for '
               'your approval.',
+          stackTrailing: true,
           trailing: Wrap(
             spacing: Space.sm,
             children: <Widget>[

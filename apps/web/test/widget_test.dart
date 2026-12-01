@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop ledger'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
     expect(find.text('Needs restocking'), findsOneWidget);
   });
 
@@ -18,7 +18,7 @@ void main() {
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop ledger'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Inventory').last);
     await tester.tap(find.text('Inventory').last);

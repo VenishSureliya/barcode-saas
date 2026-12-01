@@ -32,7 +32,7 @@ void main() {
     await tester.pumpWidget(signedInApp(_gate()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop ledger'), findsOneWidget);
+    expect(find.text('Outlets this month'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
   });
 }
