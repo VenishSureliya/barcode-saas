@@ -267,19 +267,19 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(mySalesProvider);
 }
 
-/// One read a page shows. Re-run after a pull-to-refresh so the spinner stays
-/// up until the rows on screen have actually been replaced.
+/// One read a page shows. Re-run after a pull-to-refresh so the loader stays
+/// open until the rows on screen have actually been replaced.
 typedef PageRead = Future<Object?> Function();
 
 /// Pull-to-refresh: invalidate the business reads, then wait for the ones this
 /// page actually shows.
 ///
-/// Waiting matters more than it looks: the refresh indicator keeps its spinner
-/// up for exactly as long as this future runs. Resolving immediately would hide
-/// the spinner before the new rows arrive; waiting on every provider would keep
-/// it up for screens the person cannot see. A failure is swallowed here because
-/// the page already renders it through its own `AsyncValue`; throwing would
-/// leave the indicator without a future to settle on.
+/// Waiting matters more than it looks: the pull loader keeps the page held
+/// open for exactly as long as this future runs. Resolving immediately would
+/// close the gap before the new rows arrive; waiting on every provider would
+/// hold the page open for screens the person cannot see. A failure is swallowed
+/// here because the page already renders it through its own `AsyncValue`;
+/// throwing would leave the loader without a future to settle on.
 Future<void> reloadBusiness(WidgetRef ref, List<PageRead> page) async {
   refreshBusiness(ref);
   try {
