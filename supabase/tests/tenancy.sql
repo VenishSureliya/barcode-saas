@@ -125,7 +125,9 @@ select s.id, p.id, 1, 9000, 4000
 reset role;
 
 insert into public._fixture (k, v)
-select 'widget', id::text from public.products where sku = 'AW-1';
+select 'widget', id::text from public.products
+ where sku = 'AW-1'
+   and business_id = (select v::uuid from public._fixture where k = 'alpha');
 
 -- The owner's own edit applies at once and is still recorded.
 set role authenticated;
@@ -149,9 +151,13 @@ insert into public.business_keys (business_id, role)
 values ((select v::uuid from public._fixture where k = 'alpha'), 'employee');
 reset role;
 
+-- Every lookup below is pinned to Alpha. These run as the migration owner, who
+-- sees every tenant, so an unpinned lookup would also find a real business's
+-- key or request and the fixture row would become ambiguous.
 insert into public._fixture (k, v)
 select 'employee_key', code from public.business_keys
- where role = 'employee' and used_at is null;
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and role = 'employee' and used_at is null;
 
 -- An employee cannot read keys: the grant exists, the policy returns nothing.
 -- Redemption therefore has to be a function, which reads the row as definer.
@@ -168,7 +174,9 @@ select public.redeem_business_key((select v from public._fixture where k = 'empl
 reset role;
 
 insert into public._fixture (k, v)
-select 'employee_request', id::text from public.join_requests where status = 'pending';
+select 'employee_request', id::text from public.join_requests
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and status = 'pending';
 
 -- Before approval the invitee can read only their own request, with the
 -- business name the RLS policy would otherwise hide.
@@ -213,7 +221,8 @@ reset role;
 
 insert into public._fixture (k, v)
 select 'revoked_key_id', id::text from public.business_keys
- where used_at is null and revoked_at is null and role = 'employee'
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and used_at is null and revoked_at is null and role = 'employee'
  order by created_at desc limit 1;
 
 insert into public._fixture (k, v)
@@ -354,7 +363,9 @@ select public.request_product_change(
 reset role;
 
 insert into public._fixture (k, v)
-select 'change_request', id::text from public.change_requests where status = 'pending';
+select 'change_request', id::text from public.change_requests
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and status = 'pending';
 
 set role authenticated;
 set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
@@ -637,7 +648,9 @@ values ((select v::uuid from public._fixture where k = 'alpha'), 'owner');
 reset role;
 
 insert into public._fixture (k, v)
-select 'owner_key', code from public.business_keys where role = 'owner' and used_at is null;
+select 'owner_key', code from public.business_keys
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and role = 'owner' and used_at is null;
 
 set role authenticated;
 set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
@@ -645,7 +658,9 @@ select public.redeem_business_key((select v from public._fixture where k = 'owne
 reset role;
 
 insert into public._fixture (k, v)
-select 'owner_request', id::text from public.join_requests where status = 'pending';
+select 'owner_request', id::text from public.join_requests
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and status = 'pending';
 
 set role authenticated;
 set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
@@ -685,7 +700,9 @@ select public.request_leave((select v::uuid from public._fixture where k = 'alph
 reset role;
 
 insert into public._fixture (k, v)
-select 'leave_request', id::text from public.leave_requests where status = 'pending';
+select 'leave_request', id::text from public.leave_requests
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and status = 'pending';
 
 -- ---------------------------------------------------------------------------
 -- The developer: nothing without the table, everything with it, always logged.
@@ -756,7 +773,9 @@ reset role;
 do $$
 declare n integer;
 begin
-  select count(*) into n from public.products where sku = 'AW-1';
+  select count(*) into n from public.products
+   where business_id = (select v::uuid from public._fixture where k = 'alpha')
+     and sku = 'AW-1';
   if n <> 1 then raise exception 'leaving erased the product history'; end if;
   select count(*) into n from public.sales where total_paise = 9500;
   if n < 1 then raise exception 'leaving erased the sales history'; end if;
