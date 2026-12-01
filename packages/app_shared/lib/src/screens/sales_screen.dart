@@ -135,6 +135,12 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(outletsProvider.future),
+        () => ref.read(productsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
+        () => ref.read(mySalesProvider.future),
+      ]),
       title: 'Sales',
       subtitle:
           'Pick the outlet you are selling from. Prices are set by the '

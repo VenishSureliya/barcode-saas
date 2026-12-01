@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show RefreshIndicator;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -17,6 +19,7 @@ class PageScaffold extends StatelessWidget {
     this.subtitle,
     this.eyebrow,
     this.actions = const <Widget>[],
+    this.onRefresh,
     super.key,
   });
 
@@ -25,6 +28,13 @@ class PageScaffold extends StatelessWidget {
   final String? eyebrow;
   final List<Widget> actions;
   final List<Widget> children;
+
+  /// Reloads what this page shows when it is pulled down.
+  ///
+  /// Only the native app grows the gesture. On the desktop web build a mouse
+  /// drag down the page is not a refresh the person asked for, and the browser
+  /// already has its own reload.
+  final Future<void> Function()? onRefresh;
 
   /// Wide enough for a seven-column table, narrow enough that a line of prose
   /// stays readable on a large monitor.
@@ -53,7 +63,14 @@ class PageScaffold extends StatelessWidget {
           ],
         );
 
-        return SingleChildScrollView(
+        // The gesture exists only in the native app, so the web build keeps
+        // its ordinary scroll physics. `AlwaysScrollable` is what lets a page
+        // shorter than the window be pulled at all: with the default physics
+        // an unscrollable page would swallow the drag.
+        final bool refreshable = onRefresh != null && !kIsWeb;
+
+        final Widget page = SingleChildScrollView(
+          physics: refreshable ? const AlwaysScrollableScrollPhysics() : null,
           padding: EdgeInsets.fromLTRB(
             wide ? 32 : Space.lg,
             wide ? 28 : Space.lg,
@@ -105,6 +122,19 @@ class PageScaffold extends StatelessWidget {
               ),
             ),
           ),
+        );
+
+        if (!refreshable) return page;
+
+        return RefreshIndicator(
+          onRefresh: onRefresh!,
+          // The same hairline language as the rest of the app: no raised disc,
+          // no shadow, just the accent arc on the page colour.
+          color: theme.colorScheme.primary,
+          backgroundColor: theme.colorScheme.background,
+          elevation: 0,
+          strokeWidth: 2.5,
+          child: page,
         );
       },
     );

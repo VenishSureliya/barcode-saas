@@ -20,4 +20,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Outlets this month'), findsOneWidget);
   });
+
+  testWidgets('pulling down reloads the page', (WidgetTester tester) async {
+    int reads = 0;
+    await tester.pumpWidget(
+      signedInApp(const MobileApp(), onDashboardRead: () => reads += 1),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+
+    await tester.drag(find.text('Revenue · today'), const Offset(0, 320));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    expect(reads, 2);
+  });
 }

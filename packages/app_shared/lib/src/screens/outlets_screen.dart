@@ -32,6 +32,10 @@ class OutletsScreen extends ConsumerWidget {
     final bool owner = role == BusinessRole.owner;
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(outletsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
+      ]),
       title: 'Outlets',
       subtitle:
           'Each outlet holds its own stock and takes its own sales. Prices are '

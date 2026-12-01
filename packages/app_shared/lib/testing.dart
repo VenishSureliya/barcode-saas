@@ -221,6 +221,7 @@ Widget signedInApp(
   Session session = demoSession,
   DashboardData? dashboard,
   String email = 'venish@shop.test',
+  VoidCallback? onDashboardRead,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -228,9 +229,10 @@ Widget signedInApp(
           Stream<Account?>.value(Account(id: session.account.id, email: email)),
     ),
     sessionProvider.overrideWith((Ref ref) async => session),
-    dashboardProvider.overrideWith(
-      (Ref ref) async => dashboard ?? demoDashboard,
-    ),
+    dashboardProvider.overrideWith((Ref ref) async {
+      onDashboardRead?.call();
+      return dashboard ?? demoDashboard;
+    }),
     ..._emptyReads,
   ],
   child: home,

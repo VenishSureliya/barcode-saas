@@ -40,6 +40,9 @@ class DashboardScreen extends ConsumerWidget {
         : session.fullName.trim().split(RegExp(r'\s+')).first;
 
     return PageScaffold(
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(dashboardProvider.future),
+      ]),
       eyebrow: DateFormat('EEEE, d MMMM').format(now),
       title: firstName.isEmpty
           ? greetingFor(now)
