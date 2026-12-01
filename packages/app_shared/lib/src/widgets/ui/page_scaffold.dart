@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show RefreshIndicator;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'pull_to_refresh.dart';
 
 /// The frame every screen page shares: one scroll view, one width cap, one
 /// heading, and any actions beside it.
@@ -66,11 +66,17 @@ class PageScaffold extends StatelessWidget {
         // The gesture exists only in the native app, so the web build keeps
         // its ordinary scroll physics. `AlwaysScrollable` is what lets a page
         // shorter than the window be pulled at all: with the default physics
-        // an unscrollable page would swallow the drag.
+        // an unscrollable page would swallow the drag. The clamping parent is
+        // deliberate: the page must not bounce inside the viewport as well as
+        // follow the finger, or the two movements would add up.
         final bool refreshable = onRefresh != null && !kIsWeb;
 
         final Widget page = SingleChildScrollView(
-          physics: refreshable ? const AlwaysScrollableScrollPhysics() : null,
+          physics: refreshable
+              ? const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                )
+              : null,
           padding: EdgeInsets.fromLTRB(
             wide ? 32 : Space.lg,
             wide ? 28 : Space.lg,
@@ -126,16 +132,7 @@ class PageScaffold extends StatelessWidget {
 
         if (!refreshable) return page;
 
-        return RefreshIndicator(
-          onRefresh: onRefresh!,
-          // The same hairline language as the rest of the app: no raised disc,
-          // no shadow, just the accent arc on the page colour.
-          color: theme.colorScheme.primary,
-          backgroundColor: theme.colorScheme.background,
-          elevation: 0,
-          strokeWidth: 2.5,
-          child: page,
-        );
+        return PullToRefresh(onRefresh: onRefresh!, child: page);
       },
     );
   }

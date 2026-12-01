@@ -36,4 +36,35 @@ void main() {
 
     expect(reads, 2);
   });
+
+  testWidgets('the page follows the finger and settles back', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(signedInApp(const MobileApp()));
+    await tester.pumpAndSettle();
+
+    final Finder today = find.text('Revenue · today');
+    final double restingY = tester.getTopLeft(today).dy;
+
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(today),
+    );
+    await gesture.moveBy(const Offset(0, 140));
+    await tester.pump();
+
+    // The page itself moved down with the drag, and the gap says what happens
+    // if the finger is lifted now.
+    expect(tester.getTopLeft(today).dy, greaterThan(restingY + 60));
+    expect(find.text('Release to refresh'), findsOneWidget);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    // The loader collapsed and the page returned to its own place.
+    expect(
+      tester.getTopLeft(today).dy,
+      moreOrLessEquals(restingY, epsilon: 0.5),
+    );
+    expect(find.text('Release to refresh'), findsNothing);
+  });
 }

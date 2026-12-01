@@ -17,7 +17,6 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   http: ^1.2.0
   lucide_icons_flutter: ^4.0.5
-  material_ui: ^1.11.1
   shadcn_ui: ^0.61.2
   supabase_flutter: ^2.18.3
 
