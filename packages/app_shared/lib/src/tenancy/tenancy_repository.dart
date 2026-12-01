@@ -488,14 +488,16 @@ class TenancyRepository {
 
   // --- catalogue -------------------------------------------------------------
 
-  Future<void> createProduct({
+  Future<String> createProduct({
     required String businessId,
     required ProductDraft draft,
   }) => _guard(() async {
-    await _client.from('products').insert(<String, Object?>{
-      'business_id': businessId,
-      ...draft.toRow(),
-    });
+    final Map<String, dynamic> row = await _client
+        .from('products')
+        .insert(<String, Object?>{'business_id': businessId, ...draft.toRow()})
+        .select('id')
+        .single();
+    return row['id'] as String;
   });
 
   Future<void> updateProduct(String productId, ProductDraft draft) => _guard(
@@ -708,7 +710,12 @@ class TenancyRepository {
               (Product product) =>
                   StockOnHand(product: product, qty: totals[product.id] ?? 0),
             )
-            .where((StockOnHand item) => item.qty <= item.product.reorderPoint)
+            .where(
+              (StockOnHand item) => isLowStock(
+                onHand: item.qty,
+                reorderPoint: item.product.reorderPoint,
+              ),
+            )
             .toList()
           ..sort((StockOnHand a, StockOnHand b) => a.qty.compareTo(b.qty));
     return low.take(6).toList();
