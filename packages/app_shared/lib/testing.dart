@@ -22,6 +22,7 @@ import 'src/auth/auth_providers.dart';
 import 'src/auth/linked_accounts.dart';
 import 'src/auth/session.dart';
 import 'src/auth/session_storage.dart';
+import 'src/permissions/permission_gateway.dart';
 import 'src/providers/app_providers.dart';
 import 'src/tenancy/tenancy_providers.dart';
 import 'src/tenancy/tenancy_repository.dart';
@@ -349,6 +350,7 @@ Widget signedInApp(
     amIPlatformAdminProvider.overrideWith((Ref ref) async => developer),
     if (consoleRequested)
       developerConsoleProvider.overrideWith(_RequestedConsole.new),
+    ..._noPermissionAsk,
     ..._emptyReads,
   ],
   child: home,
@@ -390,6 +392,7 @@ Widget onboardingApp(Widget home, {String email = 'new@shop.test'}) =>
           currentUserId: '00000000-0000-0000-0000-0000000000a2',
         ),
         amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
+        ..._noPermissionAsk,
         ..._emptyReads,
       ],
       child: home,
@@ -402,10 +405,17 @@ Widget signedOutApp(Widget home) => ProviderScope(
     sessionProvider.overrideWith((Ref ref) async => null),
     ...fakeAccounts(linked: const <LinkedAccount>[]),
     amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
+    ..._noPermissionAsk,
     ..._emptyReads,
   ],
   child: home,
 );
+
+/// Widget tests run without an Android manifest behind them: the permission
+/// gate has nothing to ask, so it must not try.
+final List<Override> _noPermissionAsk = <Override>[
+  permissionGatewayProvider.overrideWithValue(null),
+];
 
 /// Reads that screens may perform before anyone has decided to look at them.
 ///

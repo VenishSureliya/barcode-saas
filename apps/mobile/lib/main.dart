@@ -27,7 +27,7 @@ class MobileApp extends ConsumerWidget {
       theme: theme,
       darkTheme: theme,
       home: backendReady
-          ? const UpdateWatcher(child: AuthGate())
+          ? const PermissionGate(child: UpdateWatcher(child: AuthGate()))
           : const BackendMissingScreen(),
     );
   }

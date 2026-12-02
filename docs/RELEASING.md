@@ -184,6 +184,24 @@ Android itself refuses an APK signed with a
 different key, so a hijacked download cannot replace the app. It needs
 `REQUEST_INSTALL_PACKAGES` and a one-time "Install unknown apps" permission.
 
+### Permissions
+
+The app declares `INTERNET` and `REQUEST_INSTALL_PACKAGES`. It has no camera,
+microphone, location, storage or notification permission: scanning comes from a
+keyboard-wedge gun, and nothing posts a notification.
+
+The one grant a person must give is Android's per-app "Install unknown apps"
+switch, which is what lets GStock update itself. On the first launch of a build,
+`PermissionGate` shows a rationale sheet once and then opens that screen; the ids
+already asked are stored under `gstock.permissions.v1` in `shared_preferences`,
+so "Not now" is not repeated. A build that adds an entry to
+`AppPermission.required` is asked for it once, on the first launch after that
+build is installed.
+
+A new permission is a manifest change, so it can never arrive as a Shorebird
+patch - it needs a full tag and APK. The native half of the channel
+(`app/permissions`) is in `MainActivity`; the Dart half is `PermissionGate`.
+
 ### Signing
 
 One keystore for the lifetime of the product. Losing it means every user must uninstall
