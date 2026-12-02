@@ -119,14 +119,13 @@ class _RailItem extends StatelessWidget {
             horizontal: Space.md,
             vertical: 9,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: active
                 ? scheme.secondary
                 : state.hovered
                 ? scheme.accent
                 : null,
-            borderRadius: theme.radius,
-            border: Border.all(
+            shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
               width: 2,
             ),
@@ -140,9 +139,9 @@ class _RailItem extends StatelessWidget {
                 curve: Motion.standard,
                 width: 3,
                 height: 16,
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: active ? scheme.primary : const Color(0x00000000),
-                  borderRadius: BorderRadius.circular(999),
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
               const SizedBox(width: Space.sm + 1),
@@ -191,10 +190,9 @@ class _AccountRow extends StatelessWidget {
             horizontal: Space.sm,
             vertical: Space.xs,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
-            borderRadius: theme.radius,
-            border: Border.all(
+            shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
               width: 2,
             ),

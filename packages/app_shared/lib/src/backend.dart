@@ -66,9 +66,8 @@ class BackendMissingScreen extends StatelessWidget {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(Space.md),
-                    decoration: BoxDecoration(
+                    decoration: AppTheme.surface(
                       color: theme.colorScheme.muted,
-                      borderRadius: theme.radius,
                     ),
                     // Values are placeholders: the real URL and the
                     // 50-character key have no wrapping point, so they would

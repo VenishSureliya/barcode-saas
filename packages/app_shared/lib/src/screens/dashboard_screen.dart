@@ -14,6 +14,7 @@ import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_surface.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
@@ -210,13 +211,12 @@ class _PendingPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return ShadCard(
+    return AppSurface(
       padding: const EdgeInsets.symmetric(
         horizontal: Space.lg,
         vertical: Space.md,
       ),
-      backgroundColor: theme.wash,
-      rowMainAxisSize: MainAxisSize.max,
+      color: theme.wash,
       child: Row(
         children: <Widget>[
           Icon(LucideIcons.clipboardCheck, size: 18, color: theme.link),

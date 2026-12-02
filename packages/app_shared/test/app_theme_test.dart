@@ -26,6 +26,61 @@ void main() {
       expect(AppTheme.dark().radius, AppTheme.radius);
     });
 
+    test('every control paints a squircle, not a rounded rectangle', () {
+      for (final ShadThemeData theme in <ShadThemeData>[
+        AppTheme.light(),
+        AppTheme.dark(),
+      ]) {
+        final List<ShadDecoration?> decorations = <ShadDecoration?>[
+          theme.primaryButtonTheme.decoration,
+          theme.secondaryButtonTheme.decoration,
+          theme.destructiveButtonTheme.decoration,
+          theme.outlineButtonTheme.decoration,
+          theme.ghostButtonTheme.decoration,
+          theme.linkButtonTheme.decoration,
+          theme.inputTheme.decoration,
+          theme.switchTheme.decoration,
+          theme.checkboxTheme.decoration,
+          theme.tooltipTheme.decoration,
+        ];
+
+        for (final ShadDecoration? decoration in decorations) {
+          expect(decoration, isNotNull);
+          expect(decoration!.border, isA<ShadRoundedSuperellipseBorder>());
+        }
+
+        // The package paints the outward focus ring as an RRect only, so the
+        // ring is drawn as a squircle focused border instead.
+        expect(
+          theme.inputTheme.decoration!.secondaryFocusedBorder,
+          ShadBorder.none,
+        );
+        expect(
+          theme.primaryButtonTheme.decoration!.secondaryFocusedBorder,
+          ShadBorder.none,
+        );
+        expect(
+          theme.primaryButtonTheme.decoration!.focusedBorder,
+          isA<ShadRoundedSuperellipseBorder>(),
+        );
+      }
+    });
+
+    test('the surface helper paints a squircle', () {
+      final ShapeDecoration surface = AppTheme.surface(
+        color: const Color(0xFFFFFFFF),
+        borderColor: const Color(0xFFE2E6EC),
+      );
+
+      expect(surface.color, const Color(0xFFFFFFFF));
+      expect(surface.shape, isA<RoundedSuperellipseBorder>());
+      final RoundedSuperellipseBorder shape =
+          surface.shape as RoundedSuperellipseBorder;
+      expect(shape.borderRadius, AppTheme.radius);
+      expect(shape.side.color, const Color(0xFFE2E6EC));
+      expect(shape.side.width, 1);
+    });
+
     test('spacing steps are ordered', () {
       expect(Space.xs, lessThan(Space.sm));
       expect(Space.sm, lessThan(Space.md));

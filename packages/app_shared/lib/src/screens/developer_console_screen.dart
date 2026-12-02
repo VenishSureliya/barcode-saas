@@ -11,6 +11,7 @@ import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/page_scaffold.dart';
@@ -47,24 +48,20 @@ class _DeveloperConsoleScreenState
           .decideLeave(request.id, approve: approve);
       ref.invalidate(developerLeaveQueueProvider);
       if (!mounted) return;
-      ShadToaster.of(context).show(
-        ShadToast(
-          title: Text(approve ? 'Released' : 'Refused'),
-          description: Text(
-            approve
-                ? '${request.memberName} left ${request.businessName}.'
-                : '${request.memberName} stays in ${request.businessName}.',
-          ),
-        ),
+      showAppToast(
+        context,
+        title: approve ? 'Released' : 'Refused',
+        description: approve
+            ? '${request.memberName} left ${request.businessName}.'
+            : '${request.memberName} stays in ${request.businessName}.',
       );
     } on TenancyFailure catch (failure) {
       if (!mounted) return;
-      ShadToaster.of(context).show(
-        ShadToast(
-          title: const Text('The decision was not saved'),
-          description: Text(failure.message),
-          backgroundColor: ShadTheme.of(context).dangerText,
-        ),
+      showAppToast(
+        context,
+        title: 'The decision was not saved',
+        description: failure.message,
+        destructive: true,
       );
     }
   }

@@ -56,10 +56,10 @@ class VersionChip extends ConsumerWidget {
               duration: Motion.of(context, Motion.fast),
               curve: Motion.standard,
               padding: const EdgeInsets.fromLTRB(7, 5, 9, 5),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
+                shape: AppTheme.squircle(
+                  radius: BorderRadius.circular(999),
                   color: state.focused
                       ? theme.colorScheme.ring
                       : foreground.withValues(alpha: 0.25),

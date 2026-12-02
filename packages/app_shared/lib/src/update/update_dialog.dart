@@ -4,26 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/button_label.dart';
-import '../widgets/ui/dialog_close_button.dart';
 import 'update_service.dart';
 
 /// The update prompt: what is new, how big it is, and one button that
 /// downloads and hands the APK to Android.
 Future<void> showUpdateDialog(BuildContext context) => showShadDialog<void>(
   context: context,
-  builder: (BuildContext context) => ShadDialog(
+  builder: (BuildContext context) => AppDialog(
     title: Semantics(header: true, child: const Text('Update available')),
     description: const Text(
       'Install it now, or later from your account panel.',
     ),
-    constraints: const BoxConstraints(maxWidth: 420),
-    closeIcon: const DialogCloseButton(),
-    closeIconPosition: ShadPosition.directional(
-      top: 8,
-      end: 8,
-      textDirection: Directionality.of(context),
-    ),
+    maxWidth: 420,
     actions: <Widget>[
       ShadButton.outline(
         height: 48,

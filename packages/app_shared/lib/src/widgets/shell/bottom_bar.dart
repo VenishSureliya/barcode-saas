@@ -78,10 +78,9 @@ class _Tab extends StatelessWidget {
         return Container(
           constraints: const BoxConstraints(minHeight: 56),
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
-            borderRadius: theme.radius,
-            border: Border.all(
+            shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
               width: 2,
             ),
@@ -95,9 +94,9 @@ class _Tab extends StatelessWidget {
                 width: active ? 18 : 0,
                 height: 3,
                 margin: const EdgeInsets.only(bottom: 5),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: scheme.primary,
-                  borderRadius: BorderRadius.circular(999),
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
               Icon(destination.icon, size: 19, color: foreground),

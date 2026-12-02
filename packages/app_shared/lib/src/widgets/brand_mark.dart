@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'ui/app_surface.dart';
 
 /// The logo tile and wordmark. The only place the brand lockup is drawn.
 class BrandMark extends StatelessWidget {
@@ -20,14 +21,13 @@ class BrandMark extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        Container(
+        AppSurface(
           width: size,
           height: size,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary,
-            borderRadius: BorderRadius.circular(size * 0.26),
-          ),
+          color: theme.colorScheme.primary,
+          borderColor: const Color(0x00000000),
+          radius: BorderRadius.circular(size * 0.26),
           child: ExcludeSemantics(
             child: Icon(
               LucideIcons.boxes,

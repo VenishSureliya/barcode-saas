@@ -7,12 +7,12 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
-import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/skeleton.dart';
@@ -346,8 +346,11 @@ class _OutletList extends ConsumerWidget {
             : theme.figure,
       ),
       if (owner && outlet.active)
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        // The track is fixed, but the label is not: at large text the two
+        // controls wrap onto a second line instead of running past the cell.
+        Wrap(
+          spacing: Space.xs,
+          runSpacing: Space.xs,
           children: <Widget>[
             ShadButton.outline(
               height: 40,
@@ -355,7 +358,6 @@ class _OutletList extends ConsumerWidget {
               onPressed: () => _openTransfer(context, outlet),
               child: const ButtonLabel('Transfer'),
             ),
-            const SizedBox(width: Space.xs),
             Semantics(
               label: 'Edit ${outlet.name}',
               child: ShadIconButton.ghost(
@@ -475,7 +477,7 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool creating = widget.outlet == null;
 
-    return ShadDialog(
+    return AppDialog(
       title: Semantics(
         header: true,
         child: Text(creating ? 'Add an outlet' : 'Edit outlet'),
@@ -485,13 +487,7 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
             ? 'Stock and sales are counted here from the first day.'
             : 'Closing an outlet keeps its history and hides it from the till.',
       ),
-      constraints: const BoxConstraints(maxWidth: 420),
-      closeIcon: const DialogCloseButton(),
-      closeIconPosition: ShadPosition.directional(
-        top: 8,
-        end: 8,
-        textDirection: Directionality.of(context),
-      ),
+      maxWidth: 420,
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
@@ -660,17 +656,10 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                 (here[b.id] ?? 0).compareTo(here[a.id] ?? 0),
           );
 
-    return ShadDialog(
+    return AppDialog(
       title: Semantics(header: true, child: const Text('Move stock')),
       description: Text('From ${widget.from.name} to another outlet.'),
-      constraints: const BoxConstraints(maxWidth: 520),
-      closeIcon: const DialogCloseButton(),
-      closeIconPosition: ShadPosition.directional(
-        top: 8,
-        end: 8,
-        textDirection: Directionality.of(context),
-      ),
-      scrollable: true,
+      maxWidth: 520,
       actions: <Widget>[
         ShadButton.outline(
           height: 48,

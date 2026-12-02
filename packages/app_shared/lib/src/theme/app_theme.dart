@@ -33,71 +33,201 @@ abstract final class BrandColor {
 /// source of truth and no Material theme to keep in sync. Light is the default;
 /// the top-bar toggle flips to [dark].
 abstract final class AppTheme {
-  static const BorderRadius radius = BorderRadius.all(Radius.circular(10));
+  /// The corner every control shares: buttons, inputs, rows, chips.
+  static const double corner = 10;
 
-  static ShadThemeData light() => ShadThemeData(
-    brightness: Brightness.light,
-    colorScheme: const ShadColorScheme(
-      background: Color(0xFFF7F8FA),
-      foreground: Color(0xFF0E1B2C),
-      card: Color(0xFFFFFFFF),
-      cardForeground: Color(0xFF0E1B2C),
-      popover: Color(0xFFFFFFFF),
-      popoverForeground: Color(0xFF0E1B2C),
-      primary: BrandColor.blue,
-      primaryForeground: Color(0xFFFFFFFF),
-      secondary: Color(0xFFEAF0F8),
-      secondaryForeground: BrandColor.blue,
-      muted: Color(0xFFEEF1F5),
-      mutedForeground: Color(0xFF5C6979),
-      accent: Color(0xFFE6EEF9),
-      accentForeground: BrandColor.blue,
-      destructive: BrandColor.red,
-      destructiveForeground: Color(0xFFFFFFFF),
-      border: Color(0xFFE2E6EC),
-      input: Color(0xFFDDE3EA),
-      ring: BrandColor.blue,
-      selection: BrandColor.blue,
-    ),
-    radius: radius,
+  /// Control corners as a [BorderRadius].
+  ///
+  /// This is only a *size*: the shape that paints it is
+  /// [RoundedSuperellipseBorder], whose continuous curve is what makes the
+  /// corners read as soft rather than as quarter circles.
+  static const BorderRadius radius = BorderRadius.all(Radius.circular(corner));
+
+  /// A squircle outline, optionally stroked.
+  ///
+  /// Pills and circles pass a radius at or above half the short side; the
+  /// superellipse clamps to a stadium, so the capsule geometry is unchanged.
+  static RoundedSuperellipseBorder squircle({
+    BorderRadiusGeometry? radius,
+    Color? color,
+    double width = 1,
+  }) {
+    return RoundedSuperellipseBorder(
+      side: color == null
+          ? BorderSide.none
+          : BorderSide(color: color, width: width),
+      borderRadius: radius ?? AppTheme.radius,
+    );
+  }
+
+  /// A filled surface with a squircle outline. The one decoration used by
+  /// panels, dialogs, toasts, tiles and every row that had a rounded box.
+  static ShapeDecoration surface({
+    required Color color,
+    Color? borderColor,
+    BorderRadiusGeometry? radius,
+    List<BoxShadow> shadows = const <BoxShadow>[],
+    double borderWidth = 1,
+  }) {
+    return ShapeDecoration(
+      color: color,
+      shape: squircle(radius: radius, color: borderColor, width: borderWidth),
+      shadows: shadows,
+    );
+  }
+
+  static const ShadColorScheme _lightScheme = ShadColorScheme(
+    background: Color(0xFFF7F8FA),
+    foreground: Color(0xFF0E1B2C),
+    card: Color(0xFFFFFFFF),
+    cardForeground: Color(0xFF0E1B2C),
+    popover: Color(0xFFFFFFFF),
+    popoverForeground: Color(0xFF0E1B2C),
+    primary: BrandColor.blue,
+    primaryForeground: Color(0xFFFFFFFF),
+    secondary: Color(0xFFEAF0F8),
+    secondaryForeground: BrandColor.blue,
+    muted: Color(0xFFEEF1F5),
+    mutedForeground: Color(0xFF5C6979),
+    accent: Color(0xFFE6EEF9),
+    accentForeground: BrandColor.blue,
+    destructive: BrandColor.red,
+    destructiveForeground: Color(0xFFFFFFFF),
+    border: Color(0xFFE2E6EC),
+    input: Color(0xFFDDE3EA),
+    ring: BrandColor.blue,
+    selection: BrandColor.blue,
   );
 
-  static ShadThemeData dark() => ShadThemeData(
-    brightness: Brightness.dark,
-    colorScheme: const ShadColorScheme(
-      background: Color(0xFF08111E),
-      foreground: Color(0xFFE9EEF6),
-      card: Color(0xFF0E1A2B),
-      cardForeground: Color(0xFFE9EEF6),
-      popover: Color(0xFF0E1A2B),
-      popoverForeground: Color(0xFFE9EEF6),
-      primary: BrandColor.blueOnDark,
-      primaryForeground: Color(0xFFFFFFFF),
-      secondary: Color(0xFF16243A),
-      secondaryForeground: Color(0xFFD7E4F5),
-      muted: Color(0xFF16243A),
-      mutedForeground: Color(0xFF93A0B4),
-      accent: Color(0xFF1B2C45),
-      accentForeground: Color(0xFFE9EEF6),
-      destructive: BrandColor.red,
-      destructiveForeground: Color(0xFFFFFFFF),
-      border: Color(0xFF1E2C42),
-      input: Color(0xFF243450),
-      ring: Color(0xFF6EA3DE),
-      selection: BrandColor.blueOnDark,
-    ),
-    radius: radius,
-    // shadcn draws outline and ghost labels in `primary`, which is a button
-    // fill on dark. Use the lighter link blue so the label clears 4.5:1.
-    outlineButtonTheme: const ShadButtonTheme(
-      foregroundColor: BrandColor.linkOnDark,
-      hoverForegroundColor: Color(0xFFE9EEF6),
-    ),
-    ghostButtonTheme: const ShadButtonTheme(
-      foregroundColor: BrandColor.linkOnDark,
-      hoverForegroundColor: Color(0xFFE9EEF6),
-    ),
+  static const ShadColorScheme _darkScheme = ShadColorScheme(
+    background: Color(0xFF08111E),
+    foreground: Color(0xFFE9EEF6),
+    card: Color(0xFF0E1A2B),
+    cardForeground: Color(0xFFE9EEF6),
+    popover: Color(0xFF0E1A2B),
+    popoverForeground: Color(0xFFE9EEF6),
+    primary: BrandColor.blueOnDark,
+    primaryForeground: Color(0xFFFFFFFF),
+    secondary: Color(0xFF16243A),
+    secondaryForeground: Color(0xFFD7E4F5),
+    muted: Color(0xFF16243A),
+    mutedForeground: Color(0xFF93A0B4),
+    accent: Color(0xFF1B2C45),
+    accentForeground: Color(0xFFE9EEF6),
+    destructive: BrandColor.red,
+    destructiveForeground: Color(0xFFFFFFFF),
+    border: Color(0xFF1E2C42),
+    input: Color(0xFF243450),
+    ring: Color(0xFF6EA3DE),
+    selection: BrandColor.blueOnDark,
   );
+
+  static ShadThemeData light() => _theme(_lightScheme, dark: false);
+
+  static ShadThemeData dark() => _theme(_darkScheme, dark: true);
+
+  /// The squircle decoration every shadcn control paints through
+  /// [ShadDecorator].
+  ///
+  /// The package's outward focus ring is always a circular rounded rectangle,
+  /// so it is turned off and the ring is drawn as a squircle [focusedBorder]
+  /// instead. A focused control keeps its fill; only the outline changes.
+  static ShadDecoration _control({
+    Color? borderColor,
+    double borderWidth = 0,
+    Color? focusColor,
+    Color? errorColor,
+    BorderRadiusGeometry? radius,
+  }) {
+    final BorderRadiusGeometry shapeRadius = radius ?? AppTheme.radius;
+    return ShadDecoration(
+      border: ShadRoundedSuperellipseBorder(
+        side: ShadBorderSide(color: borderColor, width: borderWidth),
+        radius: shapeRadius,
+      ),
+      focusedBorder: ShadRoundedSuperellipseBorder(
+        side: ShadBorderSide(color: focusColor, width: 2),
+        radius: shapeRadius,
+      ),
+      errorBorder: ShadRoundedSuperellipseBorder(
+        side: ShadBorderSide(color: errorColor, width: 2),
+        radius: shapeRadius,
+      ),
+      secondaryFocusedBorder: ShadBorder.none,
+    );
+  }
+
+  static ShadThemeData _theme(ShadColorScheme scheme, {required bool dark}) {
+    final Color ring = scheme.ring;
+
+    return ShadThemeData(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      colorScheme: scheme,
+      radius: radius,
+      primaryButtonTheme: ShadButtonTheme(
+        decoration: _control(focusColor: ring),
+      ),
+      secondaryButtonTheme: ShadButtonTheme(
+        decoration: _control(focusColor: ring),
+      ),
+      destructiveButtonTheme: ShadButtonTheme(
+        decoration: _control(focusColor: ring),
+      ),
+      outlineButtonTheme: ShadButtonTheme(
+        // shadcn draws outline and ghost labels in `primary`, which is a button
+        // fill on dark. Use the lighter link blue so the label clears 4.5:1.
+        foregroundColor: dark ? BrandColor.linkOnDark : null,
+        hoverForegroundColor: dark ? const Color(0xFFE9EEF6) : null,
+        decoration: _control(
+          borderColor: scheme.input,
+          borderWidth: 1,
+          focusColor: ring,
+          errorColor: scheme.destructive,
+        ),
+      ),
+      ghostButtonTheme: ShadButtonTheme(
+        foregroundColor: dark ? BrandColor.linkOnDark : null,
+        hoverForegroundColor: dark ? const Color(0xFFE9EEF6) : null,
+        decoration: _control(focusColor: ring),
+      ),
+      linkButtonTheme: ShadButtonTheme(
+        decoration: _control(focusColor: ring, errorColor: scheme.destructive),
+      ),
+      inputTheme: ShadInputTheme(
+        decoration: _control(
+          borderColor: scheme.border,
+          borderWidth: 1,
+          focusColor: ring,
+          errorColor: scheme.destructive,
+        ),
+      ),
+      switchTheme: ShadSwitchTheme(
+        decoration: _control(
+          focusColor: ring,
+          // Track corners stay a capsule: half the 24 px height.
+          radius: BorderRadius.circular(999),
+        ),
+      ),
+      checkboxTheme: ShadCheckboxTheme(
+        decoration: _control(
+          borderColor: scheme.primary,
+          borderWidth: 1,
+          focusColor: ring,
+        ),
+      ),
+      tooltipTheme: ShadTooltipTheme(
+        decoration: ShadDecoration(
+          border: ShadRoundedSuperellipseBorder(
+            side: ShadBorderSide(color: scheme.border, width: 0),
+            radius: radius,
+          ),
+        ),
+      ),
+      // Kept for completeness: the app no longer uses ShadCard, ShadDialog or
+      // ShadToast directly, because those paint their own BoxDecoration.
+      // The component themes above cover every ShadDecorator surface.
+    );
+  }
 }
 
 /// 4px spacing steps. Use these instead of literal numbers so layout changes

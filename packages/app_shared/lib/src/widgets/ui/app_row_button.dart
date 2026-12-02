@@ -67,10 +67,9 @@ class AppRowButton extends StatelessWidget {
           curve: Motion.standard,
           constraints: BoxConstraints(minHeight: minHeight),
           padding: padding,
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: fill,
-            borderRadius: AppTheme.radius,
-            border: Border.all(
+            shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
             ),
           ),

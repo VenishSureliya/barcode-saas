@@ -6,8 +6,8 @@ import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../update/update_dialog.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/button_label.dart';
-import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/initials_avatar.dart';
 import 'auth_providers.dart';
 import 'session.dart';
@@ -34,16 +34,10 @@ class _AccountDialog extends ConsumerWidget {
 
     final bool developer = ref.watch(amIPlatformAdminProvider).value ?? false;
 
-    return ShadDialog(
+    return AppDialog(
       title: Semantics(header: true, child: const Text('Your account')),
       description: Text(member.businessName),
-      constraints: const BoxConstraints(maxWidth: 380),
-      closeIcon: const DialogCloseButton(),
-      closeIconPosition: ShadPosition.directional(
-        top: 8,
-        end: 8,
-        textDirection: Directionality.of(context),
-      ),
+      maxWidth: 380,
       actions: <Widget>[
         ShadButton.outline(
           height: 48,

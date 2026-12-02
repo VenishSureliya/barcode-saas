@@ -192,7 +192,7 @@ class _SalesChartState extends State<SalesChart>
                                                       points[i].revenuePaise /
                                                       peak *
                                                       _grow.value,
-                                                  decoration: BoxDecoration(
+                                                  decoration: ShapeDecoration(
                                                     // The current week is
                                                     // the accent; history
                                                     // steps back one tone.
@@ -200,12 +200,15 @@ class _SalesChartState extends State<SalesChart>
                                                         i == points.length - 1
                                                         ? palette[0]
                                                         : palette[2],
-                                                    borderRadius:
-                                                        const BorderRadius.vertical(
-                                                          top: Radius.circular(
-                                                            4,
+                                                    shape: RoundedSuperellipseBorder(
+                                                      borderRadius:
+                                                          const BorderRadius.vertical(
+                                                            top:
+                                                                Radius.circular(
+                                                                  4,
+                                                                ),
                                                           ),
-                                                        ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),

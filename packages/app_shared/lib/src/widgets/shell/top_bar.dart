@@ -10,6 +10,7 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
+import '../ui/app_surface.dart';
 import '../ui/initials_avatar.dart';
 import 'business_switcher.dart';
 
@@ -146,14 +147,13 @@ class _CompactBrand extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
 
-    return Container(
+    return AppSurface(
       width: 32,
       height: 32,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      color: scheme.primary,
+      borderColor: const Color(0x00000000),
+      radius: BorderRadius.circular(8),
       child: Icon(LucideIcons.boxes, size: 16, color: scheme.primaryForeground),
     );
   }
