@@ -9,12 +9,20 @@
 /// enough to exercise the layout without inventing a business history.
 library;
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
 
 import 'src/auth/auth_providers.dart';
+import 'src/auth/linked_accounts.dart';
 import 'src/auth/session.dart';
+import 'src/auth/session_storage.dart';
+import 'src/providers/app_providers.dart';
 import 'src/tenancy/tenancy_providers.dart';
 import 'src/tenancy/tenancy_repository.dart';
 
@@ -39,6 +47,102 @@ const Session demoSession = Session(
   fullName: 'Venish Sureliya',
   memberships: <Membership>[demoMember],
 );
+
+/// A second identity already signed in on the same device, so a test can
+/// switch between the owner and a developer.
+LinkedAccount demoLinkedAccount(String userId, String email) => LinkedAccount(
+  userId: userId,
+  email: email,
+  // The gotrue shape the fake parses: only the user id matters here.
+  sessionJson: jsonEncode(<String, Object?>{
+    'access_token': 'test',
+    'refresh_token': 'test',
+    'user': <String, Object?>{'id': userId},
+  }),
+);
+
+/// The vault a fresh signed-in test starts with: the account it is signed into,
+/// plus anything a test wants to switch to.
+List<LinkedAccount> demoLinkedAccounts({
+  Account account = demoAccount,
+  List<LinkedAccount> also = const <LinkedAccount>[],
+}) => <LinkedAccount>[
+  demoLinkedAccount(account.id, account.email ?? 'you@shop.test'),
+  ...also,
+];
+
+/// An in-memory keychain. Tests never touch the platform keystore.
+class MemorySecrets implements SecretStore {
+  MemorySecrets([Map<String, String>? initial])
+    : values = <String, String>{...?initial};
+
+  final Map<String, String> values;
+
+  @override
+  Future<bool> contains(String key) async => values.containsKey(key);
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
+/// A keychain already holding [accounts], newest first.
+MemorySecrets linkedAccountSecrets(List<LinkedAccount> accounts) =>
+    MemorySecrets(<String, String>{
+      LinkedAccountsStore.storageKey: jsonEncode(<Object?>[
+        for (final LinkedAccount account in accounts) account.toJson(),
+      ]),
+    });
+
+/// Auth without a network: it tracks which account is live and records the
+/// sessions handed to it, so a test can assert a switch happened.
+class FakeAccountSessions implements AccountSessions {
+  FakeAccountSessions({this.currentUserId});
+
+  @override
+  String? currentUserId;
+
+  /// Every session passed to [recover], in order.
+  final List<String> recovered = <String>[];
+
+  /// Set when the person signed out of the live account.
+  bool signedOut = false;
+
+  @override
+  Stream<AuthState> get changes => const Stream<AuthState>.empty();
+
+  @override
+  Future<void> signOut() async {
+    signedOut = true;
+    currentUserId = null;
+  }
+
+  @override
+  Future<void> recover(String sessionJson) async {
+    recovered.add(sessionJson);
+    final Object? decoded = jsonDecode(sessionJson);
+    final Object? user = decoded is Map ? decoded['user'] : null;
+    currentUserId = user is Map ? user['id'] as String? : null;
+  }
+}
+
+/// The two auth seam overrides every widget test needs: a keychain in memory
+/// and a fake that never opens a socket.
+List<Override> fakeAccounts({
+  required List<LinkedAccount> linked,
+  String? currentUserId,
+  AccountSessions? sessions,
+}) => <Override>[
+  accountSecretStoreProvider.overrideWithValue(linkedAccountSecrets(linked)),
+  accountSessionsProvider.overrideWithValue(
+    sessions ?? FakeAccountSessions(currentUserId: currentUserId),
+  ),
+];
 
 final DateTime _now = DateTime(2026, 12, 1, 10);
 
@@ -222,6 +326,10 @@ Widget signedInApp(
   DashboardData? dashboard,
   String email = 'venish@shop.test',
   VoidCallback? onDashboardRead,
+  List<LinkedAccount>? linked,
+  AccountSessions? sessions,
+  bool developer = false,
+  bool consoleRequested = false,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -233,10 +341,25 @@ Widget signedInApp(
       onDashboardRead?.call();
       return dashboard ?? demoDashboard;
     }),
+    ...fakeAccounts(
+      linked: linked ?? demoLinkedAccounts(account: session.account),
+      currentUserId: session.account.id,
+      sessions: sessions,
+    ),
+    amIPlatformAdminProvider.overrideWith((Ref ref) async => developer),
+    if (consoleRequested)
+      developerConsoleProvider.overrideWith(_RequestedConsole.new),
     ..._emptyReads,
   ],
   child: home,
 );
+
+/// A console address that was opened before the app started, the way the web
+/// entry point seeds `#console` from the URL.
+class _RequestedConsole extends DeveloperConsole {
+  @override
+  bool build() => true;
+}
 
 /// A signed-in account that has not joined a business yet.
 Widget onboardingApp(Widget home, {String email = 'new@shop.test'}) =>
@@ -257,6 +380,16 @@ Widget onboardingApp(Widget home, {String email = 'new@shop.test'}) =>
             memberships: const <Membership>[],
           ),
         ),
+        ...fakeAccounts(
+          linked: demoLinkedAccounts(
+            account: const Account(
+              id: '00000000-0000-0000-0000-0000000000a2',
+              email: 'new@shop.test',
+            ),
+          ),
+          currentUserId: '00000000-0000-0000-0000-0000000000a2',
+        ),
+        amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
         ..._emptyReads,
       ],
       child: home,
@@ -267,6 +400,8 @@ Widget signedOutApp(Widget home) => ProviderScope(
   overrides: [
     accountProvider.overrideWith((Ref ref) => Stream<Account?>.value(null)),
     sessionProvider.overrideWith((Ref ref) async => null),
+    ...fakeAccounts(linked: const <LinkedAccount>[]),
+    amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
     ..._emptyReads,
   ],
   child: home,
@@ -294,7 +429,6 @@ final _emptyReads = [
   mySalesProvider.overrideWith(
     (Ref ref) async => const <Map<String, dynamic>>[],
   ),
-  amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
   developerDirectoryProvider.overrideWith(
     (Ref ref) async => const <BusinessDirectoryEntry>[],
   ),

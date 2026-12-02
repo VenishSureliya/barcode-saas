@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../auth/account_dialog.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../auth/session.dart';
@@ -100,17 +101,16 @@ class OnboardingScreen extends ConsumerWidget {
                     alignment: WrapAlignment.center,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: <Widget>[
-                      Text('Wrong account?', style: theme.muted),
+                      Text('Not your account?', style: theme.muted),
                       ShadButton.link(
-                        onPressed: () =>
-                            ref.read(authRepositoryProvider).signOut(),
+                        onPressed: () => showAccountDialog(context),
                         foregroundColor: theme.link,
                         height: 48,
                         padding: const EdgeInsets.symmetric(
                           horizontal: Space.sm,
                           vertical: Space.sm,
                         ),
-                        child: const ButtonLabel('Sign out'),
+                        child: const ButtonLabel('Switch account'),
                       ),
                     ],
                   ),

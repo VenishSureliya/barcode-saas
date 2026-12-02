@@ -1,10 +1,12 @@
-﻿import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
+import '../auth/linked_accounts.dart';
+import '../auth/session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/button_label.dart';
@@ -29,6 +31,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _busy = false;
   String? _error;
   String? _notice;
+
+  /// True while this form is collecting a second account. The account already
+  /// signed in stays alive behind it until the new one takes over.
+  bool get _adding => ref.read(addAccountProvider);
 
   @override
   void dispose() {
@@ -75,7 +81,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         await auth.signIn(email: email, password: password);
       }
       // Success is not handled here: the gate listens to the session and
-      // swaps the screen out from under this widget.
+      // swaps the screen out from under this widget. A second account is the
+      // exception - the flag has to come down so the gate shows its app.
+      if (_adding && mounted) {
+        ref.read(addAccountProvider.notifier).cancel();
+      }
     } on AuthFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
     } finally {
@@ -92,6 +102,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool adding = ref.watch(addAccountProvider);
+    final Account? current = ref.watch(accountProvider).value;
 
     return ColoredBox(
       color: theme.colorScheme.background,
@@ -109,13 +121,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   Semantics(
                     header: true,
                     child: Text(
-                      _creating ? 'Create an account' : 'Sign in',
+                      adding
+                          ? 'Add an account'
+                          : _creating
+                          ? 'Create an account'
+                          : 'Sign in',
                       style: theme.pageTitle,
                     ),
                   ),
                   const SizedBox(height: Space.xs),
                   Text(
-                    _creating
+                    adding
+                        ? '${current?.email ?? 'The current account'} stays '
+                              'signed in on this device.'
+                        : _creating
                         ? 'You will pick or join a shop next.'
                         : 'Welcome back. Sign in to your shop.',
                     style: theme.muted,
@@ -204,6 +223,31 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       ),
                     ],
                   ),
+                  if (adding) ...<Widget>[
+                    const SizedBox(height: Space.xs),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: <Widget>[
+                        ShadButton.link(
+                          onPressed: _busy
+                              ? null
+                              : () => ref
+                                    .read(addAccountProvider.notifier)
+                                    .cancel(),
+                          foregroundColor: theme.link,
+                          height: 48,
+                          leading: const Icon(LucideIcons.arrowLeft, size: 15),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Space.sm,
+                            vertical: Space.sm,
+                          ),
+                          child: ButtonLabel(
+                            'Back to ${current?.email ?? 'the app'}',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

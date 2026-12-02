@@ -128,7 +128,7 @@ void main() {
       await tester.pumpAndSettle();
       handle.dispose();
 
-      expect(find.text('Your account'), findsOneWidget);
+      expect(find.text('Accounts'), findsOneWidget);
       expect(_hasSquircle(tester), isTrue);
       expect(_roundedBoxes(tester), isEmpty);
     });

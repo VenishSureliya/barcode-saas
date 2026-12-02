@@ -3,17 +3,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../auth/auth_providers.dart';
+import '../auth/account_dialog.dart';
 import '../auth/session.dart';
 import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/initials_avatar.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/skeleton.dart';
 
@@ -24,7 +27,9 @@ import '../widgets/ui/skeleton.dart';
 /// may leave a business they share. Opening it is recorded by the database.
 ///
 /// It lives at a dedicated route in the web build, and the shell never mixes it
-/// with the business screens.
+/// with the business screens. [AuthGate] is the only way in, and it draws the
+/// console for a platform admin alone; every call this screen makes checks the
+/// same table in the database, so a bug here still reads nothing.
 class DeveloperConsoleScreen extends ConsumerStatefulWidget {
   const DeveloperConsoleScreen({required this.session, super.key});
 
@@ -73,39 +78,6 @@ class _DeveloperConsoleScreenState
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final AsyncValue<bool> admin = ref.watch(amIPlatformAdminProvider);
-
-    if (!(admin.value ?? false)) {
-      return ColoredBox(
-        color: theme.colorScheme.background,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                LucideIcons.lock,
-                size: 26,
-                color: theme.colorScheme.mutedForeground,
-              ),
-              const SizedBox(height: Space.md),
-              Text('This account is not a developer', style: theme.cardTitle),
-              const SizedBox(height: Space.xs),
-              Text(
-                'The console is only for the person who runs the platform.',
-                style: theme.muted,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: Space.lg),
-              ShadButton.outline(
-                height: 48,
-                onPressed: () => ref.read(authRepositoryProvider).signOut(),
-                child: const ButtonLabel('Sign out'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
     return ColoredBox(
       color: theme.colorScheme.background,
@@ -113,6 +85,7 @@ class _DeveloperConsoleScreenState
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final bool wide = constraints.maxWidth >= 900;
+            final bool hasBusiness = widget.session.hasBusiness;
             final Widget page = _directory
                 ? const _DirectoryPage()
                 : _LeavePage(onDecide: _decide);
@@ -125,7 +98,8 @@ class _DeveloperConsoleScreenState
                     directory: _directory,
                     onChoose: (bool directory) =>
                         setState(() => _directory = directory),
-                    onClose: _close,
+                    onClose: hasBusiness ? _close : null,
+                    onAccounts: () => showAccountDialog(context),
                   ),
                   Container(height: 1, color: theme.colorScheme.border),
                   Expanded(child: page),
@@ -140,8 +114,9 @@ class _DeveloperConsoleScreenState
                   directory: _directory,
                   onChoose: (bool directory) =>
                       setState(() => _directory = directory),
-                  onClose: _close,
-                  email: widget.session.account.email,
+                  onClose: hasBusiness ? _close : null,
+                  onAccounts: () => showAccountDialog(context),
+                  session: widget.session,
                 ),
                 Container(width: 1, color: theme.colorScheme.border),
                 Expanded(child: page),
@@ -154,17 +129,23 @@ class _DeveloperConsoleScreenState
   }
 }
 
-/// The narrow layout: the two sections as a segmented control, and one way out.
+/// The narrow layout: the two sections as a segmented control, the account
+/// control, and - when there is a shop to go back to - the way out.
 class _ConsoleHeader extends StatelessWidget {
   const _ConsoleHeader({
     required this.directory,
     required this.onChoose,
     required this.onClose,
+    required this.onAccounts,
   });
 
   final bool directory;
   final ValueChanged<bool> onChoose;
-  final VoidCallback onClose;
+
+  /// Null for a developer account with no business of its own: the console is
+  /// its home, and switching accounts is the way out.
+  final VoidCallback? onClose;
+  final VoidCallback onAccounts;
 
   @override
   Widget build(BuildContext context) {
@@ -203,21 +184,64 @@ class _ConsoleHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Space.sm),
-          Semantics(
-            label: 'Back to the app',
-            child: ShadIconButton.ghost(
-              width: 48,
-              height: 48,
-              icon: Icon(
-                LucideIcons.arrowLeft,
-                size: 17,
-                color: ShadTheme.of(context).colorScheme.foreground,
-              ),
-              onPressed: onClose,
-            ),
+          _HeaderButton(
+            label: 'Accounts',
+            icon: LucideIcons.users,
+            onTap: onAccounts,
           ),
+          if (onClose case final VoidCallback onClose)
+            _HeaderButton(
+              label: 'Back to the app',
+              icon: LucideIcons.arrowLeft,
+              onTap: onClose,
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// A 48 px icon target that reads as its own button.
+///
+/// `ShadIconButton` paints the square but gives the screen reader an empty
+/// child, so the label would sit on a separate node from the tap action. The
+/// whole target is one [AppPressable] instead.
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadColorScheme scheme = ShadTheme.of(context).colorScheme;
+
+    return AppPressable(
+      onTap: onTap,
+      label: label,
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          width: 48,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: state.hovered ? scheme.accent : null,
+            shape: AppTheme.squircle(
+              color: state.focused ? scheme.ring : const Color(0x00000000),
+              width: 2,
+            ),
+          ),
+          child: Icon(icon, size: 17, color: scheme.foreground),
+        );
+      },
     );
   }
 }
@@ -227,68 +251,59 @@ class _ConsoleRail extends StatelessWidget {
     required this.directory,
     required this.onChoose,
     required this.onClose,
-    required this.email,
+    required this.onAccounts,
+    required this.session,
   });
 
   final bool directory;
   final ValueChanged<bool> onChoose;
-  final VoidCallback onClose;
-  final String? email;
+  final VoidCallback? onClose;
+  final VoidCallback onAccounts;
+  final Session session;
 
   @override
   Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
     return SizedBox(
       width: 248,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.all(Space.lg),
+          const Padding(
+            padding: EdgeInsets.all(Space.lg),
             child: BrandMark(subtitle: 'Developer console'),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.md),
-            child: Column(
-              children: <Widget>[
-                _RailButton(
-                  label: 'Businesses',
-                  icon: LucideIcons.building2,
-                  selected: directory,
-                  onTap: () => onChoose(true),
-                ),
-                _RailButton(
-                  label: 'Leave requests',
-                  icon: LucideIcons.logOut,
-                  selected: !directory,
-                  onTap: () => onChoose(false),
-                ),
-              ],
-            ),
+          _RailButton(
+            label: 'Businesses',
+            icon: LucideIcons.building2,
+            selected: directory,
+            onTap: () => onChoose(true),
+          ),
+          _RailButton(
+            label: 'Leave requests',
+            icon: LucideIcons.logOut,
+            selected: !directory,
+            onTap: () => onChoose(false),
           ),
           const Spacer(),
           const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          Padding(
-            padding: const EdgeInsets.all(Space.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  email ?? 'Signed in',
-                  style: theme.tiny,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: Space.sm),
-                ShadButton.outline(
-                  height: 48,
-                  leading: const Icon(LucideIcons.arrowLeft, size: 15),
-                  onPressed: onClose,
-                  child: const ButtonLabel('Back to the app'),
-                ),
-              ],
+          if (onClose case final VoidCallback onClose)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.sm),
+              child: _RailButton(
+                label: 'Back to the app',
+                icon: LucideIcons.arrowLeft,
+                selected: false,
+                onTap: onClose,
+              ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.md,
+              Space.sm,
+              Space.md,
+              Space.lg,
+            ),
+            child: _ConsoleAccountRow(session: session, onTap: onAccounts),
           ),
         ],
       ),
@@ -296,6 +311,80 @@ class _ConsoleRail extends StatelessWidget {
   }
 }
 
+/// The bottom of the rail: who is signed in, and the way to another account.
+///
+/// Same anatomy as the business sidebar's account row, so the two rails end the
+/// same way instead of one of them ending in a pair of boxed buttons.
+class _ConsoleAccountRow extends StatelessWidget {
+  const _ConsoleAccountRow({required this.session, required this.onTap});
+
+  final Session session;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onTap,
+      label: 'Switch account, ${session.account.email ?? 'signed in'}',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm,
+            vertical: Space.xs,
+          ),
+          decoration: ShapeDecoration(
+            color: state.hovered ? scheme.accent : null,
+            shape: AppTheme.squircle(
+              color: state.focused ? scheme.ring : const Color(0x00000000),
+              width: 2,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              InitialsAvatar(initials: session.initials),
+              const SizedBox(width: Space.sm + 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      session.account.email ?? 'Signed in',
+                      style: theme.bodyStrong,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text('Switch account', style: theme.tiny),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.xs),
+              Icon(
+                LucideIcons.chevronsUpDown,
+                size: 16,
+                color: scheme.mutedForeground,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One section in the rail.
+///
+/// The whole row is the target, the 3 px rule is the selection cue and the
+/// label starts at the same x on every row - the same anatomy as the business
+/// rail. A rail where each button is as wide as its own words reads as a pile
+/// of chips, not as navigation.
 class _RailButton extends StatelessWidget {
   const _RailButton({
     required this.label,
@@ -314,41 +403,68 @@ class _RailButton extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
 
-    return Semantics(
-      button: true,
-      selected: selected,
+    return AppPressable(
+      onTap: onTap,
       label: label,
-      child: ExcludeSemantics(
-        child: ShadButton.ghost(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: Space.md),
-          backgroundColor: selected ? scheme.secondary : null,
-          onPressed: onTap,
+      selected: selected,
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        final Color foreground = selected
+            ? scheme.secondaryForeground
+            : state.hovered
+            ? scheme.foreground
+            : scheme.mutedForeground;
+
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          constraints: const BoxConstraints(minHeight: 48),
+          margin: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: 9,
+          ),
+          decoration: ShapeDecoration(
+            color: selected
+                ? scheme.secondary
+                : state.hovered
+                ? scheme.accent
+                : null,
+            shape: AppTheme.squircle(
+              color: state.focused ? scheme.ring : const Color(0x00000000),
+              width: 2,
+            ),
+          ),
           child: Row(
             children: <Widget>[
-              Icon(
-                icon,
-                size: 17,
-                color: selected
-                    ? scheme.secondaryForeground
-                    : scheme.foreground,
+              AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                width: 3,
+                height: 16,
+                decoration: ShapeDecoration(
+                  color: selected ? scheme.primary : const Color(0x00000000),
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+                ),
               ),
+              const SizedBox(width: Space.sm + 1),
+              Icon(icon, size: 17, color: foreground),
               const SizedBox(width: Space.md - 2),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.start,
                   style: theme.body.copyWith(
+                    color: foreground,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

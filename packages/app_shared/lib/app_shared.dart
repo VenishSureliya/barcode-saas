@@ -5,6 +5,7 @@ export 'src/auth/account_dialog.dart';
 export 'src/auth/auth_gate.dart';
 export 'src/auth/auth_providers.dart';
 export 'src/auth/auth_repository.dart';
+export 'src/auth/linked_accounts.dart';
 export 'src/auth/session.dart';
 export 'src/auth/session_storage.dart';
 export 'src/backend.dart';
