@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 
 /// Placeholder shapes for content that has not arrived yet.
@@ -103,7 +104,10 @@ class SkeletonBox extends StatelessWidget {
       width: width,
       height: height,
       child: DecoratedBox(
-        decoration: BoxDecoration(color: base, borderRadius: shape),
+        decoration: ShapeDecoration(
+          color: base,
+          shape: AppTheme.squircle(radius: shape),
+        ),
       ),
     );
 
@@ -118,8 +122,8 @@ class SkeletonBox extends StatelessWidget {
         // screen.
         final double centre = -1.8 + 3.6 * animation.value;
         return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: shape,
+          decoration: ShapeDecoration(
+            shape: AppTheme.squircle(radius: shape),
             gradient: LinearGradient(
               begin: Alignment(centre - 0.7, 0),
               end: Alignment(centre + 0.7, 0),

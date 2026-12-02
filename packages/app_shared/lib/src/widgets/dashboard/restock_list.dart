@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
+import '../ui/app_surface.dart';
 import '../ui/skeleton.dart';
 
 /// How many restock tiles fit side by side at [width].
@@ -166,16 +167,15 @@ class _RestockTile extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Container(
+                AppSurface(
                   width: 28,
                   height: 28,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: empty
-                        ? scheme.destructive.withValues(alpha: 0.12)
-                        : scheme.muted,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  color: empty
+                      ? scheme.destructive.withValues(alpha: 0.12)
+                      : scheme.muted,
+                  borderColor: const Color(0x00000000),
+                  radius: BorderRadius.circular(8),
                   child: Icon(
                     empty ? LucideIcons.packageX : LucideIcons.package,
                     size: 14,
@@ -246,7 +246,7 @@ class _CoverMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        return ClipRRect(
+        return ClipRSuperellipse(
           borderRadius: const BorderRadius.all(Radius.circular(999)),
           child: Stack(
             children: <Widget>[

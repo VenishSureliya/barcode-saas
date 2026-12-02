@@ -9,6 +9,7 @@ import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
@@ -72,8 +73,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   }
 
   void _toast(String title, String message) {
-    ShadToaster.of(context)
-        .show(ShadToast(title: Text(title), description: Text(message)));
+    showAppToast(context, title: title, description: message);
   }
 
   Future<void> _record(Outlet outlet) async {

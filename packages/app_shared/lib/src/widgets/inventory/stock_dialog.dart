@@ -7,8 +7,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
+import '../ui/app_dialog.dart';
 import '../ui/button_label.dart';
-import '../ui/dialog_close_button.dart';
 import '../ui/field_semantics.dart';
 
 /// Opening stock, deliveries, returns and breakage for one product.
@@ -144,7 +144,7 @@ class _StockDialogState extends ConsumerState<StockDialog> {
           );
     final String unit = widget.product.unit;
 
-    return ShadDialog(
+    return AppDialog(
       title: Semantics(
         header: true,
         child: Text('Stock for ${widget.product.name}'),
@@ -152,14 +152,7 @@ class _StockDialogState extends ConsumerState<StockDialog> {
       description: const Text(
         'Stock is counted outlet by outlet. Every change is kept in the history.',
       ),
-      constraints: const BoxConstraints(maxWidth: 480),
-      closeIcon: const DialogCloseButton(),
-      closeIconPosition: ShadPosition.directional(
-        top: 8,
-        end: 8,
-        textDirection: Directionality.of(context),
-      ),
-      scrollable: true,
+      maxWidth: 480,
       actions: <Widget>[
         ShadButton.outline(
           height: 48,

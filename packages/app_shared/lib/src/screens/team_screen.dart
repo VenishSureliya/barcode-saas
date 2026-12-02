@@ -7,7 +7,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_surface.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/initials_avatar.dart';
@@ -158,9 +161,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
   }) {
     return showShadDialog<bool>(
       context: context,
-      builder: (BuildContext context) => ShadDialog.alert(
-        title: Text(title),
+      builder: (BuildContext context) => AppDialog(
+        title: Semantics(header: true, child: Text(title)),
         description: Text(body),
+        maxWidth: 420,
         actions: <Widget>[
           ShadButton.outline(
             height: 48,
@@ -179,8 +183,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
 
   void _toast(String title, String message) {
     if (!mounted) return;
-    ShadToaster.of(context)
-        .show(ShadToast(title: Text(title), description: Text(message)));
+    showAppToast(context, title: title, description: message);
   }
 
   @override
@@ -719,13 +722,9 @@ class _NewKey extends StatelessWidget {
       liveRegion: true,
       label: 'New key $code',
       child: ExcludeSemantics(
-        child: Container(
+        child: AppSurface(
           padding: const EdgeInsets.all(Space.md),
-          decoration: BoxDecoration(
-            color: theme.wash,
-            borderRadius: theme.radius,
-            border: Border.all(color: theme.colorScheme.border),
-          ),
+          color: theme.wash,
           child: Row(
             children: <Widget>[
               Expanded(

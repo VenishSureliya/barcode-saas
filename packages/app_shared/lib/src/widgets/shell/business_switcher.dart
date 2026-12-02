@@ -6,8 +6,8 @@ import '../../auth/session.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
+import '../ui/app_dialog.dart';
 import '../ui/app_pressable.dart';
-import '../ui/dialog_close_button.dart';
 
 /// The business in view, and the list of the others.
 ///
@@ -46,10 +46,9 @@ class BusinessSwitcher extends ConsumerWidget {
             horizontal: Space.sm,
             vertical: Space.xs,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
-            borderRadius: theme.radius,
-            border: Border.all(
+            shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
               width: 2,
             ),
@@ -85,16 +84,10 @@ class BusinessSwitcher extends ConsumerWidget {
   Future<void> _open(BuildContext context, WidgetRef ref) {
     return showShadDialog<void>(
       context: context,
-      builder: (BuildContext context) => ShadDialog(
+      builder: (BuildContext context) => AppDialog(
         title: Semantics(header: true, child: const Text('Your businesses')),
         description: const Text('Choose where you want to work.'),
-        constraints: const BoxConstraints(maxWidth: 420),
-        closeIcon: const DialogCloseButton(),
-        closeIconPosition: ShadPosition.directional(
-          top: 8,
-          end: 8,
-          textDirection: Directionality.of(context),
-        ),
+        maxWidth: 420,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -139,14 +132,13 @@ class _BusinessRow extends ConsumerWidget {
             horizontal: Space.md,
             vertical: Space.sm,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: selected
                 ? scheme.secondary
                 : state.hovered
                 ? scheme.accent
                 : null,
-            borderRadius: theme.radius,
-            border: Border.all(color: scheme.border),
+            shape: AppTheme.squircle(color: scheme.border),
           ),
           child: Row(
             children: <Widget>[

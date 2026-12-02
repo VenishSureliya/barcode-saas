@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import 'app_panel.dart';
+import 'app_surface.dart';
 import 'skeleton.dart';
 
 /// One number, its label, and the line of context that makes it mean
@@ -40,11 +41,9 @@ class StatTile extends StatelessWidget {
     return Semantics(
       label: memo == null ? '$label, $value' : '$label, $value, $memo',
       child: ExcludeSemantics(
-        child: ShadCard(
+        child: AppSurface(
           padding: const EdgeInsets.all(18),
-          backgroundColor: tone == PanelTone.wash ? theme.wash : null,
-          rowMainAxisSize: MainAxisSize.max,
-          columnCrossAxisAlignment: CrossAxisAlignment.stretch,
+          color: tone == PanelTone.wash ? theme.wash : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -84,11 +83,9 @@ class StatTileSkeleton extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return ExcludeSemantics(
-      child: ShadCard(
+      child: AppSurface(
         padding: const EdgeInsets.all(18),
-        backgroundColor: tone == PanelTone.wash ? theme.wash : null,
-        rowMainAxisSize: MainAxisSize.max,
-        columnCrossAxisAlignment: CrossAxisAlignment.stretch,
+        color: tone == PanelTone.wash ? theme.wash : null,
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

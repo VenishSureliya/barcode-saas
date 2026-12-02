@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../ui/app_surface.dart';
 import '../ui/skeleton.dart';
 
 /// What happened, who did it, and when - in one chronological list.
@@ -110,14 +111,13 @@ class _ActivityRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
+              AppSurface(
                 width: 30,
                 height: 30,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: scheme.muted,
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                color: scheme.muted,
+                borderColor: const Color(0x00000000),
+                radius: BorderRadius.circular(8),
                 child: Icon(
                   _icon(event.action),
                   size: 15,

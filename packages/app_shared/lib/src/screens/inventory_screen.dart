@@ -8,10 +8,11 @@ import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/inventory/stock_dialog.dart';
+import '../widgets/ui/app_dialog.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
-import '../widgets/ui/dialog_close_button.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/skeleton.dart';
@@ -160,8 +161,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     required String title,
     required String message,
   }) {
-    ShadToaster.of(context)
-        .show(ShadToast(title: Text(title), description: Text(message)));
+    showAppToast(context, title: title, description: message);
   }
 }
 
@@ -945,7 +945,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         _openingOutletId ?? (outlets.length == 1 ? outlets.first.id : null);
     final bool takesOpening = owner && creating && outlets.isNotEmpty;
 
-    return ShadDialog(
+    return AppDialog(
       title: Semantics(
         header: true,
         child: Text(creating ? 'Add a product' : 'Edit product'),
@@ -956,14 +956,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                   'outlet.'
             : 'An owner has to approve this before it takes effect.',
       ),
-      constraints: const BoxConstraints(maxWidth: 460),
-      closeIcon: const DialogCloseButton(),
-      closeIconPosition: ShadPosition.directional(
-        top: 8,
-        end: 8,
-        textDirection: Directionality.of(context),
-      ),
-      scrollable: true,
+      maxWidth: 460,
       actions: <Widget>[
         ShadButton.outline(
           height: 48,

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'app_surface.dart';
 import 'skeleton.dart';
 
 /// How much attention a panel should take.
@@ -67,11 +68,9 @@ class AppPanel extends StatelessWidget {
       ],
     );
 
-    return ShadCard(
+    return AppSurface(
       padding: padding,
-      backgroundColor: tone == PanelTone.wash ? theme.wash : null,
-      rowMainAxisSize: MainAxisSize.max,
-      columnCrossAxisAlignment: CrossAxisAlignment.stretch,
+      color: tone == PanelTone.wash ? theme.wash : null,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           // A title, its subtitle and a pair of buttons cannot share one line
@@ -141,10 +140,8 @@ class AppPanelSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return ShadCard(
+    return AppSurface(
       padding: padding,
-      rowMainAxisSize: MainAxisSize.max,
-      columnCrossAxisAlignment: CrossAxisAlignment.stretch,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
