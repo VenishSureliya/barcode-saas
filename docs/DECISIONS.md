@@ -91,6 +91,14 @@ iOS supports neither: Ad Hoc profiles expire in 12 months and Apple 2.5.2 forbid
 self-update. iOS distribution means TestFlight or Business Manager, a Mac and a $99/yr
 account.
 
+Only the newest APK is published, so a phone that skipped several releases still installs
+once. `latest.json` carries a short `releases` history built from the recent tags, and the
+prompt lists every note newer than the installed build, so that one install explains what
+was missed. On an unmetered link the APK is fetched ahead of the tap ("Preparing"), so
+Install goes straight to Android's installer; on mobile data it waits for the tap. A
+skipped release is never patched separately - the APK is the catch-up, then patches resume
+from that version.
+
 ---
 
 ## 4. Layering: pure domain, shared UI, thin shells

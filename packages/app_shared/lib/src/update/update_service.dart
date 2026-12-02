@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../providers/app_providers.dart';
 import 'app_installer.dart';
+import 'network_guard.dart';
 
 /// One check: what is installed now, and the newer manifest if there is one.
 class UpdateCheck {
@@ -96,6 +98,9 @@ enum UpdatePhase {
   upToDate,
   available,
   downloading,
+
+  /// Downloaded and verified, waiting for the person to tap Install.
+  ready,
   installing,
   failed,
 }
@@ -107,6 +112,7 @@ class UpdateStatus {
     this.manifest,
     this.progress = 0,
     this.message,
+    this.background = false,
   });
 
   final UpdatePhase phase;
@@ -114,6 +120,10 @@ class UpdateStatus {
   final UpdateManifest? manifest;
   final double progress;
   final String? message;
+
+  /// True while the APK is being fetched ahead of the person's tap, so the
+  /// wording can promise that nothing is being held up.
+  final bool background;
 
   bool get isBusy =>
       phase == UpdatePhase.checking ||
@@ -138,11 +148,20 @@ final Provider<UpdateService?> updateServiceProvider = Provider<UpdateService?>(
 final NotifierProvider<UpdateController, UpdateStatus> updateStatusProvider =
     NotifierProvider<UpdateController, UpdateStatus>(UpdateController.new);
 
+/// Whether a background download may run. Injected so a test can answer
+/// "Wi-Fi" or "mobile data" without touching the host's interfaces.
+final Provider<Future<bool> Function()> onWifiProvider =
+    Provider<Future<bool> Function()>((Ref ref) => isOnUnmeteredLink);
+
 class UpdateController extends Notifier<UpdateStatus> {
   /// Set when Android sent the person to grant install permission. Coming back
   /// to the app retries automatically with the same file, so the grant is the
   /// only tap the person has to make.
   String? _pendingPath;
+
+  /// The APK this session already downloaded and verified, and its version.
+  String? _readyPath;
+  int? _readyCode;
 
   @override
   UpdateStatus build() => UpdateStatus(
@@ -164,13 +183,33 @@ class UpdateController extends Notifier<UpdateStatus> {
     state = UpdateStatus(phase: UpdatePhase.checking, current: state.current);
     try {
       final UpdateCheck result = await service.check();
+      final UpdateManifest? manifest = result.latest;
+      if (manifest == null) {
+        _readyPath = null;
+        _readyCode = null;
+        state = UpdateStatus(
+          phase: UpdatePhase.upToDate,
+          current: result.current,
+        );
+        return;
+      }
+      if (_readyPath != null && _readyCode == manifest.versionCode) {
+        state = UpdateStatus(
+          phase: UpdatePhase.ready,
+          current: result.current,
+          manifest: manifest,
+          progress: 1,
+        );
+        return;
+      }
       state = UpdateStatus(
-        phase: result.latest == null
-            ? UpdatePhase.upToDate
-            : UpdatePhase.available,
+        phase: UpdatePhase.available,
         current: result.current,
-        manifest: result.latest,
+        manifest: manifest,
       );
+      // Fetch it now if the link is free, so the person's tap goes straight to
+      // Android's installer. On mobile data this waits for the tap instead.
+      unawaited(prefetch());
     } on UpdateFailure catch (failure) {
       state = UpdateStatus(
         phase: UpdatePhase.failed,
@@ -193,10 +232,100 @@ class UpdateController extends Notifier<UpdateStatus> {
     }
   }
 
+  /// Downloads the pending APK ahead of the tap, but only on an unmetered
+  /// link. Safe to call whenever: it does nothing unless an update is waiting
+  /// and nothing of the same version is ready.
+  Future<void> prefetch() async {
+    final UpdateService? service = _service;
+    final UpdateManifest? manifest = state.manifest;
+    if (service == null || manifest == null) return;
+    if (state.phase != UpdatePhase.available) return;
+    if (_readyPath != null && _readyCode == manifest.versionCode) return;
+
+    if (!await ref.read(onWifiProvider)()) return;
+    if (!ref.mounted) return;
+    if (state.phase != UpdatePhase.available ||
+        state.manifest?.versionCode != manifest.versionCode) {
+      return;
+    }
+
+    state = UpdateStatus(
+      phase: UpdatePhase.downloading,
+      current: state.current,
+      manifest: manifest,
+      background: true,
+    );
+    try {
+      final String path = await service.download(
+        manifest,
+        onProgress: (double progress) {
+          if (!ref.mounted) return;
+          if (state.phase != UpdatePhase.downloading) return;
+          if (state.manifest?.versionCode != manifest.versionCode) return;
+          state = UpdateStatus(
+            phase: UpdatePhase.downloading,
+            current: state.current,
+            manifest: manifest,
+            progress: progress,
+            background: true,
+          );
+        },
+      );
+      if (!ref.mounted) return;
+      if (state.manifest?.versionCode != manifest.versionCode) return;
+      _readyPath = path;
+      _readyCode = manifest.versionCode;
+      state = UpdateStatus(
+        phase: UpdatePhase.ready,
+        current: state.current,
+        manifest: manifest,
+        progress: 1,
+      );
+    } on Exception {
+      if (!ref.mounted) return;
+      if (state.manifest?.versionCode != manifest.versionCode) return;
+      // Quietly put the button back: the person can still tap Download and see
+      // the real reason there.
+      state = UpdateStatus(
+        phase: UpdatePhase.available,
+        current: state.current,
+        manifest: manifest,
+      );
+    }
+  }
+
   Future<void> install() async {
     final UpdateService? service = _service;
     final UpdateManifest? manifest = state.manifest;
     if (service == null || manifest == null || state.isBusy) return;
+
+    // Already fetched while the person was reading: go straight to Android.
+    final String? ready = _readyPath;
+    if (ready != null && _readyCode == manifest.versionCode) {
+      state = UpdateStatus(
+        phase: UpdatePhase.installing,
+        current: state.current,
+        manifest: manifest,
+        progress: 1,
+      );
+      try {
+        await _handOff(service, manifest, ready);
+      } on PlatformException catch (failure) {
+        // The cached file may have been cleared; let the next tap download it.
+        _readyPath = null;
+        _readyCode = null;
+        _failed(
+          failure.message ?? 'Android could not open the installer.',
+          manifest,
+        );
+      } on MissingPluginException {
+        _failed(
+          'This build has no updater channel, so it cannot install.',
+          manifest,
+        );
+      }
+      return;
+    }
 
     state = UpdateStatus(
       phase: UpdatePhase.downloading,

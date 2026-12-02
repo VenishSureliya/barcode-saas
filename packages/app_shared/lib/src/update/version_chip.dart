@@ -36,11 +36,15 @@ class VersionChip extends ConsumerWidget {
     final Color surface = dark
         ? BrandColor.amberSurfaceOnDark
         : BrandColor.amberSurface;
-    final String label = status.phase == UpdatePhase.downloading
-        ? 'Downloading ${(status.progress * 100).round()}%'
-        : status.phase == UpdatePhase.installing
-        ? 'Installing...'
-        : 'Update available';
+    final String label = switch (status.phase) {
+      UpdatePhase.downloading =>
+        status.background
+            ? 'Preparing ${(status.progress * 100).round()}%'
+            : 'Downloading ${(status.progress * 100).round()}%',
+      UpdatePhase.ready => 'Install update',
+      UpdatePhase.installing => 'Installing...',
+      _ => 'Update available',
+    };
 
     return AppPressable(
       onTap: () => ref.read(updateStatusProvider.notifier).install(),

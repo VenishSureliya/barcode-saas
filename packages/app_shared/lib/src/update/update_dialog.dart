@@ -47,6 +47,9 @@ class UpdateCard extends ConsumerWidget {
     final UpdateController controller = ref.read(updateStatusProvider.notifier);
     final UpdateManifest? manifest = status.manifest;
     final String line = _statusLine(status);
+    final List<ReleaseNote> pending =
+        manifest?.notesSince(status.current?.code ?? 0) ??
+        const <ReleaseNote>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,9 +90,38 @@ class UpdateCard extends ConsumerWidget {
         ],
         if (manifest != null &&
             status.phase != UpdatePhase.installing) ...<Widget>[
-          if (manifest.notes.isNotEmpty) ...<Widget>[
+          if (pending.isNotEmpty) ...<Widget>[
             const SizedBox(height: Space.sm),
-            Text(manifest.notes, style: theme.tiny),
+            if (pending.length > 1) ...<Widget>[
+              Text(
+                '${pending.length} updates in this install',
+                style: theme.bodyStrong,
+              ),
+              const SizedBox(height: Space.xs),
+            ],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.sm,
+              children: <Widget>[
+                for (final ReleaseNote note in pending)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: <Widget>[
+                      if (pending.length > 1)
+                        Text(
+                          note.label,
+                          style: theme.tiny.copyWith(
+                            color: scheme.mutedForeground,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      if (note.notes.isNotEmpty)
+                        Text(note.notes, style: theme.tiny),
+                    ],
+                  ),
+              ],
+            ),
           ],
           if (status.phase == UpdatePhase.downloading) ...<Widget>[
             const SizedBox(height: Space.sm),
@@ -107,6 +139,8 @@ class UpdateCard extends ConsumerWidget {
             child: ButtonLabel(
               status.phase == UpdatePhase.downloading
                   ? 'Downloading ${(status.progress * 100).round()}%'
+                  : status.phase == UpdatePhase.ready
+                  ? 'Install update'
                   : 'Download and install',
             ),
           ),
@@ -126,7 +160,12 @@ class UpdateCard extends ConsumerWidget {
         status.message ??
             'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
                 ' is ready$weight',
-      UpdatePhase.downloading => 'Downloading, do not close the app.',
+      UpdatePhase.downloading =>
+        status.background
+            ? 'Downloading in the background, so Install is one tap.'
+            : 'Downloading, do not close the app.',
+      UpdatePhase.ready =>
+        'Ready to install$weight. You can keep using the app.',
       UpdatePhase.installing => status.message ?? 'Android is installing it.',
       UpdatePhase.failed => status.message ?? 'Could not check for updates.',
     };
@@ -191,7 +230,13 @@ class _UpdateWatcherState extends ConsumerState<UpdateWatcher>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(updateStatusProvider.notifier).resumeInstall();
+      final UpdateController controller = ref.read(
+        updateStatusProvider.notifier,
+      );
+      controller.resumeInstall();
+      // Wi-Fi may have appeared while the app was in the background, so the
+      // download that waited for it can start now.
+      controller.prefetch();
     }
   }
 

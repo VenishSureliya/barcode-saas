@@ -61,5 +61,97 @@ void main() {
         isEmpty,
       );
     });
+
+    test('a skipped version sees every newer release, newest first', () {
+      final UpdateManifest manifest = UpdateManifest.fromJson(
+        valid()
+          ..['versionCode'] = 12
+          ..['releases'] = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 9,
+              'notes': 'Nine',
+            },
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 10,
+              'notes': 'Ten',
+            },
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 11,
+              'notes': 'Eleven',
+            },
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 12,
+              'notes': 'Twelve',
+            },
+          ],
+      );
+
+      expect(
+        manifest.notesSince(10).map((ReleaseNote n) => n.versionCode),
+        <int>[12, 11],
+      );
+      expect(manifest.notesSince(11).single.label, '0.1.0+12');
+      // The manifest's own note describes its own version.
+      expect(manifest.notesSince(11).single.notes, 'Faster scanning');
+      expect(manifest.notesSince(12), isEmpty);
+    });
+
+    test('a manifest without a history still describes itself', () {
+      final UpdateManifest manifest = UpdateManifest.fromJson(valid());
+
+      final List<ReleaseNote> pending = manifest.notesSince(3);
+      expect(pending.single.label, '0.1.0+4');
+      expect(pending.single.notes, 'Faster scanning');
+      expect(manifest.notesSince(4), isEmpty);
+    });
+
+    test('one malformed history entry does not reject the update', () {
+      final UpdateManifest manifest = UpdateManifest.fromJson(
+        valid()
+          ..['versionCode'] = 12
+          ..['releases'] = <Object?>[
+            <String, dynamic>{'notes': 'No version code'},
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 10,
+              'notes': 'Ten',
+            },
+            'not an object',
+          ],
+      );
+
+      expect(
+        manifest.notesSince(8).map((ReleaseNote n) => n.versionCode),
+        <int>[12, 10],
+      );
+    });
+
+    test('a tag ahead of the manifest is not claimed by its APK', () {
+      final UpdateManifest manifest = UpdateManifest.fromJson(
+        valid()
+          ..['versionCode'] = 12
+          ..['releases'] = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 11,
+              'notes': 'Eleven',
+            },
+            <String, dynamic>{
+              'versionName': '0.1.0',
+              'versionCode': 13,
+              'notes': 'Thirteen never shipped',
+            },
+          ],
+      );
+
+      expect(
+        manifest.notesSince(10).map((ReleaseNote n) => n.versionCode),
+        <int>[12, 11],
+      );
+    });
   });
 }

@@ -121,6 +121,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a pre-download says Preparing and still ignores taps', (
+    WidgetTester tester,
+  ) async {
+    final _FixedController controller = _FixedController(
+      const UpdateStatus(
+        phase: UpdatePhase.downloading,
+        current: InstalledVersion(name: '0.1.0', code: 4),
+        manifest: _manifest,
+        progress: 0.2,
+        background: true,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [updateStatusProvider.overrideWith(() => controller)],
+        child: ShadApp(
+          theme: AppTheme.light(),
+          home: const Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 160, child: VersionChip()),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Preparing 20%'), findsOneWidget);
+    await tester.tap(find.text('Preparing 20%'));
+    await tester.pump();
+    expect(controller.installs, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders nothing where no updater is configured', (
     WidgetTester tester,
   ) async {
