@@ -60,8 +60,20 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
   Future<void> _signOut() async {
     if (_busy) return;
     setState(() => _busy = true);
-    await ref.read(linkedAccountsProvider.notifier).signOutCurrent();
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await ref.read(linkedAccountsProvider.notifier).signOutCurrent();
+      if (mounted) Navigator.of(context).pop();
+    } on Object {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'Still signed in',
+        description: 'The device could not forget this account. Try again.',
+        destructive: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _add() {

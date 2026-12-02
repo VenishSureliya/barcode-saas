@@ -234,7 +234,14 @@ class LinkedAccounts extends AsyncNotifier<List<LinkedAccount>> {
     try {
       await _sessions.recover(account.sessionJson);
     } on AuthException catch (error) {
-      if (_isDeadToken(error)) await forget(account.userId);
+      if (_isDeadToken(error)) {
+        // The entry is unusable; drop it if the device lets us write.
+        try {
+          await forget(account.userId);
+        } on Object {
+          // Still report the switch failure, not the write failure.
+        }
+      }
       throw AccountSwitchFailure(_switchingMessage(error, account));
     } on Object {
       throw const AccountSwitchFailure(
