@@ -18,6 +18,7 @@ dependencies:
   http: ^1.2.0
   lucide_icons_flutter: ^4.0.5
   shadcn_ui: ^0.61.2
+  shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
 
 dev_dependencies:

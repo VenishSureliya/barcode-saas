@@ -240,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Your account'), findsOneWidget);
+    expect(find.text('Accounts'), findsOneWidget);
     expect(find.bySemanticsLabel('Close'), findsOneWidget);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     // The modal barrier is a full-screen dismiss target with no name, so the

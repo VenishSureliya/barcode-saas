@@ -68,12 +68,14 @@ tenants; cross-tenant reads exist only as `admin_*` functions that check the tab
 write an `audit_event` before returning. A client can learn one thing about it:
 `am_i_platform_admin()` for itself.
 
-The first developer is seeded by hand, once, after their account exists:
+The developer account is `dev@stocklyshop.in`. It is created in Auth first, then
+`20261202120000_developer_account.sql` gives it a profile name, the
+`platform_admins` row, and takes the grant away from the owner's everyday login:
 
 ```sql
 insert into public.platform_admins (user_id)
-select id from auth.users where email = 'you@example.com'
-on conflict do nothing;
+select id from auth.users where email = 'dev@stocklyshop.in'
+on conflict (user_id) do nothing;
 ```
 
 There is no second way in: the table has RLS on and no policy, and no function grants
