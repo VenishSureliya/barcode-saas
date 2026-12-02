@@ -145,9 +145,35 @@ full on every release, so the URL never changes:
   "apkUrl": "https://stockly-releases.pages.dev/stockly.apk",
   "sha256": "<hex digest>",
   "sizeBytes": 17720902,
-  "notes": "Adds purchase orders"
+  "notes": "Adds purchase orders",
+  "releases": [
+    {
+      "versionName": "0.4.1",
+      "versionCode": 41,
+      "notes": "Fixes the scanner on Android 13"
+    },
+    {
+      "versionName": "0.4.2",
+      "versionCode": 42,
+      "notes": "Adds purchase orders"
+    }
+  ]
 }
 ```
+
+Only the newest APK is published, so nothing piles up. A phone that ignored three
+prompts still downloads and installs **once**; that file already contains every
+change. `releases` is what lets the prompt say so: the release job builds it from
+the recent `app-v*` tags (last 12), and the app lists every note newer than the
+installed build ("3 updates in this install"). A manifest without it still works
+and simply shows its own `notes`.
+
+The check runs once per launch. On an unmetered link (Wi-Fi, wired) the APK is
+downloaded ahead of the tap, so Install goes straight to Android's installer; on
+mobile data it waits for the tap. Dismissing the prompt hides it for that
+session only - the next launch asks again, and the amber chip stays available.
+A release that a phone skipped is never patched separately: installing the
+current APK is the catch-up, and patches resume from that release.
 
 The app checks on launch and from "Check for updates" in the account panel, compares
 `versionCode`, streams the download, verifies SHA-256 and discards anything that does not
@@ -157,6 +183,24 @@ header and the sidebar; the moment a newer one is published it turns into an amb
 Android itself refuses an APK signed with a
 different key, so a hijacked download cannot replace the app. It needs
 `REQUEST_INSTALL_PACKAGES` and a one-time "Install unknown apps" permission.
+
+### Permissions
+
+The app declares `INTERNET` and `REQUEST_INSTALL_PACKAGES`. It has no camera,
+microphone, location, storage or notification permission: scanning comes from a
+keyboard-wedge gun, and nothing posts a notification.
+
+The one grant a person must give is Android's per-app "Install unknown apps"
+switch, which is what lets GStock update itself. On the first launch of a build,
+`PermissionGate` shows a rationale sheet once and then opens that screen; the ids
+already asked are stored under `gstock.permissions.v1` in `shared_preferences`,
+so "Not now" is not repeated. A build that adds an entry to
+`AppPermission.required` is asked for it once, on the first launch after that
+build is installed.
+
+A new permission is a manifest change, so it can never arrive as a Shorebird
+patch - it needs a full tag and APK. The native half of the channel
+(`app/permissions`) is in `MainActivity`; the Dart half is `PermissionGate`.
 
 ### Signing
 

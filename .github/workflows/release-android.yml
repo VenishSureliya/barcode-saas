@@ -130,16 +130,44 @@ jobs:
           TAG: ${{ github.ref_name }}
           APK_URL: https://stockly-releases.pages.dev/stockly.apk
         run: |
-          # checkout leaves the tag as a bare commit, so fetch the tag object
-          # itself: its message is the release note the phone displays.
-          git fetch --no-tags --force --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          # checkout leaves the tag as a bare commit, so fetch the tag objects:
+          # the current tag's message is the release note, and the recent tags
+          # become the history a phone that skipped versions is shown.
+          git fetch --no-tags --force --depth=1 origin "+refs/tags/*:refs/tags/*"
           mkdir -p dist
           cp apps/mobile/build/app/outputs/flutter-apk/app-release.apk dist/stockly.apk
           export NOTES="$(git tag -l --format='%(contents)' "$TAG")"
           python3 - <<'PY'
-          import hashlib, json, os, pathlib
+          import hashlib, json, os, pathlib, re, subprocess
 
           apk = pathlib.Path("dist/stockly.apk")
+
+          # One line per release, newest last: a phone several versions behind
+          # is shown every change in the single APK it is about to install.
+          releases = []
+          for tag in subprocess.check_output(
+              ["git", "tag", "-l", "app-v*"], text=True
+          ).split():
+              match = re.fullmatch(r"app-v(.+)\+(\d+)", tag)
+              if not match:
+                  continue
+              releases.append({
+                  "versionName": match.group(1),
+                  "versionCode": int(match.group(2)),
+                  "notes": subprocess.check_output(
+                      ["git", "tag", "-l", "--format=%(contents)", tag],
+                      text=True,
+                  ).strip(),
+              })
+          # A tag pushed for a build that never shipped cannot be inside this
+          # APK, so it must not be advertised as part of the install either.
+          releases = [
+              release for release in releases
+              if release["versionCode"] <= int(os.environ["VERSION_CODE"])
+          ]
+          releases.sort(key=lambda release: release["versionCode"])
+          releases = releases[-12:]
+
           manifest = {
               "versionName": os.environ["VERSION_NAME"],
               "versionCode": int(os.environ["VERSION_CODE"]),
@@ -148,6 +176,7 @@ jobs:
               "sizeBytes": apk.stat().st_size,
               "notes": os.environ.get("NOTES", "").strip()
                        or "GStock %s" % os.environ["VERSION_NAME"],
+              "releases": releases,
           }
           pathlib.Path("dist/latest.json").write_text(json.dumps(manifest, indent=2))
           print(json.dumps(manifest, indent=2))

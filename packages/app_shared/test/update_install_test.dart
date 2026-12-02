@@ -37,9 +37,13 @@ void main() {
   final List<int> bytes = List<int>.generate(512, (int i) => i % 251);
 
   late Directory cache;
+  int apkRequests = 0;
+  bool failApk = false;
 
   setUp(() async {
     cache = await Directory.systemTemp.createTemp('install-test');
+    apkRequests = 0;
+    failApk = false;
   });
   tearDown(() async {
     if (cache.existsSync()) await cache.delete(recursive: true);
@@ -57,11 +61,13 @@ void main() {
         200,
       );
     }
+    apkRequests++;
+    if (failApk) return http.Response('no', 500);
     return http.Response.bytes(bytes, 200);
   });
 
   Future<(ProviderContainer, UpdateController, _ScriptedInstaller)>
-  controllerWith(List<InstallOutcome> outcomes) async {
+  controllerWith(List<InstallOutcome> outcomes, {bool onWifi = false}) async {
     final _ScriptedInstaller installer = _ScriptedInstaller(
       directory: cache.path,
       outcomes: outcomes,
@@ -72,7 +78,10 @@ void main() {
       client: client(),
     );
     final ProviderContainer container = ProviderContainer(
-      overrides: [updateServiceProvider.overrideWithValue(service)],
+      overrides: [
+        updateServiceProvider.overrideWithValue(service),
+        onWifiProvider.overrideWithValue(() async => onWifi),
+      ],
     );
     addTearDown(() {
       service.close();
@@ -83,6 +92,14 @@ void main() {
     );
     await controller.check();
     return (container, controller, installer);
+  }
+
+  Future<void> waitUntil(bool Function() done, String what) async {
+    for (int i = 0; i < 500; i++) {
+      if (done()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    fail('timed out waiting for $what');
   }
 
   test('a blocked install asks for the grant and finishes on return', () async {
@@ -141,5 +158,78 @@ void main() {
 
     expect(container.read(updateStatusProvider).phase, UpdatePhase.available);
     expect(installer.calls, isEmpty);
+  });
+
+  test(
+    'on Wi-Fi it fetches ahead, so Install needs no second download',
+    () async {
+      final (
+        ProviderContainer container,
+        UpdateController controller,
+        _ScriptedInstaller installer,
+      ) = await controllerWith(<InstallOutcome>[
+        InstallOutcome.launched,
+      ], onWifi: true);
+
+      await waitUntil(
+        () => container.read(updateStatusProvider).phase == UpdatePhase.ready,
+        'the pre-download',
+      );
+      final UpdateStatus ready = container.read(updateStatusProvider);
+      expect(ready.background, isFalse);
+      expect(apkRequests, 1);
+
+      await controller.install();
+
+      expect(apkRequests, 1, reason: 'the ready file must be reused');
+      expect(installer.calls, hasLength(1));
+      expect(
+        container.read(updateStatusProvider).message,
+        contains('system dialog'),
+      );
+    },
+  );
+
+  test('on mobile data it waits for the tap', () async {
+    final (
+      ProviderContainer container,
+      UpdateController controller,
+      _ScriptedInstaller installer,
+    ) = await controllerWith(<InstallOutcome>[
+      InstallOutcome.launched,
+    ]);
+
+    expect(container.read(updateStatusProvider).phase, UpdatePhase.available);
+    expect(apkRequests, 0);
+
+    await controller.install();
+
+    expect(apkRequests, 1);
+    expect(installer.calls, hasLength(1));
+  });
+
+  test('a failed pre-download puts the download button back', () async {
+    failApk = true;
+    final (
+      ProviderContainer container,
+      UpdateController controller,
+      _ScriptedInstaller installer,
+    ) = await controllerWith(<InstallOutcome>[
+      InstallOutcome.launched,
+    ], onWifi: true);
+
+    await waitUntil(
+      () =>
+          apkRequests == 1 &&
+          container.read(updateStatusProvider).phase == UpdatePhase.available,
+      'the failed pre-download',
+    );
+    expect(apkRequests, 1);
+
+    failApk = false;
+    await controller.install();
+
+    expect(apkRequests, 2);
+    expect(installer.calls, hasLength(1));
   });
 }

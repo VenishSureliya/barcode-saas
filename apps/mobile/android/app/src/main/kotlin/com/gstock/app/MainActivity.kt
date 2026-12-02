@@ -12,11 +12,13 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 /**
- * The native half of the in-app updater: read the installed version, hand Dart
- * a cache directory, and open Android's installer for a verified APK.
+ * The native half of the in-app updater and of the startup permission sheet:
+ * read the installed version, hand Dart a cache directory, open Android's
+ * installer for a verified APK, and report or request the one grant updates
+ * need.
  *
- * A method channel rather than a plugin: it is three calls, and the Android
- * install intent stays in the one place that can grant it.
+ * Method channels rather than plugins: a handful of calls, and the Android
+ * screens stay in the one place that can open them.
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -30,6 +32,47 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // The startup permission sheet. One permission exists today: allowing
+        // this app to install its own updates. It lives in Settings rather
+        // than in a runtime dialog, so "request" opens that screen and
+        // returns; the next "status" read is the authoritative answer.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app/permissions")
+            .setMethodCallHandler { call, result ->
+                val id = call.argument<String>("id").orEmpty()
+                when (call.method) {
+                    "status" -> result.success(permissionStatus(id))
+                    "request" -> {
+                        try {
+                            openPermission(id)
+                        } catch (_: Exception) {
+                            // No settings screen on this shell; the update flow
+                            // still asks in context when one is waiting.
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /**
+     * Android 8 replaced the global "unknown sources" switch with a per-app
+     * grant. Before that the installer handles it without asking us, so the
+     * permission counts as granted.
+     */
+    private fun canInstallUpdates(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+
+    private fun permissionStatus(id: String): String = when (id) {
+        "installUpdates" -> if (canInstallUpdates()) "granted" else "denied"
+        else -> "unsupported"
+    }
+
+    private fun openPermission(id: String) {
+        if (id == "installUpdates" && !canInstallUpdates()) {
+            openInstallPermissionSettings()
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -55,11 +98,9 @@ class MainActivity : FlutterActivity() {
             return
         }
 
-        // API 26 replaced the global "unknown sources" switch with a per-app
-        // grant; before that the installer handles it without asking us.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !packageManager.canRequestPackageInstalls()
-        ) {
+        // The same grant the startup sheet asks for. If it is missing, send the
+        // person there once and retry from Dart when they come back.
+        if (!canInstallUpdates()) {
             // Reply first: the settings screen takes focus immediately.
             result.success("permission")
             openInstallPermissionSettings()
