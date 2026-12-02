@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       notes:
-        description: 'What changed, shown in the Shorebird console'
+        description: 'What changed, recorded in the job summary'
         required: false
         type: string
       dry_run:
@@ -94,11 +94,8 @@ jobs:
           # R8 pass renames classes differently on a different machine (Windows
           # and a local JDK gave 7,725 breaking differences for an unchanged
           # checkout), and Shorebird refuses that patch. Never patch locally.
-          extra=()
-          if [ "$DRY_RUN" = "true" ]; then extra+=(--dry-run); fi
-          # The note is what the Shorebird console shows next to the patch, so a
-          # deployment record is readable weeks later.
-          if [ -n "$NOTES" ]; then extra+=(--notes "$NOTES"); fi
+          extra=""
+          if [ "$DRY_RUN" = "true" ]; then extra="--dry-run"; fi
 
           # The Dart defines must match the release exactly or the patch would
           # talk to a different project; --allow-build-flag-diffs stays off.
@@ -108,13 +105,14 @@ jobs:
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define=UPDATE_MANIFEST_URL="$MANIFEST_URL" \
-            "${extra[@]}"
+            $extra
 
       - name: Write the result to the job summary
         if: success()
         env:
           VERSION: ${{ inputs.release_version }}
           DRY_RUN: ${{ inputs.dry_run }}
+          NOTES: ${{ inputs.notes }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             echo "Dry run for $VERSION passed: the patch matches the release." >> "$GITHUB_STEP_SUMMARY"
@@ -124,4 +122,9 @@ jobs:
               echo ""
               echo "It applies on the launch after the one that downloads it."
             } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # `shorebird patch` has no note flag; keep the deployment record here.
+          if [ -n "$NOTES" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Notes: $NOTES" >> "$GITHUB_STEP_SUMMARY"
           fi
