@@ -232,7 +232,10 @@ final FutureProvider<bool> amIPlatformAdminProvider = FutureProvider<bool>((
 
 final FutureProvider<List<BusinessDirectoryEntry>> developerDirectoryProvider =
     FutureProvider<List<BusinessDirectoryEntry>>((Ref ref) async {
-      if (!ref.watch(amIPlatformAdminProvider).value.orFalse) {
+      // Await the answer instead of reading the last one: while an account is
+      // being switched the answer is still loading, and a non-developer's new
+      // token must not be used with the previous account's "yes".
+      if (!await ref.watch(amIPlatformAdminProvider.future)) {
         return const <BusinessDirectoryEntry>[];
       }
       return ref.watch(tenancyRepositoryProvider).developerDirectory();
@@ -240,15 +243,11 @@ final FutureProvider<List<BusinessDirectoryEntry>> developerDirectoryProvider =
 
 final FutureProvider<List<LeaveRequest>> developerLeaveQueueProvider =
     FutureProvider<List<LeaveRequest>>((Ref ref) async {
-      if (!ref.watch(amIPlatformAdminProvider).value.orFalse) {
+      if (!await ref.watch(amIPlatformAdminProvider.future)) {
         return const <LeaveRequest>[];
       }
       return ref.watch(tenancyRepositoryProvider).developerLeaveQueue();
     });
-
-extension on bool? {
-  bool get orFalse => this ?? false;
-}
 
 /// Reloads every business-scoped read. Called after a write, so the screens
 /// show what the database now holds instead of an optimistic guess.
