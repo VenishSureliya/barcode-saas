@@ -40,7 +40,7 @@ class _PermissionGateState extends ConsumerState<PermissionGate> {
   }
 
   Future<void> _askPending() async {
-    if (_started) return;
+    if (_started || !mounted) return;
     _started = true;
 
     final PermissionGateway? gateway = ref.read(permissionGatewayProvider);
