@@ -22,6 +22,8 @@ class Sidebar extends StatelessWidget {
     super.key,
   });
 
+  static const double width = 258;
+
   final List<NavDestination> destinations;
   final NavSection selected;
   final ValueChanged<NavSection> onSelect;
@@ -33,24 +35,36 @@ class Sidebar extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return Container(
-      width: 248,
+      width: width,
       decoration: BoxDecoration(
-        color: theme.colorScheme.background,
+        color: theme.quiet,
         border: Border(right: BorderSide(color: theme.colorScheme.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
             child: BrandMark(
               subtitle: member.businessName,
               footer: const VersionChip(),
+              size: 36,
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, Space.xs, 20, Space.sm),
-            child: Text('Workspace', style: theme.eyebrow),
+            padding: const EdgeInsets.fromLTRB(22, Space.xs, 22, Space.sm),
+            child: Row(
+              children: <Widget>[
+                Text('Workspace', style: theme.eyebrow),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    color: theme.colorScheme.border,
+                  ),
+                ),
+              ],
+            ),
           ),
           Expanded(
             // At 200 % text six destinations no longer fit a laptop-height
@@ -71,7 +85,7 @@ class Sidebar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Space.md),
-          const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          Container(height: 1, color: theme.colorScheme.border),
           Padding(
             padding: const EdgeInsets.all(Space.lg),
             child: _AccountRow(session: session, member: member),
@@ -105,7 +119,7 @@ class _RailItem extends StatelessWidget {
       excludeSemantics: true,
       builder: (BuildContext context, PressableState state) {
         final Color foreground = active
-            ? scheme.secondaryForeground
+            ? theme.link
             : state.hovered
             ? scheme.foreground
             : scheme.mutedForeground;
@@ -113,21 +127,25 @@ class _RailItem extends StatelessWidget {
         return AnimatedContainer(
           duration: Motion.of(context, Motion.fast),
           curve: Motion.standard,
-          constraints: const BoxConstraints(minHeight: 48),
-          margin: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 2),
+          constraints: const BoxConstraints(minHeight: 46),
+          margin: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 1),
           padding: const EdgeInsets.symmetric(
             horizontal: Space.md,
-            vertical: 9,
+            vertical: 8,
           ),
           decoration: ShapeDecoration(
             color: active
-                ? scheme.secondary
+                ? scheme.card
                 : state.hovered
                 ? scheme.accent
-                : null,
+                : const Color(0x00000000),
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
-              width: 2,
+              radius: AppTheme.radius,
+              color: active
+                  ? scheme.border
+                  : state.focused
+                  ? scheme.ring
+                  : const Color(0x00000000),
             ),
           ),
           child: Row(
@@ -138,10 +156,14 @@ class _RailItem extends StatelessWidget {
                 duration: Motion.of(context, Motion.fast),
                 curve: Motion.standard,
                 width: 3,
-                height: 16,
+                height: active ? 18 : 10,
                 decoration: ShapeDecoration(
-                  color: active ? scheme.primary : const Color(0x00000000),
-                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+                  color: active
+                      ? scheme.primary
+                      : const Color(0x00000000),
+                  shape: AppTheme.squircle(
+                    radius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
               const SizedBox(width: Space.sm + 1),
@@ -154,10 +176,16 @@ class _RailItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.body.copyWith(
                     color: foreground,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: active ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),
+              if (active)
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 14,
+                  color: theme.link.withValues(alpha: .8),
+                ),
             ],
           ),
         );
@@ -191,7 +219,7 @@ class _AccountRow extends StatelessWidget {
             vertical: Space.xs,
           ),
           decoration: ShapeDecoration(
-            color: state.hovered ? scheme.accent : null,
+            color: state.hovered ? scheme.card : const Color(0x00000000),
             shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : const Color(0x00000000),
               width: 2,

@@ -26,13 +26,12 @@ class BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: Space.xs),
       decoration: BoxDecoration(
-        color: scheme.background,
-        border: Border(top: BorderSide(color: scheme.border)),
+        color: theme.colorScheme.background,
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
       ),
       child: Row(
         children: <Widget>[
@@ -65,9 +64,7 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final Color foreground = active
-        ? scheme.foreground
-        : scheme.mutedForeground;
+    final Color foreground = active ? theme.link : scheme.mutedForeground;
 
     return AppPressable(
       onTap: onTap,
@@ -91,21 +88,22 @@ class _Tab extends StatelessWidget {
               AnimatedContainer(
                 duration: Motion.of(context, Motion.fast),
                 curve: Motion.standard,
-                width: active ? 18 : 0,
-                height: 3,
-                margin: const EdgeInsets.only(bottom: 5),
+                width: active ? 20 : 0,
+                height: 2.5,
+                margin: const EdgeInsets.only(bottom: 6),
                 decoration: ShapeDecoration(
                   color: scheme.primary,
                   shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
               Icon(destination.icon, size: 19, color: foreground),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               AnimatedDefaultTextStyle(
                 duration: Motion.of(context, Motion.fast),
                 curve: Motion.standard,
                 style: theme.tiny.copyWith(
-                  fontSize: 10,
+                  fontSize: 10.5,
+                  height: 1.2,
                   color: foreground,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                 ),

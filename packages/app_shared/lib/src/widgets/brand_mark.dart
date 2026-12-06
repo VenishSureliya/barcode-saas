@@ -27,11 +27,11 @@ class BrandMark extends StatelessWidget {
           alignment: Alignment.center,
           color: theme.colorScheme.primary,
           borderColor: const Color(0x00000000),
-          radius: BorderRadius.circular(size * 0.26),
+          radius: BorderRadius.circular(size * 0.3),
           child: ExcludeSemantics(
             child: Icon(
               LucideIcons.boxes,
-              size: size * 0.53,
+              size: size * 0.5,
               color: theme.colorScheme.primaryForeground,
             ),
           ),
@@ -43,10 +43,11 @@ class BrandMark extends StatelessWidget {
             children: <Widget>[
               Text(
                 'GStock',
-                style: theme.textTheme.large.copyWith(
-                  color: theme.fg,
-                  fontWeight: FontWeight.w600,
+                style: theme.cardTitle.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w500,
                   height: 1.2,
+                  letterSpacing: -0.3,
                 ),
               ),
               if (subtitle != null)

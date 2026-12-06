@@ -43,7 +43,7 @@ class AppSurface extends StatelessWidget {
   /// content inset unchanged.
   final Color? borderColor;
 
-  /// Defaults to [AppTheme.radius].
+  /// Defaults to [AppTheme.panelRadius].
   final BorderRadiusGeometry? radius;
 
   final List<BoxShadow> shadows;

@@ -4,7 +4,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme/app_theme.dart';
 import 'app_panel.dart';
 import 'app_surface.dart';
-import 'skeleton.dart';
 
 /// One number, its label, and the line of context that makes it mean
 /// something.
@@ -37,65 +36,58 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool wash = tone == PanelTone.wash;
+    final Color accent = alert
+        ? theme.dangerText
+        : wash
+        ? theme.colorScheme.primary
+        : theme.colorScheme.border;
 
     return Semantics(
       label: memo == null ? '$label, $value' : '$label, $value, $memo',
       child: ExcludeSemantics(
         child: AppSurface(
-          padding: const EdgeInsets.all(18),
-          color: tone == PanelTone.wash ? theme.wash : null,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          color: wash ? theme.wash : null,
+          borderColor: wash
+              ? theme.colorScheme.primary.withValues(alpha: .14)
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
+              SizedBox(
+                width: 22,
+                height: 2,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: accent,
+                    shape: const RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(2)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.md),
               Text(label, style: theme.eyebrow, maxLines: 2),
-              const SizedBox(height: Space.sm),
+              const SizedBox(height: Space.sm + 2),
               Text(
                 value,
+                maxLines: 1,
                 style: theme.metric.copyWith(
-                  fontSize: 24,
+                  fontSize: 29,
+                  fontWeight: FontWeight.w300,
+                  letterSpacing: -1,
+                  height: 1,
                   color: alert ? theme.dangerText : null,
                 ),
               ),
               if (memo case final String text) ...<Widget>[
-                const SizedBox(height: Space.xs),
+                const SizedBox(height: Space.sm),
                 Text(text, style: theme.tiny, maxLines: 2),
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The same card with grey bars where its number and context will be.
-///
-/// Sizes come from the real type scale - the eyebrow, the 24 px figure and the
-/// memo line - so a strip of these keeps the height of the strip it replaces.
-class StatTileSkeleton extends StatelessWidget {
-  const StatTileSkeleton({this.tone = PanelTone.plain, super.key});
-
-  final PanelTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return ExcludeSemantics(
-      child: AppSurface(
-        padding: const EdgeInsets.all(18),
-        color: tone == PanelTone.wash ? theme.wash : null,
-        child: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SkeletonLine(width: 0.58, height: 11),
-            SizedBox(height: Space.sm),
-            SkeletonLine(width: 0.72, height: 23),
-            SizedBox(height: Space.xs),
-            SkeletonLine(width: 0.8, height: 11),
-          ],
         ),
       ),
     );
@@ -119,7 +111,7 @@ class StatStrip extends StatelessWidget {
         final double width = constraints.maxWidth;
         // Two across on a phone: four full-width cards push the chart below the
         // fold, and the four numbers are meant to be read together. Large text
-        // wins over density, because a 24 px figure at 200 % needs the width.
+        // wins over density, because a 29 px figure at 200 % needs the width.
         final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
         final int columns = largeText
             ? 1

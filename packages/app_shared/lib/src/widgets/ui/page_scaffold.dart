@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import 'pull_to_refresh.dart';
+import 'reveal.dart';
 
 /// The frame every screen page shares: one scroll view, one width cap, one
 /// heading, and any actions beside it.
@@ -12,6 +13,9 @@ import 'pull_to_refresh.dart';
 /// scale, the gap under it and the page margin cannot drift between sections.
 /// The content always starts at the top of the window: a page that is short is
 /// a short page, not a page floating in the middle.
+///
+/// Every section gets a place in one staggered entrance, which is why a screen
+/// only has to list its widgets - the page owns the timing.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
     required this.title,
@@ -45,13 +49,15 @@ class PageScaffold extends StatelessWidget {
   /// stays readable on a large monitor.
   static const double maxWidth = 1280;
 
+  static const double _railBreakpoint = 900;
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool wide = constraints.maxWidth >= 900;
+        final bool wide = constraints.maxWidth >= _railBreakpoint;
 
         final Widget heading = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,16 +67,50 @@ class PageScaffold extends StatelessWidget {
               const SizedBox(height: Space.md),
             ],
             if (eyebrow case final String text) ...<Widget>[
-              Text(text, style: theme.eyebrow),
+              ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    RuleReveal(
+                      width: 18,
+                      color: theme.colorScheme.primary,
+                      thickness: 2,
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Flexible(child: Text(text, style: theme.eyebrow)),
+                  ],
+                ),
+              ),
               const SizedBox(height: Space.sm),
             ],
-            Semantics(header: true, child: Text(title, style: theme.pageTitle)),
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: theme.pageTitle.copyWith(
+                  fontSize: wide ? 38 : 31,
+                  height: 1.08,
+                ),
+              ),
+            ),
             if (subtitle case final String text) ...<Widget>[
-              const SizedBox(height: Space.xs + 2),
-              Text(text, style: theme.muted),
+              const SizedBox(height: Space.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Text(text, style: theme.muted),
+              ),
             ],
           ],
         );
+
+        final Widget actionsRow = actions.isEmpty
+            ? const SizedBox.shrink()
+            : Wrap(
+                alignment: WrapAlignment.end,
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: actions,
+              );
 
         // The gesture exists only in the native app, so the web build keeps
         // its ordinary scroll physics. `AlwaysScrollable` is what lets a page
@@ -87,53 +127,69 @@ class PageScaffold extends StatelessWidget {
                 )
               : null,
           padding: EdgeInsets.fromLTRB(
-            wide ? 32 : Space.lg,
-            wide ? 28 : Space.lg,
-            wide ? 32 : Space.lg,
-            48,
+            wide ? 40 : 20,
+            wide ? 36 : 20,
+            wide ? 40 : 20,
+            56,
           ),
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (actions.isEmpty)
-                    heading
-                  else if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        Expanded(child: heading),
-                        const SizedBox(width: Space.lg),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            for (
-                              int i = 0;
-                              i < actions.length;
-                              i++
-                            ) ...<Widget>[
-                              if (i > 0) const SizedBox(width: Space.sm),
-                              actions[i],
-                            ],
-                          ],
+              child: RevealGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (wide && actions.isNotEmpty)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: <Widget>[
+                          Expanded(child: heading),
+                          const SizedBox(width: Space.xl),
+                          Flexible(child: actionsRow),
+                        ],
+                      )
+                    else ...<Widget>[
+                      heading,
+                      if (actions.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: Space.lg),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: actionsRow,
                         ),
                       ],
-                    )
-                  else ...<Widget>[
-                    heading,
+                    ],
                     const SizedBox(height: Space.lg),
-                    Wrap(
-                      spacing: Space.sm,
-                      runSpacing: Space.sm,
-                      children: actions,
+                    // A hairline closes the heading, with a short blue segment
+                    // drawing across it: the one decorative mark on a page.
+                    SizedBox(
+                      height: 2,
+                      child: Stack(
+                        children: <Widget>[
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: theme.colorScheme.border,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          RuleReveal(
+                            width: 64,
+                            color: theme.colorScheme.primary,
+                            order: 1,
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: Space.xxl),
+                    for (int i = 0; i < children.length; i++)
+                      Reveal(order: i + 2, child: children[i]),
                   ],
-                  const SizedBox(height: Space.xl),
-                  ...children,
-                ],
+                ),
               ),
             ),
           ),

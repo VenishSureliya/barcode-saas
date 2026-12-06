@@ -8,25 +8,33 @@ import '../greeting.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/dashboard/activity_feed.dart';
-import '../widgets/dashboard/dashboard_loading.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
+import '../widgets/inventory/product_detail_page.dart';
+import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_surface.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
+import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
 
-/// The business at a glance: what it took, what it made, where it sold, and
-/// what is running out.
+/// The business at a glance: what is on the shelf, what it took, what it made,
+/// where it sold, and what is running out.
 ///
-/// The page answers three questions in that order - today, this month, this
-/// week's work - so it is read top to bottom rather than scanned card by card.
-/// Every number comes from an aggregate function, so an employee reads the same
-/// totals as an owner without being able to open a colleague's sale.
+/// The page opens with the value of the stock at list price - the money the
+/// business is already holding - then answers today, this month, and this
+/// week's work in that order, so it is read top to bottom rather than scanned
+/// card by card. Every number comes from an aggregate function, so an employee
+/// reads the same totals as an owner without being able to open a colleague's
+/// sale.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -36,6 +44,9 @@ class DashboardScreen extends ConsumerWidget {
     final Session? session = ref.watch(sessionProvider).value;
     final Membership? member = ref.watch(currentMembershipProvider);
     final AsyncValue<DashboardData> data = ref.watch(dashboardProvider);
+    final AsyncValue<StockAtList> atList = ref.watch(
+      expectedStockRevenueProvider,
+    );
     final DateTime now = DateTime.now();
     final String firstName = session == null
         ? ''
@@ -56,13 +67,13 @@ class DashboardScreen extends ConsumerWidget {
         AsyncContent<DashboardData>(
           value: data,
           height: 420,
-          skeleton: DashboardLoading(owner: member?.role == BusinessRole.owner),
+          loading: "Reading today's numbers",
           onRetry: () => ref.invalidate(dashboardProvider),
           builder: (DashboardData dashboard) {
             return _Content(
               data: dashboard,
-              member: member,
               owner: member?.role == BusinessRole.owner,
+              atList: atList,
             );
           },
         ),
@@ -81,12 +92,12 @@ class _Content extends StatelessWidget {
   const _Content({
     required this.data,
     required this.owner,
-    required this.member,
+    required this.atList,
   });
 
   final DashboardData data;
   final bool owner;
-  final Membership? member;
+  final AsyncValue<StockAtList> atList;
 
   @override
   Widget build(BuildContext context) {
@@ -103,8 +114,10 @@ class _Content extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            _StockHero(value: atList),
+            SizedBox(height: gap),
             if (owner && data.pendingApprovals > 0) ...<Widget>[
-              _PendingPanel(count: data.pendingApprovals),
+              _PendingPanel(fallbackCount: data.pendingApprovals),
               SizedBox(height: gap),
             ],
             _TodayStrip(data: data),
@@ -202,39 +215,619 @@ class _TodayStrip extends StatelessWidget {
   }
 }
 
-class _PendingPanel extends StatelessWidget {
-  const _PendingPanel({required this.count});
+/// The number the page opens with: everything on the shelf, valued at the
+/// price it is meant to sell for.
+///
+/// Cost value answers "what have I spent"; this answers "what is waiting to be
+/// earned", which is what an owner can act on. It is deliberately the largest
+/// thing on the dashboard: bigger than the greeting, bigger than today's
+/// takings, because it is the whole business's next move in one figure.
+class _StockHero extends StatelessWidget {
+  const _StockHero({required this.value});
 
-  final int count;
+  final AsyncValue<StockAtList> value;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool wide = constraints.maxWidth >= 640;
+        final EdgeInsets padding = EdgeInsets.fromLTRB(
+          wide ? 30 : 22,
+          wide ? 26 : 20,
+          wide ? 30 : 22,
+          wide ? 28 : 22,
+        );
+        final Widget lead = Row(
+          children: <Widget>[
+            Expanded(
+              child: Text('Stock on hand · list price', style: theme.eyebrow),
+            ),
+            Icon(
+              LucideIcons.packageCheck,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+          ],
+        );
+        final StockAtList? stock = value.hasValue ? value.value : null;
+
+        if (stock == null) {
+          return AppSurface(
+            color: theme.wash,
+            borderColor: theme.colorScheme.primary.withValues(alpha: .14),
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                lead,
+                if (value.hasError)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.lg),
+                    child: Text(
+                      'The stock value could not be read. Pull down to try '
+                      'again.',
+                      style: theme.body.copyWith(
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ),
+                  )
+                else
+                  const LoadingTrace(
+                    label: 'Valuing the stock on hand',
+                    minHeight: 124,
+                  ),
+              ],
+            ),
+          );
+        }
+
+        final String detail = stock.items <= 0
+            ? 'Nothing is on the shelf yet. Record stock from Inventory to '
+                  'see what it could earn.'
+            : '${formatPaise(stock.paise)} if every unit sells at list price.';
+
+        return Semantics(
+          header: true,
+          label: stock.items <= 0
+              ? 'Stock on hand, nothing recorded'
+              : 'Stock on hand, ${formatPaise(stock.paise)} expected at list '
+                    'price, ${formatQty(stock.items)} items across '
+                    '${stock.outlets} '
+                    '${stock.outlets == 1 ? 'outlet' : 'outlets'}',
+          child: ExcludeSemantics(
+            child: AppSurface(
+              color: theme.wash,
+              borderColor: theme.colorScheme.primary.withValues(alpha: .14),
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  lead,
+                  SizedBox(height: wide ? Space.md : Space.sm),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      compactPaise(stock.paise),
+                      maxLines: 1,
+                      style: theme.hero.copyWith(
+                        fontSize: wide ? 78 : 54,
+                        letterSpacing: wide ? -3.4 : -2,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: Space.sm + 2),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Text(
+                      detail,
+                      style: theme.body.copyWith(
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                  if (stock.items > 0) ...<Widget>[
+                    SizedBox(height: Space.lg),
+                    Wrap(
+                      spacing: Space.xl,
+                      runSpacing: Space.sm,
+                      children: <Widget>[
+                        _HeroFact(
+                          label: 'Items on hand',
+                          value: formatQty(stock.items),
+                        ),
+                        _HeroFact(
+                          label: 'Products',
+                          value: '${stock.products}',
+                        ),
+                        _HeroFact(
+                          label: stock.outlets == 1 ? 'Outlet' : 'Outlets',
+                          value: '${stock.outlets}',
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _HeroFact extends StatelessWidget {
+  const _HeroFact({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(label, style: theme.eyebrow),
+        const SizedBox(height: 2),
+        Text(value, style: theme.metric.copyWith(fontSize: 18)),
+      ],
+    );
+  }
+}
+
+/// The owner's approval queue, folded into the dashboard.
+///
+/// It opens where it stands: a request is decided in one tap, without walking
+/// to Team and finding the same card again. A catalogue proposal that names an
+/// existing product opens that product's page, so the owner can read the stock
+/// and history behind the change before saying yes.
+class _PendingPanel extends ConsumerStatefulWidget {
+  const _PendingPanel({required this.fallbackCount});
+
+  /// The aggregate count, used until the two queues have loaded.
+  final int fallbackCount;
+
+  @override
+  ConsumerState<_PendingPanel> createState() => _PendingPanelState();
+}
+
+class _PendingPanelState extends ConsumerState<_PendingPanel> {
+  bool _open = false;
+  final Set<String> _busy = <String>{};
+
+  Future<void> _decideJoin(JoinRequest request, bool approve) async {
+    if (_busy.contains(request.id)) return;
+    setState(() => _busy.add(request.id));
+    try {
+      await ref
+          .read(tenancyRepositoryProvider)
+          .decideJoin(request.id, approve: approve);
+      ref.invalidate(sessionProvider);
+      _settle();
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: approve ? 'Approved' : 'Declined',
+        description: approve
+            ? '${request.memberName} can now work in this business.'
+            : '${request.memberName} was not added.',
+      );
+    } on TenancyFailure catch (failure) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'The decision was not saved',
+        description: failure.message,
+        destructive: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  Future<void> _decideChange(ChangeRequest request, bool approve) async {
+    if (_busy.contains(request.id)) return;
+    setState(() => _busy.add(request.id));
+    try {
+      await ref
+          .read(tenancyRepositoryProvider)
+          .decideChange(request.id, approve: approve);
+      _settle();
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: approve ? 'Change applied' : 'Change declined',
+        description: approve
+            ? 'The catalogue is updated for every outlet.'
+            : 'The catalogue was left as it was.',
+      );
+    } on TenancyFailure catch (failure) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'The decision was not saved',
+        description: failure.message,
+        destructive: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  void _settle() => refreshBusiness(ref);
+
+  void _openProduct(Product product) {
+    Navigator.of(
+      context,
+    ).push(appPageRoute<void>(ProductDetailPage(product: product)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final AsyncValue<List<JoinRequest>> joins = ref.watch(
+      joinRequestsProvider,
+    );
+    final AsyncValue<List<ChangeRequest>> changes = ref.watch(
+      changeRequestsProvider,
+    );
+    final List<JoinRequest> pendingJoins =
+        joins.value ?? const <JoinRequest>[];
+    final List<ChangeRequest> pendingChanges =
+        changes.value ?? const <ChangeRequest>[];
+    final int loaded = pendingJoins.length + pendingChanges.length;
+    final int count = loaded > 0 ? loaded : widget.fallbackCount;
+    final bool reading = joins.isLoading || changes.isLoading;
+
     return AppSurface(
+      padding: EdgeInsets.zero,
+      color: theme.wash,
+      borderColor: theme.colorScheme.primary.withValues(alpha: .14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppPressable(
+            onTap: () => setState(() => _open = !_open),
+            label: 'Approvals, $count waiting',
+            value: _open ? 'Expanded' : 'Collapsed',
+            excludeSemantics: true,
+            builder: (BuildContext context, PressableState state) {
+              return AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                color: state.hovered
+                    ? theme.colorScheme.accent
+                    : const Color(0x00000000),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.lg,
+                  vertical: Space.md,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      LucideIcons.clipboardCheck,
+                      size: 18,
+                      color: theme.link,
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          count == 1
+                              ? '1 request is waiting for an owner'
+                              : '$count requests are waiting for an owner',
+                          style: theme.bodyStrong,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    AnimatedRotation(
+                      duration: Motion.of(context, Motion.fast),
+                      curve: Motion.standard,
+                      turns: _open ? 0.5 : 0,
+                      child: Icon(
+                        LucideIcons.chevronDown,
+                        size: 18,
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          AnimatedSize(
+            duration: Motion.of(context, Motion.base),
+            curve: Motion.standard,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (reading && loaded == 0) ...<Widget>[
+                        Container(
+                          height: 1,
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: .14,
+                          ),
+                        ),
+                        const LoadingTrace(
+                          label: 'Reading the requests',
+                          minHeight: 84,
+                        ),
+                      ] else if (loaded == 0) ...<Widget>[
+                        Container(
+                          height: 1,
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: .14,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Text(
+                            'Nothing is waiting for an answer.',
+                            style: theme.muted,
+                          ),
+                        ),
+                      ] else ...[
+                        for (final JoinRequest request in pendingJoins)
+                          _ApprovalRow(
+                            busy: _busy.contains(request.id),
+                            onApprove: () => _decideJoin(request, true),
+                            onDecline: () => _decideJoin(request, false),
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      request.memberName,
+                                      style: theme.bodyStrong,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  ShadBadge.secondary(
+                                    child: Text(request.role.label),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Wants to join · redeemed a key on '
+                                '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
+                                style: theme.tiny,
+                              ),
+                            ],
+                          ),
+                        for (final ChangeRequest request in pendingChanges)
+                          _ChangeApprovalRow(
+                            request: request,
+                            busy: _busy.contains(request.id),
+                            onApprove: () => _decideChange(request, true),
+                            onDecline: () => _decideChange(request, false),
+                            onOpen: () {
+                              for (final Product product
+                                  in ref.read(productsProvider).value ??
+                                      const <Product>[]) {
+                                if (product.id == request.productId) {
+                                  _openProduct(product);
+                                  return;
+                                }
+                              }
+                            },
+                          ),
+                      ],
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One decision in the queue: the facts on the left, the two answers on the
+/// right. A narrow card stacks the buttons under the facts, right-aligned, so
+/// they stay 48 px targets instead of shrinking into the text.
+class _ApprovalRow extends StatelessWidget {
+  const _ApprovalRow({
+    required this.children,
+    required this.busy,
+    required this.onApprove,
+    required this.onDecline,
+    this.onOpen,
+  });
+
+  final List<Widget> children;
+  final bool busy;
+  final VoidCallback onApprove;
+  final VoidCallback onDecline;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final Widget actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: Space.sm,
+      runSpacing: Space.xs,
+      children: <Widget>[
+        ShadButton(
+          height: 48,
+          onPressed: busy ? null : onApprove,
+          child: const ButtonLabel('Approve'),
+        ),
+        ShadButton.outline(
+          height: 48,
+          onPressed: busy ? null : onDecline,
+          child: const ButtonLabel('Decline'),
+        ),
+      ],
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
       padding: const EdgeInsets.symmetric(
         horizontal: Space.lg,
         vertical: Space.md,
       ),
-      color: theme.wash,
-      child: Row(
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final bool wide = constraints.maxWidth >= 560;
+          final Widget details = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          );
+
+          return wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(child: _maybeOpen(context, details)),
+                    const SizedBox(width: Space.md),
+                    actions,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _maybeOpen(context, details),
+                    const SizedBox(height: Space.sm),
+                    actions,
+                  ],
+                );
+        },
+      ),
+    );
+  }
+
+  /// Wraps the fact block in a tap target when there is a page behind it.
+  Widget _maybeOpen(BuildContext context, Widget details) {
+    final VoidCallback? open = onOpen;
+    if (open == null) return details;
+
+    final ShadThemeData theme = ShadTheme.of(context);
+    return AppPressable(
+      onTap: open,
+      builder: (BuildContext context, PressableState state) {
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          decoration: ShapeDecoration(
+            color: state.hovered
+                ? theme.colorScheme.accent
+                : const Color(0x00000000),
+            shape: AppTheme.squircle(radius: const BorderRadius.all(Radius.circular(8))),
+          ),
+          child: details,
+        );
+      },
+    );
+  }
+}
+
+/// A catalogue proposal. When it points at a product that already exists the
+/// whole fact block opens that product's page; a new-product request has no
+/// page yet, so it stays plain until an owner approves it.
+class _ChangeApprovalRow extends ConsumerWidget {
+  const _ChangeApprovalRow({
+    required this.request,
+    required this.busy,
+    required this.onApprove,
+    required this.onDecline,
+    required this.onOpen,
+  });
+
+  final ChangeRequest request;
+  final bool busy;
+  final VoidCallback onApprove;
+  final VoidCallback onDecline;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final String name = '${request.payload['name'] ?? 'a product'}';
+    final Object? price = request.payload['price_paise'];
+    final Object? openingQty = request.payload['opening_qty'];
+    final Object? openingOutlet = request.payload['opening_outlet'];
+    final Object? unit = request.payload['unit'];
+    String? outletName;
+    for (final Outlet outlet
+        in ref.watch(outletsProvider).value ?? const <Outlet>[]) {
+      if (outlet.id == openingOutlet) {
+        outletName = outlet.name;
+        break;
+      }
+    }
+
+    final bool hasProduct = request.productId != null;
+    final List<Widget> facts = <Widget>[
+      Row(
         children: <Widget>[
-          Icon(LucideIcons.clipboardCheck, size: 18, color: theme.link),
-          const SizedBox(width: Space.sm),
           Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                count == 1
-                    ? '1 request is waiting for an owner'
-                    : '$count requests are waiting for an owner',
-                style: theme.bodyStrong,
-              ),
+            child: Text(
+              '${request.kind.label} $name',
+              style: theme.bodyStrong,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text('Team', style: theme.tiny),
+          if (hasProduct) ...<Widget>[
+            const SizedBox(width: Space.sm),
+            Text('Open', style: theme.tiny.copyWith(color: theme.link)),
+            const SizedBox(width: 2),
+            Icon(LucideIcons.chevronRight, size: 14, color: theme.link),
+          ],
         ],
       ),
+      const SizedBox(height: 2),
+      Text(
+        'Proposed by ${request.requesterName ?? 'an employee'} · '
+        '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
+        style: theme.tiny,
+      ),
+      if (price is num) ...<Widget>[
+        const SizedBox(height: 2),
+        Text('New price ${formatPaise(price.toInt())}', style: theme.tiny),
+      ],
+      if (openingQty is num && openingQty > 0) ...<Widget>[
+        const SizedBox(height: 2),
+        Text(
+          'Opening stock ${formatQty(openingQty.toDouble())} '
+          '${unit is String && unit.isNotEmpty ? unit : 'units'}'
+          '${outletName == null ? '' : ' at $outletName'}',
+          style: theme.tiny,
+        ),
+      ],
+    ];
+
+    if (!hasProduct) {
+      return _ApprovalRow(
+        busy: busy,
+        onApprove: onApprove,
+        onDecline: onDecline,
+        children: facts,
+      );
+    }
+
+    return _ApprovalRow(
+      busy: busy,
+      onApprove: onApprove,
+      onDecline: onDecline,
+      onOpen: onOpen,
+      children: facts,
     );
   }
 }
@@ -254,10 +847,9 @@ class _RevenuePanel extends StatelessWidget {
       title: 'Revenue',
       eyebrow: 'This month',
       tone: PanelTone.plain,
-      trailing: ShadBadge.secondary(
-        child: Text(
-          month.saleCount == 1 ? '1 sale' : '${month.saleCount} sales',
-        ),
+      trailing: Text(
+        month.saleCount == 1 ? '1 sale' : '${month.saleCount} sales',
+        style: theme.eyebrow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

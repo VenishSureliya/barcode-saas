@@ -14,6 +14,7 @@ import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/reveal.dart';
 
 /// Shown between signing in and belonging to a business.
 ///
@@ -43,34 +44,94 @@ class OnboardingScreen extends ConsumerWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(Space.xl),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const BrandMark(),
-                  const SizedBox(height: Space.xl),
-                  Semantics(
-                    header: true,
-                    child: Text('One more step', style: theme.pageTitle),
-                  ),
-                  const SizedBox(height: Space.xs),
-                  Text(
-                    'Signed in as ${session.account.email ?? 'this account'}, '
-                    'but not part of a business yet. Open one, or join with a '
-                    'key from its owner.',
-                    style: theme.muted,
-                  ),
-                  if (requests.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: Space.lg),
-                    _RequestsPanel(
-                      requests: requests,
-                      onCheckAgain: () => _checkAgain(ref),
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: RevealGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    const Reveal(
+                      child: SizedBox(width: 220, child: BrandMark()),
                     ),
-                  ],
-                  const SizedBox(height: Space.lg),
-                  LayoutBuilder(
-                    builder:
-                        (BuildContext context, BoxConstraints constraints) {
+                    const SizedBox(height: Space.huge),
+                    Reveal(
+                      order: 1,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          RuleReveal(
+                            width: 18,
+                            color: theme.colorScheme.primary,
+                            order: 1,
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Flexible(
+                            child: Text('No business yet', style: theme.eyebrow),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: Space.md),
+                    Reveal(
+                      order: 2,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'One more step',
+                          style: theme.pageTitle.copyWith(
+                            fontSize: 44,
+                            letterSpacing: -1.6,
+                            height: 1.04,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Reveal(
+                      order: 3,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 620),
+                        child: Text(
+                          'Signed in as '
+                          '${session.account.email ?? 'this account'}, but not '
+                          'part of a business yet. Open one, or join with a key '
+                          'from its owner.',
+                          style: theme.lead.copyWith(
+                            color: theme.colorScheme.mutedForeground,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.lg),
+                    SizedBox(
+                      height: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: theme.colorScheme.border,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (requests.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: Space.xl),
+                      Reveal(
+                        order: 4,
+                        child: _RequestsPanel(
+                          requests: requests,
+                          onCheckAgain: () => _checkAgain(ref),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.xl),
+                    Reveal(
+                      order: 5,
+                      child: LayoutBuilder(
+                        builder: (
+                          BuildContext context,
+                          BoxConstraints constraints,
+                        ) {
                           final bool wide = constraints.maxWidth >= 620;
                           final Widget create = _CreateBusinessCard(
                             session: session,
@@ -95,26 +156,31 @@ class OnboardingScreen extends ConsumerWidget {
                             ],
                           );
                         },
-                  ),
-                  const SizedBox(height: Space.md),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: <Widget>[
-                      Text('Not your account?', style: theme.muted),
-                      ShadButton.link(
-                        onPressed: () => showAccountDialog(context),
-                        foregroundColor: theme.link,
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.sm,
-                          vertical: Space.sm,
-                        ),
-                        child: const ButtonLabel('Switch account'),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: Space.md),
+                    Reveal(
+                      order: 6,
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text('Not your account?', style: theme.muted),
+                          ShadButton.link(
+                            onPressed: () => showAccountDialog(context),
+                            foregroundColor: theme.link,
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.sm,
+                              vertical: Space.sm,
+                            ),
+                            child: const ButtonLabel('Switch account'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

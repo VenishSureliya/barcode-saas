@@ -61,8 +61,9 @@ class AppDialog extends StatelessWidget {
               ),
               child: AppSurface(
                 clip: true,
-                color: theme.colorScheme.background,
+                color: theme.colorScheme.card,
                 borderColor: theme.colorScheme.border,
+                radius: AppTheme.dialogRadius,
                 child: Padding(
                   padding: padding,
                   child: Column(
@@ -78,7 +79,11 @@ class AppDialog extends StatelessWidget {
                               children: <Widget>[
                                 if (title case final Widget title)
                                   DefaultTextStyle.merge(
-                                    style: theme.cardTitle,
+                                    style: theme.cardTitle.copyWith(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w400,
+                                      letterSpacing: -0.6,
+                                    ),
                                     child: title,
                                   ),
                                 if (description case final Widget description)
@@ -116,9 +121,10 @@ class AppDialog extends StatelessWidget {
                                   spacing: Space.sm,
                                   children: actions,
                                 )
-                              : Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
+                              : Wrap(
+                                  alignment: WrapAlignment.end,
                                   spacing: Space.sm,
+                                  runSpacing: Space.sm,
                                   children: actions,
                                 ),
                         ),

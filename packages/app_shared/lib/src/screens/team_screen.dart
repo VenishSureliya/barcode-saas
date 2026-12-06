@@ -15,7 +15,6 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/initials_avatar.dart';
 import '../widgets/ui/page_scaffold.dart';
-import '../widgets/ui/skeleton.dart';
 
 /// People, keys and the two approval queues.
 ///
@@ -194,6 +193,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       changeRequestsProvider,
     );
     final AsyncValue<List<BusinessKey>> keys = ref.watch(businessKeysProvider);
+    final ShadThemeData theme = ShadTheme.of(context);
     final int owners = (team.value ?? const <Member>[])
         .where(
           (Member member) => member.role == BusinessRole.owner && member.active,
@@ -215,11 +215,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         AsyncContent<List<JoinRequest>>(
           value: joins,
           height: 80,
-          skeleton: const AppPanel(
-            title: 'Waiting to join',
-            trailing: SkeletonPill(width: 70),
-            child: _JoinRowsSkeleton(rows: 2),
-          ),
+          loading: 'Reading join requests',
           onRetry: () => ref.invalidate(joinRequestsProvider),
           builder: (List<JoinRequest> pending) {
             if (pending.isEmpty) return const SizedBox.shrink();
@@ -236,8 +232,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
-                          const ShadSeparator.horizontal(
-                            margin: EdgeInsets.zero,
+                          Container(
+                            height: 1,
+                            color: theme.colorScheme.border,
                           ),
                         _JoinRow(
                           request: pending[i],
@@ -256,13 +253,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         AsyncContent<List<ChangeRequest>>(
           value: changes,
           height: 80,
-          skeleton: const AppPanel(
-            title: 'Catalogue changes',
-            subtitle:
-                'An employee proposed these. Approving applies them to '
-                'every outlet at once.',
-            child: _ChangeRowsSkeleton(rows: 2),
-          ),
+          loading: 'Reading catalogue proposals',
           onRetry: () => ref.invalidate(changeRequestsProvider),
           builder: (List<ChangeRequest> pending) {
             if (pending.isEmpty) return const SizedBox.shrink();
@@ -281,8 +272,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
-                          const ShadSeparator.horizontal(
-                            margin: EdgeInsets.zero,
+                          Container(
+                            height: 1,
+                            color: theme.colorScheme.border,
                           ),
                         _ChangeRow(
                           request: pending[i],
@@ -328,7 +320,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
               ],
               AsyncContent<List<BusinessKey>>(
                 value: keys,
-                skeleton: const _KeyRowsSkeleton(rows: 2),
+                loading: 'Reading keys',
                 onRetry: () => ref.invalidate(businessKeysProvider),
                 builder: (List<BusinessKey> open) {
                   if (open.isEmpty) {
@@ -341,8 +333,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < open.length; i++) ...<Widget>[
                         if (i > 0)
-                          const ShadSeparator.horizontal(
-                            margin: EdgeInsets.zero,
+                          Container(
+                            height: 1,
+                            color: theme.colorScheme.border,
                           ),
                         _KeyRow(
                           businessKey: open[i],
@@ -363,7 +356,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           child: AsyncContent<List<Member>>(
             value: team,
             height: 180,
-            skeleton: const _MemberRowsSkeleton(rows: 3),
+            loading: 'Reading your team',
             onRetry: () => ref.invalidate(teamProvider),
             builder: (List<Member> all) {
               if (all.isEmpty) {
@@ -377,7 +370,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                 children: <Widget>[
                   for (int i = 0; i < all.length; i++) ...<Widget>[
                     if (i > 0)
-                      const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+                      Container(
+                        height: 1,
+                        color: theme.colorScheme.border,
+                      ),
                     _MemberRow(
                       member: all[i],
                       onActiveChanged: (bool active) =>
@@ -416,179 +412,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                   ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// Two join requests: the name and role, when the key was redeemed, and the
-/// pair of decisions under them.
-class _JoinRowsSkeleton extends StatelessWidget {
-  const _JoinRowsSkeleton({required this.rows});
-
-  final int rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < rows; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: SkeletonLine(
-                        width: i.isEven ? 0.46 : 0.36,
-                        height: 12,
-                      ),
-                    ),
-                    const SizedBox(width: Space.md),
-                    const SkeletonPill(width: 64),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                const SkeletonLine(width: 0.62, height: 9),
-                const SizedBox(height: Space.sm),
-                const Row(
-                  children: <Widget>[
-                    SkeletonBox(width: 96, height: 48),
-                    SizedBox(width: Space.sm),
-                    SkeletonBox(width: 88, height: 48),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ChangeRowsSkeleton extends StatelessWidget {
-  const _ChangeRowsSkeleton({required this.rows});
-
-  final int rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < rows; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SkeletonLine(width: i.isEven ? 0.52 : 0.4, height: 12),
-                const SizedBox(height: 2),
-                const SkeletonLine(width: 0.7, height: 9),
-                const SizedBox(height: 2),
-                const SkeletonLine(width: 0.3, height: 9),
-                const SizedBox(height: Space.sm),
-                const Row(
-                  children: <Widget>[
-                    SkeletonBox(width: 96, height: 48),
-                    SizedBox(width: Space.sm),
-                    SkeletonBox(width: 88, height: 48),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A key, its role and expiry, with the revoke button at the end.
-class _KeyRowsSkeleton extends StatelessWidget {
-  const _KeyRowsSkeleton({required this.rows});
-
-  final int rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < rows; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: Space.sm),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SkeletonLine(width: 0.34, height: 12),
-                      SizedBox(height: 2),
-                      SkeletonLine(width: 0.5, height: 9),
-                    ],
-                  ),
-                ),
-                SizedBox(width: Space.md),
-                SkeletonBox(width: 48, height: 48),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A person: their initials, their name and role, and the switch that lets
-/// them work.
-class _MemberRowsSkeleton extends StatelessWidget {
-  const _MemberRowsSkeleton({required this.rows});
-
-  final int rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < rows; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.sm),
-            child: Row(
-              children: <Widget>[
-                const SkeletonBox(
-                  width: 32,
-                  height: 32,
-                  radius: BorderRadius.all(Radius.circular(16)),
-                ),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SkeletonLine(width: i.isEven ? 0.4 : 0.32, height: 12),
-                      const SizedBox(height: 2),
-                      const SkeletonLine(width: 0.5, height: 9),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: Space.md),
-                if (i > 0)
-                  const SkeletonBox(
-                    width: 40,
-                    height: 24,
-                    radius: BorderRadius.all(Radius.circular(12)),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }

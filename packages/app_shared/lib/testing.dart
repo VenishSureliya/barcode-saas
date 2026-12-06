@@ -329,6 +329,9 @@ Widget signedInApp(
   AccountSessions? sessions,
   bool developer = false,
   bool consoleRequested = false,
+  List<JoinRequest> joins = const <JoinRequest>[],
+  List<ChangeRequest> changes = const <ChangeRequest>[],
+  TenancyRepository? repository,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -340,6 +343,8 @@ Widget signedInApp(
       onDashboardRead?.call();
       return dashboard ?? demoDashboard;
     }),
+    if (repository != null)
+      tenancyRepositoryProvider.overrideWithValue(repository),
     ...fakeAccounts(
       linked: linked ?? demoLinkedAccounts(account: session.account),
       currentUserId: session.account.id,
@@ -349,7 +354,7 @@ Widget signedInApp(
     if (consoleRequested)
       developerConsoleProvider.overrideWith(_RequestedConsole.new),
     ..._noPermissionAsk,
-    ..._emptyReads,
+    ..._emptyReads(joins: joins, changes: changes),
   ],
   child: home,
 );
@@ -391,7 +396,7 @@ Widget onboardingApp(Widget home, {String email = 'new@shop.test'}) =>
         ),
         amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
         ..._noPermissionAsk,
-        ..._emptyReads,
+        ..._emptyReads(),
       ],
       child: home,
     );
@@ -404,7 +409,7 @@ Widget signedOutApp(Widget home) => ProviderScope(
     ...fakeAccounts(linked: const <LinkedAccount>[]),
     amIPlatformAdminProvider.overrideWith((Ref ref) async => false),
     ..._noPermissionAsk,
-    ..._emptyReads,
+    ..._emptyReads(),
   ],
   child: home,
 );
@@ -418,17 +423,19 @@ final List<Override> _noPermissionAsk = <Override>[
 /// Reads that screens may perform before anyone has decided to look at them.
 ///
 /// They answer immediately with the smallest honest value, so a test never
-/// waits on a network call that will not happen.
-final _emptyReads = [
+/// waits on a network call that will not happen. A test that needs an approval
+/// queue passes the same shape the providers return.
+List<Override> _emptyReads({
+  List<JoinRequest> joins = const <JoinRequest>[],
+  List<ChangeRequest> changes = const <ChangeRequest>[],
+}) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith((Ref ref) async => demoOutlets),
   teamProvider.overrideWith((Ref ref) async => demoTeam),
   productsProvider.overrideWith((Ref ref) async => demoProducts),
   stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
-  joinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
-  changeRequestsProvider.overrideWith(
-    (Ref ref) async => const <ChangeRequest>[],
-  ),
+  joinRequestsProvider.overrideWith((Ref ref) async => joins),
+  changeRequestsProvider.overrideWith((Ref ref) async => changes),
   myChangeRequestsProvider.overrideWith(
     (Ref ref) async => const <ChangeRequest>[],
   ),

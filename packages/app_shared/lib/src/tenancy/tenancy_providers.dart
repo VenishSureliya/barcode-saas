@@ -93,6 +93,68 @@ final FutureProvider<List<StockLevel>> stockLevelsProvider =
       return ref.watch(tenancyRepositoryProvider).stockLevels(businessId);
     });
 
+/// What the stock on hand would bring in if every last unit sold at list price.
+///
+/// This is the dashboard's opening number: it turns a pile of goods into one
+/// rupee figure without inventing a forecast. It reads the catalogue and the
+/// outlet counts that Inventory already shows, so it moves the moment either
+/// does; the aggregate dashboard call cannot answer it because it sums stock at
+/// cost, not at the price on the product.
+typedef StockAtList = ({
+  int paise,
+  double items,
+  int products,
+  int outlets,
+});
+
+final Provider<AsyncValue<StockAtList>> expectedStockRevenueProvider =
+    Provider<AsyncValue<StockAtList>>((Ref ref) {
+      final AsyncValue<List<Product>> products = ref.watch(productsProvider);
+      final AsyncValue<List<StockLevel>> levels = ref.watch(stockLevelsProvider);
+      for (final AsyncValue<Object?> read in <AsyncValue<Object?>>[
+        products,
+        levels,
+      ]) {
+        if (read.hasError) {
+          return AsyncValue<StockAtList>.error(
+            read.error!,
+            read.stackTrace ?? StackTrace.empty,
+          );
+        }
+      }
+
+      final List<Product>? catalogue = products.value;
+      final List<StockLevel>? onHand = levels.value;
+      if (catalogue == null || onHand == null) {
+        return const AsyncValue<StockAtList>.loading();
+      }
+
+      final Map<String, Product> byId = <String, Product>{
+        for (final Product product in catalogue)
+          if (product.active) product.id: product,
+      };
+
+      int paise = 0;
+      double items = 0;
+      final Set<String> productIds = <String>{};
+      final Set<String> outletIds = <String>{};
+      for (final StockLevel level in onHand) {
+        final Product? product = byId[level.productId];
+        if (product == null || level.qty <= 0) continue;
+        paise += (level.qty * product.pricePaise).round();
+        items += level.qty;
+        productIds.add(product.id);
+        outletIds.add(level.outletId);
+      }
+
+      return AsyncValue<StockAtList>.data((
+        paise: paise,
+        items: items,
+        products: productIds.length,
+        outlets: outletIds.length,
+      ));
+    });
+
 /// The ledger for one product, read by its detail page.
 final stockMovementsProvider =
     FutureProvider.family<List<StockMovement>, String>((

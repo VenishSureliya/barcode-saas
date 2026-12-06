@@ -10,7 +10,6 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
-import '../ui/app_surface.dart';
 import '../ui/initials_avatar.dart';
 import 'business_switcher.dart';
 
@@ -68,41 +67,16 @@ class TopBar extends ConsumerWidget {
           _IconAction(
             label: dark ? 'Switch to light theme' : 'Switch to dark theme',
             icon: dark ? LucideIcons.sun : LucideIcons.moon,
-            color: scheme.mutedForeground,
             onPressed: toggleTheme,
           ),
           if (owner)
-            Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                _IconAction(
-                  label: waiting == 1
-                      ? 'Approvals, 1 waiting'
-                      : 'Approvals, $waiting waiting',
-                  icon: LucideIcons.bell,
-                  color: scheme.mutedForeground,
-                  onPressed: onOpenApprovals,
-                ),
-                if (waiting > 0)
-                  Positioned(
-                    top: 11,
-                    right: 11,
-                    child: ExcludeSemantics(
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: scheme.destructive,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: scheme.background,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            _IconAction(
+              label: waiting == 1
+                  ? 'Approvals, 1 waiting'
+                  : 'Approvals, $waiting waiting',
+              icon: LucideIcons.bell,
+              onPressed: onOpenApprovals,
+              badge: waiting,
             ),
           const SizedBox(width: Space.xs),
           AppPressable(
@@ -116,17 +90,17 @@ class TopBar extends ConsumerWidget {
                 width: 48,
                 height: 48,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: state.hovered ? scheme.accent : null,
-                  border: Border.all(
+                decoration: ShapeDecoration(
+                  shape: AppTheme.squircle(
+                    radius: BorderRadius.circular(999),
                     color: state.focused
                         ? scheme.ring
                         : const Color(0x00000000),
                     width: 2,
                   ),
+                  color: state.hovered ? scheme.accent : null,
                 ),
-                child: InitialsAvatar(initials: session.initials, size: 30),
+                child: InitialsAvatar(initials: session.initials, size: 32),
               );
             },
           ),
@@ -145,16 +119,22 @@ class _CompactBrand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
 
-    return AppSurface(
-      width: 32,
-      height: 32,
+    return Container(
+      width: 34,
+      height: 34,
       alignment: Alignment.center,
-      color: scheme.primary,
-      borderColor: const Color(0x00000000),
-      radius: BorderRadius.circular(8),
-      child: Icon(LucideIcons.boxes, size: 16, color: scheme.primaryForeground),
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.primary,
+        shape: AppTheme.squircle(
+          radius: const BorderRadius.all(Radius.circular(11)),
+        ),
+      ),
+      child: Icon(
+        LucideIcons.boxes,
+        size: 17,
+        color: theme.colorScheme.primaryForeground,
+      ),
     );
   }
 }
@@ -164,27 +144,84 @@ class _IconAction extends StatelessWidget {
   const _IconAction({
     required this.label,
     required this.icon,
-    required this.color,
     required this.onPressed,
+    this.badge = 0,
   });
 
   final String label;
   final IconData icon;
-  final Color color;
   final VoidCallback onPressed;
+
+  /// A count worth interrupting for: approvals waiting. Drawn as a small ink
+  /// pill rather than a red dot, because nothing here has failed.
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Semantics(
-        label: label,
-        child: ShadIconButton.ghost(
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onPressed,
+      label: label,
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
           width: 48,
           height: 48,
-          icon: Icon(icon, size: 17, color: color),
-          onPressed: onPressed,
-        ),
-      ),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: state.hovered ? scheme.accent : const Color(0x00000000),
+            shape: AppTheme.squircle(
+              radius: BorderRadius.circular(999),
+              color: state.focused ? scheme.ring : const Color(0x00000000),
+              width: 2,
+            ),
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Icon(
+                icon,
+                size: 18,
+                color: state.hovered
+                    ? scheme.foreground
+                    : scheme.mutedForeground,
+              ),
+              if (badge > 0)
+                Positioned(
+                  top: -7,
+                  right: -9,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 17),
+                    height: 17,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: scheme.primary,
+                      shape: AppTheme.squircle(
+                        radius: BorderRadius.circular(999),
+                        color: scheme.background,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Text(
+                      badge > 9 ? '9+' : '$badge',
+                      style: theme.tiny.copyWith(
+                        fontSize: 9.5,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primaryForeground,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

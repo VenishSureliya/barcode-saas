@@ -11,7 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/button_label.dart';
-import '../widgets/ui/skeleton.dart';
+import '../widgets/ui/reveal.dart';
 import 'auth_providers.dart';
 import 'linked_accounts.dart';
 import 'session.dart';
@@ -126,27 +126,38 @@ class _Splash extends StatelessWidget {
     return ColoredBox(
       color: theme.colorScheme.background,
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const SizedBox(width: 180, child: BrandMark()),
-            const SizedBox(height: Space.xl),
-            // The bars stand in for the page that is about to replace the
-            // splash, so loading looks like the app arriving rather than a
-            // progress bar that never reaches the end.
-            const Skeleton(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  SkeletonBox(width: 180, height: 10),
-                  SizedBox(height: Space.sm),
-                  SkeletonBox(width: 124, height: 10),
-                ],
-              ),
+        child: RevealGroup(
+          child: Padding(
+            padding: const EdgeInsets.all(Space.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Reveal(
+                  child: SizedBox(width: 190, child: BrandMark(size: 40)),
+                ),
+                const SizedBox(height: Space.xl),
+                // A rule draws across the page, then the sentence arrives: the
+                // splash reads as the app turning over a new page rather than
+                // as a progress bar that never reaches the end.
+                Reveal(
+                  order: 1,
+                  child: RuleReveal(
+                    width: 64,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: Space.lg),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: theme.muted,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: Space.lg),
-            Semantics(liveRegion: true, child: Text(label, style: theme.tiny)),
-          ],
+          ),
         ),
       ),
     );

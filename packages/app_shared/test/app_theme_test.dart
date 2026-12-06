@@ -14,7 +14,9 @@ void main() {
       final ShadColorScheme light = AppTheme.light().colorScheme;
       expect(light.primary, BrandColor.blue);
       expect(light.destructive, BrandColor.red);
-      expect(light.background, const Color(0xFFF7F8FA));
+      expect(light.background, BrandColor.paper);
+      expect(light.card, BrandColor.paperRaised);
+      expect(light.foreground, BrandColor.paperInk);
 
       final ShadColorScheme dark = AppTheme.dark().colorScheme;
       expect(dark.primary, BrandColor.blueOnDark);
@@ -68,16 +70,16 @@ void main() {
 
     test('the surface helper paints a squircle', () {
       final ShapeDecoration surface = AppTheme.surface(
-        color: const Color(0xFFFFFFFF),
-        borderColor: const Color(0xFFE2E6EC),
+        color: BrandColor.paperRaised,
+        borderColor: BrandColor.paperEdge,
       );
 
-      expect(surface.color, const Color(0xFFFFFFFF));
+      expect(surface.color, BrandColor.paperRaised);
       expect(surface.shape, isA<RoundedSuperellipseBorder>());
       final RoundedSuperellipseBorder shape =
           surface.shape as RoundedSuperellipseBorder;
-      expect(shape.borderRadius, AppTheme.radius);
-      expect(shape.side.color, const Color(0xFFE2E6EC));
+      expect(shape.borderRadius, AppTheme.panelRadius);
+      expect(shape.side.color, BrandColor.paperEdge);
       expect(shape.side.width, 1);
     });
 

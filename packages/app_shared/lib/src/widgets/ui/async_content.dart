@@ -4,7 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import 'button_label.dart';
-import 'skeleton.dart';
+import 'loading_trace.dart';
 
 /// A read that is still loading, failed, or has an answer.
 ///
@@ -12,16 +12,15 @@ import 'skeleton.dart';
 /// drawn once here. A failure keeps the retry beside the message instead of
 /// leaving the person to reload the whole app.
 ///
-/// [skeleton] is the loading answer, and it belongs to the screen: a table
-/// passes its own headings and cells, a page passes its own panels. There is
-/// no generic placeholder, because a grey rectangle tells a person nothing
-/// about what is arriving.
+/// [loading] is a sentence, not a placeholder: the app never guesses at the
+/// shape of an answer it does not have yet. It reserves [height], so the page
+/// does not jump when the real content arrives.
 class AsyncContent<T> extends StatelessWidget {
   const AsyncContent({
     required this.value,
     required this.builder,
     required this.onRetry,
-    required this.skeleton,
+    this.loading = 'Loading',
     this.height = 140,
     super.key,
   });
@@ -30,11 +29,10 @@ class AsyncContent<T> extends StatelessWidget {
   final Widget Function(T data) builder;
   final VoidCallback onRetry;
 
-  /// What the block looks like before its answer arrives.
-  final Widget skeleton;
+  /// What is being read, in the person's words.
+  final String loading;
 
-  /// The space a failure needs. The loading state sizes itself, because it is
-  /// the real layout with grey values.
+  /// The space the loading and failure states need.
   final double height;
 
   @override
@@ -42,34 +40,39 @@ class AsyncContent<T> extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return value.when(
-      loading: () => Semantics(
-        container: true,
-        label: 'Loading',
-        liveRegion: true,
-        // The placeholders are shapes; only the announcement is read out.
-        child: ExcludeSemantics(child: Skeleton(child: skeleton)),
-      ),
-      error: (Object error, StackTrace stack) => SizedBox(
-        height: height,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  '$error',
-                  textAlign: TextAlign.center,
-                  style: theme.muted,
-                ),
+      loading: () => LoadingTrace(label: loading, minHeight: height),
+      error: (Object error, StackTrace stack) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.lg),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: height > 200 ? 200 : height),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _Plate(
+                    icon: LucideIcons.cloudOff,
+                    color: theme.dangerText,
+                  ),
+                  const SizedBox(height: Space.md),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      '$error',
+                      textAlign: TextAlign.center,
+                      style: theme.body,
+                    ),
+                  ),
+                  const SizedBox(height: Space.md),
+                  ShadButton.outline(
+                    height: 48,
+                    onPressed: onRetry,
+                    child: const ButtonLabel('Try again'),
+                  ),
+                ],
               ),
-              const SizedBox(height: Space.md),
-              ShadButton.outline(
-                height: 48,
-                onPressed: onRetry,
-                child: const ButtonLabel('Try again'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -98,19 +101,58 @@ class EmptyState extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.lg),
-      child: Column(
-        children: <Widget>[
-          Icon(icon, size: 24, color: theme.colorScheme.mutedForeground),
-          const SizedBox(height: Space.sm),
-          Text(title, textAlign: TextAlign.center, style: theme.bodyStrong),
-          const SizedBox(height: 2),
-          Text(body, textAlign: TextAlign.center, style: theme.muted),
-          if (action case final Widget widget) ...<Widget>[
-            const SizedBox(height: Space.md),
-            widget,
-          ],
-        ],
+      padding: const EdgeInsets.symmetric(vertical: Space.xl),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _Plate(
+                icon: icon,
+                color: theme.colorScheme.mutedForeground,
+              ),
+              const SizedBox(height: Space.md),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.cardTitle.copyWith(fontSize: 16),
+              ),
+              const SizedBox(height: Space.xs),
+              Text(body, textAlign: TextAlign.center, style: theme.muted),
+              if (action case final Widget widget) ...<Widget>[
+                const SizedBox(height: Space.lg),
+                widget,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A quiet disc that holds an icon, so an empty or failed block reads as a
+/// deliberate state instead of a gap in the layout.
+class _Plate extends StatelessWidget {
+  const _Plate({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: .08),
+          shape: const RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(14)),
+          ),
+        ),
+        child: Center(child: Icon(icon, size: 19, color: color)),
       ),
     );
   }

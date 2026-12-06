@@ -15,7 +15,6 @@ import '../ui/app_toast.dart';
 import '../ui/async_content.dart';
 import '../ui/button_label.dart';
 import '../ui/page_scaffold.dart';
-import '../ui/skeleton.dart';
 import 'product_form.dart';
 import 'product_movements.dart';
 import 'stock_breakdown.dart';
@@ -93,7 +92,7 @@ class ProductDetailPage extends ConsumerWidget {
           child: AsyncContent<List<StockMovement>>(
             value: movements,
             height: 160,
-            skeleton: const _MovementsSkeleton(rows: 3),
+            loading: 'Reading stock history',
             onRetry: () => ref.invalidate(stockMovementsProvider(current.id)),
             builder: (List<StockMovement> all) => ProductMovements(
               product: current,
@@ -266,33 +265,6 @@ class _Fact extends StatelessWidget {
         Text(label, style: theme.eyebrow),
         const SizedBox(height: Space.xs),
         Text(value, style: theme.bodyStrong),
-      ],
-    );
-  }
-}
-
-class _MovementsSkeleton extends StatelessWidget {
-  const _MovementsSkeleton({required this.rows});
-
-  final int rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        for (int i = 0; i < rows; i++) ...<Widget>[
-          if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: Space.md),
-            child: Row(
-              children: <Widget>[
-                Expanded(child: SkeletonLine(width: 0.5, height: 11)),
-                SizedBox(width: Space.sm),
-                SkeletonBox(width: 44, height: 11),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }

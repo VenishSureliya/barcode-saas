@@ -29,7 +29,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads, 1);
 
-    await tester.drag(find.text('Revenue · today'), const Offset(0, 320));
+    await tester.drag(
+      find.text('Stock on hand · list price'),
+      const Offset(0, 320),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -43,28 +46,25 @@ void main() {
     await tester.pumpWidget(signedInApp(const MobileApp()));
     await tester.pumpAndSettle();
 
-    final Finder today = find.text('Revenue · today');
-    final double restingY = tester.getTopLeft(today).dy;
+    final Finder hero = find.text('Stock on hand · list price');
+    final double restingY = tester.getTopLeft(hero).dy;
 
     final TestGesture gesture = await tester.startGesture(
-      tester.getCenter(today),
+      tester.getCenter(hero),
     );
     await gesture.moveBy(const Offset(0, 140));
     await tester.pump();
 
     // The page itself moved down with the drag, and the gap says what happens
     // if the finger is lifted now.
-    expect(tester.getTopLeft(today).dy, greaterThan(restingY + 60));
+    expect(tester.getTopLeft(hero).dy, greaterThan(restingY + 60));
     expect(find.text('Release to refresh'), findsOneWidget);
 
     await gesture.up();
     await tester.pumpAndSettle();
 
     // The loader collapsed and the page returned to its own place.
-    expect(
-      tester.getTopLeft(today).dy,
-      moreOrLessEquals(restingY, epsilon: 0.5),
-    );
+    expect(tester.getTopLeft(hero).dy, moreOrLessEquals(restingY, epsilon: 0.5));
     expect(find.text('Release to refresh'), findsNothing);
   });
 }

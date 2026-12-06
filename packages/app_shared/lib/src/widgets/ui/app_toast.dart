@@ -50,7 +50,7 @@ class _ToastSurface extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final Color surface = destructive
         ? theme.colorScheme.destructive
-        : theme.colorScheme.background;
+        : theme.colorScheme.card;
     final Color foreground = destructive
         ? theme.colorScheme.destructiveForeground
         : theme.fg;

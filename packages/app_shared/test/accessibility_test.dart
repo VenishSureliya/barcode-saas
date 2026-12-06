@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/semantics.dart';
@@ -181,6 +182,63 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Outlets this month'), findsOneWidget);
+  });
+
+  testWidgets('an open approvals list survives 200 % text scaling', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 2000);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      signedInApp(
+        _app(),
+        joins: <JoinRequest>[
+          JoinRequest(
+            id: 'j1',
+            businessId: demoBusinessId,
+            userId: '00000000-0000-0000-0000-0000000000e1',
+            memberName: 'Asha Patel',
+            role: BusinessRole.employee,
+            status: RequestStatus.pending,
+            requestedAt: DateTime(2026, 12, 7, 9),
+          ),
+        ],
+        changes: <ChangeRequest>[
+          ChangeRequest(
+            id: 'r1',
+            businessId: demoBusinessId,
+            kind: ChangeKind.add,
+            payload: const <String, Object?>{
+              'name': 'Paper Cups',
+              'unit': 'kg',
+              'opening_qty': 4,
+              'opening_outlet': demoSecondOutletId,
+            },
+            requestedBy: '00000000-0000-0000-0000-0000000000e1',
+            requesterName: 'Asha Patel',
+            status: RequestStatus.pending,
+            requestedAt: DateTime(2026, 12, 7, 10),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('waiting for an owner'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Add Paper Cups'), findsOneWidget);
+    expect(find.text('Approve'), findsNWidgets(2));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+
+    handle.dispose();
   });
 
   testWidgets('the sign-in screen survives 200 % text scaling', (

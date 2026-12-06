@@ -3,7 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 
-/// A letter avatar with one shape and one type scale everywhere.
+/// A letter avatar: a tinted squircle with the person's initials.
 ///
 /// The avatar is decorative: the name is always adjacent in the layout, so it
 /// is excluded from the accessibility tree instead of being read twice.
@@ -16,17 +16,25 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
 
     return ExcludeSemantics(
-      child: ShadAvatar(
-        null,
-        size: Size.square(size),
-        placeholder: Text(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          color: scheme.secondary,
+          shape: AppTheme.squircle(
+            radius: BorderRadius.all(Radius.circular(size * 0.34)),
+          ),
+        ),
+        child: Text(
           initials,
           style: theme.tiny.copyWith(
-            color: theme.colorScheme.secondaryForeground,
-            fontSize: size * 0.37,
-            fontWeight: FontWeight.w600,
+            color: scheme.secondaryForeground,
+            fontSize: size * 0.36,
+            fontWeight: FontWeight.w500,
             height: 1,
           ),
         ),

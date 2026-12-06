@@ -12,7 +12,7 @@ abstract final class BrandColor {
   static const Color blueOnDark = Color(0xFF2E6BBF);
 
   /// Red lifted for dark surfaces. `red` is a fill colour there, not a text
-  /// colour: on `#0E1A2B` it measures 3.37:1, below the 4.5:1 body-text floor.
+  /// colour: on the ink background it measures below the body-text floor.
   static const Color redOnDark = Color(0xFFFF7A7D);
 
   /// Blue for links and inline actions on dark surfaces. Same reason as
@@ -25,6 +25,18 @@ abstract final class BrandColor {
   static const Color amberSurface = Color(0xFFFFF1C2);
   static const Color amberOnDark = Color(0xFFF3C868);
   static const Color amberSurfaceOnDark = Color(0xFF3B2E0B);
+
+  /// The warm paper the whole app sits on. Neutrals are tinted toward cream
+  /// rather than grey, so a screen reads as a printed page instead of a
+  /// spreadsheet.
+  static const Color paper = Color(0xFFF7F3EB);
+  static const Color paperRaised = Color(0xFFFFFDF8);
+  static const Color paperEdge = Color(0xFFE4DDD1);
+  static const Color paperInk = Color(0xFF101A24);
+
+  static const Color ink = Color(0xFF0B1118);
+  static const Color inkRaised = Color(0xFF121A23);
+  static const Color inkEdge = Color(0xFF232D38);
 }
 
 /// The app's single shadcn configuration.
@@ -33,8 +45,19 @@ abstract final class BrandColor {
 /// source of truth and no Material theme to keep in sync. Light is the default;
 /// the top-bar toggle flips to [dark].
 abstract final class AppTheme {
+  /// shadcn_ui ships Geist as a variable font, so the whole app already has a
+  /// modern grotesque without a second font asset.
+  static const String fontFamily = 'packages/shadcn_ui/Geist';
+
   /// The corner every control shares: buttons, inputs, rows, chips.
-  static const double corner = 10;
+  static const double corner = 12;
+
+  /// Cards, panels and tiles. Softer than a control so the chrome reads as
+  /// layered paper rather than a stack of boxes.
+  static const double panelCorner = 20;
+
+  /// Dialogs and sheets: one step softer again than a panel.
+  static const double dialogCorner = 26;
 
   /// Control corners as a [BorderRadius].
   ///
@@ -42,6 +65,16 @@ abstract final class AppTheme {
   /// [RoundedSuperellipseBorder], whose continuous curve is what makes the
   /// corners read as soft rather than as quarter circles.
   static const BorderRadius radius = BorderRadius.all(Radius.circular(corner));
+
+  /// Panel corners as a [BorderRadius].
+  static const BorderRadius panelRadius = BorderRadius.all(
+    Radius.circular(panelCorner),
+  );
+
+  /// Dialog corners as a [BorderRadius].
+  static const BorderRadius dialogRadius = BorderRadius.all(
+    Radius.circular(dialogCorner),
+  );
 
   /// A squircle outline, optionally stroked.
   ///
@@ -71,53 +104,57 @@ abstract final class AppTheme {
   }) {
     return ShapeDecoration(
       color: color,
-      shape: squircle(radius: radius, color: borderColor, width: borderWidth),
+      shape: squircle(
+        radius: radius ?? panelRadius,
+        color: borderColor,
+        width: borderWidth,
+      ),
       shadows: shadows,
     );
   }
 
   static const ShadColorScheme _lightScheme = ShadColorScheme(
-    background: Color(0xFFF7F8FA),
-    foreground: Color(0xFF0E1B2C),
-    card: Color(0xFFFFFFFF),
-    cardForeground: Color(0xFF0E1B2C),
-    popover: Color(0xFFFFFFFF),
-    popoverForeground: Color(0xFF0E1B2C),
+    background: BrandColor.paper,
+    foreground: BrandColor.paperInk,
+    card: BrandColor.paperRaised,
+    cardForeground: BrandColor.paperInk,
+    popover: BrandColor.paperRaised,
+    popoverForeground: BrandColor.paperInk,
     primary: BrandColor.blue,
-    primaryForeground: Color(0xFFFFFFFF),
-    secondary: Color(0xFFEAF0F8),
+    primaryForeground: Color(0xFFFFFDF8),
+    secondary: Color(0xFFEEE8DC),
     secondaryForeground: BrandColor.blue,
-    muted: Color(0xFFEEF1F5),
-    mutedForeground: Color(0xFF5C6979),
-    accent: Color(0xFFE6EEF9),
-    accentForeground: BrandColor.blue,
+    muted: Color(0xFFEFEAE0),
+    mutedForeground: Color(0xFF596573),
+    accent: Color(0xFFEDE7DB),
+    accentForeground: BrandColor.paperInk,
     destructive: BrandColor.red,
-    destructiveForeground: Color(0xFFFFFFFF),
-    border: Color(0xFFE2E6EC),
-    input: Color(0xFFDDE3EA),
+    destructiveForeground: Color(0xFFFFFDF8),
+    border: BrandColor.paperEdge,
+    input: Color(0xFFD8D0C2),
     ring: BrandColor.blue,
     selection: BrandColor.blue,
   );
 
   static const ShadColorScheme _darkScheme = ShadColorScheme(
-    background: Color(0xFF08111E),
-    foreground: Color(0xFFE9EEF6),
-    card: Color(0xFF0E1A2B),
-    cardForeground: Color(0xFFE9EEF6),
-    popover: Color(0xFF0E1A2B),
-    popoverForeground: Color(0xFFE9EEF6),
+    background: BrandColor.ink,
+    foreground: Color(0xFFF0EBE2),
+    card: BrandColor.inkRaised,
+    cardForeground: Color(0xFFF0EBE2),
+    popover: BrandColor.inkRaised,
+    popoverForeground: Color(0xFFF0EBE2),
     primary: BrandColor.blueOnDark,
     primaryForeground: Color(0xFFFFFFFF),
-    secondary: Color(0xFF16243A),
-    secondaryForeground: Color(0xFFD7E4F5),
-    muted: Color(0xFF16243A),
-    mutedForeground: Color(0xFF93A0B4),
-    accent: Color(0xFF1B2C45),
-    accentForeground: Color(0xFFE9EEF6),
+    secondary: Color(0xFF1B2632),
+    secondaryForeground: Color(0xFFDCE6F2),
+    muted: Color(0xFF19222C),
+    mutedForeground: Color(0xFFA0AAB5),
+    accent: Color(0xFF1F2B37),
+    accentForeground: Color(0xFFF0EBE2),
     destructive: BrandColor.red,
-    destructiveForeground: Color(0xFFFFFFFF),
-    border: Color(0xFF1E2C42),
-    input: Color(0xFF243450),
+    destructiveForeground: Color(0xFFFDF4EF),
+    border: BrandColor.inkEdge,
+    input: Color(0xFF2C3846),
     ring: Color(0xFF6EA3DE),
     selection: BrandColor.blueOnDark,
   );
@@ -125,6 +162,91 @@ abstract final class AppTheme {
   static ShadThemeData light() => _theme(_lightScheme, dark: false);
 
   static ShadThemeData dark() => _theme(_darkScheme, dark: true);
+
+  /// One text style in the app's family, so no role silently falls back to the
+  /// platform default.
+  static TextStyle _text({
+    required double size,
+    required FontWeight weight,
+    double height = 1.4,
+    double letterSpacing = 0,
+    List<FontFeature>? features,
+  }) {
+    return TextStyle(
+      fontFamily: fontFamily,
+      fontSize: size,
+      fontWeight: weight,
+      height: height,
+      letterSpacing: letterSpacing,
+      fontFeatures: features,
+    );
+  }
+
+  /// The whole type scale: a light display voice for headings, a quiet body
+  /// voice for prose, and tabular figures for every number.
+  ///
+  /// Weights stop at 600. A stock app is dense with numbers, and a wall of bold
+  /// type reads as shouting; hierarchy comes from size and space instead.
+  static ShadTextTheme _textTheme(ShadColorScheme scheme) {
+    const List<FontFeature> tabular = <FontFeature>[
+      FontFeature.tabularFigures(),
+    ];
+
+    return ShadTextTheme.custom(
+      family: fontFamily,
+      h1Large: _text(
+        size: 46,
+        weight: FontWeight.w300,
+        height: 1.02,
+        letterSpacing: -1.8,
+      ),
+      h1: _text(
+        size: 40,
+        weight: FontWeight.w300,
+        height: 1.05,
+        letterSpacing: -1.5,
+        features: tabular,
+      ),
+      h2: _text(
+        size: 34,
+        weight: FontWeight.w300,
+        height: 1.1,
+        letterSpacing: -1.1,
+      ),
+      h3: _text(
+        size: 26,
+        weight: FontWeight.w400,
+        height: 1.12,
+        letterSpacing: -0.6,
+        features: tabular,
+      ),
+      h4: _text(
+        size: 20,
+        weight: FontWeight.w500,
+        height: 1.3,
+        letterSpacing: -0.3,
+      ),
+      p: _text(size: 14.5, weight: FontWeight.w400, height: 1.55),
+      blockquote: _text(size: 17, weight: FontWeight.w300, height: 1.5),
+      table: _text(size: 13.5, weight: FontWeight.w400, height: 1.4),
+      list: _text(size: 14.5, weight: FontWeight.w400, height: 1.5),
+      lead: _text(size: 18, weight: FontWeight.w300, height: 1.45),
+      large: _text(
+        size: 17,
+        weight: FontWeight.w500,
+        height: 1.35,
+        letterSpacing: -0.2,
+      ),
+      small: _text(size: 14.5, weight: FontWeight.w400, height: 1.55),
+      muted: TextStyle(
+        fontFamily: fontFamily,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w400,
+        height: 1.55,
+        color: scheme.mutedForeground,
+      ),
+    );
+  }
 
   /// The squircle decoration every shadcn control paints through
   /// [ShadDecorator].
@@ -164,6 +286,7 @@ abstract final class AppTheme {
       brightness: dark ? Brightness.dark : Brightness.light,
       colorScheme: scheme,
       radius: radius,
+      textTheme: _textTheme(scheme),
       primaryButtonTheme: ShadButtonTheme(
         decoration: _control(focusColor: ring),
       ),
@@ -177,9 +300,9 @@ abstract final class AppTheme {
         // shadcn draws outline and ghost labels in `primary`, which is a button
         // fill on dark. Use the lighter link blue so the label clears 4.5:1.
         foregroundColor: dark ? BrandColor.linkOnDark : null,
-        hoverForegroundColor: dark ? const Color(0xFFE9EEF6) : null,
+        hoverForegroundColor: dark ? const Color(0xFFF0EBE2) : null,
         decoration: _control(
-          borderColor: scheme.input,
+          borderColor: dark ? scheme.input : scheme.border,
           borderWidth: 1,
           focusColor: ring,
           errorColor: scheme.destructive,
@@ -187,7 +310,7 @@ abstract final class AppTheme {
       ),
       ghostButtonTheme: ShadButtonTheme(
         foregroundColor: dark ? BrandColor.linkOnDark : null,
-        hoverForegroundColor: dark ? const Color(0xFFE9EEF6) : null,
+        hoverForegroundColor: dark ? const Color(0xFFF0EBE2) : null,
         decoration: _control(focusColor: ring),
       ),
       linkButtonTheme: ShadButtonTheme(
@@ -233,11 +356,14 @@ abstract final class AppTheme {
 /// 4px spacing steps. Use these instead of literal numbers so layout changes
 /// stay a one-file edit.
 abstract final class Space {
+  static const double xxs = 2;
   static const double xs = 4;
   static const double sm = 8;
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 24;
+  static const double xxl = 32;
+  static const double huge = 48;
 }
 
 /// Categorical colours for charts: one blue ramp drawn from the brand, so
@@ -268,50 +394,65 @@ abstract final class ChartPalette {
 extension DashTypography on ShadThemeData {
   Color get fg => colorScheme.foreground;
 
+  bool get _dark => brightness == Brightness.dark;
+
   /// Red for text and icons. In dark mode the base brand red is a fill colour
-  /// only; this lifts it to 6.9:1 against the dark card.
-  Color get dangerText => brightness == Brightness.dark
-      ? BrandColor.redOnDark
-      : colorScheme.destructive;
+  /// only; this lifts it until it clears the body-text floor.
+  Color get dangerText =>
+      _dark ? BrandColor.redOnDark : colorScheme.destructive;
 
   /// Blue for inline links and text actions, readable on both surfaces.
-  Color get link => brightness == Brightness.dark
-      ? BrandColor.linkOnDark
-      : colorScheme.primary;
+  Color get link => _dark ? BrandColor.linkOnDark : colorScheme.primary;
 
-  /// A barely-tinted blue surface. Used for the one panel that should lead a
+  /// A barely-tinted blue paper. Used for the one panel that should lead a
   /// page, so the eye lands there before it starts reading cards.
-  Color get wash => brightness == Brightness.dark
-      ? const Color(0xFF13253C)
-      : const Color(0xFFEFF4FB);
+  Color get wash => _dark ? const Color(0xFF16222E) : const Color(0xFFE9EEF5);
 
+  /// A warm neutral fill for the quietest layer: nav rail, table headers.
+  Color get quiet => _dark ? const Color(0xFF0F161E) : const Color(0xFFF2EDE3);
+
+  /// The largest voice on a screen: a greeting, an editorial statement.
+  TextStyle get display =>
+      textTheme.h1Large.copyWith(color: fg, fontWeight: FontWeight.w300);
+
+  /// A page heading. Light, tight and large - the reason a screen reads as an
+  /// article rather than as a toolbar.
   TextStyle get pageTitle =>
-      textTheme.h2.copyWith(color: fg, letterSpacing: -0.6);
+      textTheme.h2.copyWith(color: fg, fontWeight: FontWeight.w300);
 
-  TextStyle get cardTitle =>
-      textTheme.large.copyWith(color: fg, fontWeight: FontWeight.w600);
+  TextStyle get cardTitle => textTheme.large.copyWith(
+    color: fg,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.2,
+  );
 
   /// Headline numbers use tabular figures so 1,248 and 11,998 keep the same
   /// digit widths while values change.
   TextStyle get metric => textTheme.h3.copyWith(
     color: fg,
-    fontWeight: FontWeight.w600,
-    height: 1.05,
+    fontWeight: FontWeight.w400,
+    height: 1.04,
+    letterSpacing: -0.8,
     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 
   TextStyle get body => textTheme.small.copyWith(color: fg);
 
+  /// A short paragraph set above body size: an intro, a statement of scope.
+  TextStyle get lead => textTheme.lead.copyWith(color: fg, height: 1.4);
+
   TextStyle get bodyStrong =>
       textTheme.small.copyWith(color: fg, fontWeight: FontWeight.w500);
 
-  TextStyle get muted =>
-      textTheme.small.copyWith(color: colorScheme.mutedForeground);
+  TextStyle get muted => textTheme.small.copyWith(
+    color: colorScheme.mutedForeground,
+    height: 1.55,
+  );
 
   TextStyle get tiny => textTheme.small.copyWith(
     color: colorScheme.mutedForeground,
-    fontSize: 12,
-    height: 16 / 12,
+    fontSize: 12.5,
+    height: 1.45,
     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 
@@ -320,19 +461,19 @@ extension DashTypography on ShadThemeData {
   /// sentence-case copy everywhere else.
   TextStyle get eyebrow => textTheme.small.copyWith(
     color: colorScheme.mutedForeground,
-    fontSize: 11,
-    height: 1.4,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.35,
+    fontSize: 10.5,
+    height: 1.5,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.7,
   );
 
   /// The one number a screen is built around. Tabular, so a changing value does
   /// not shift the layout as its digits move.
   TextStyle get hero => textTheme.h1.copyWith(
     color: fg,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w300,
     height: 1,
-    letterSpacing: -1.4,
+    letterSpacing: -1.6,
     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 
@@ -340,7 +481,8 @@ extension DashTypography on ShadThemeData {
   /// label beside it so the column reads as a column.
   TextStyle get figure => textTheme.small.copyWith(
     color: fg,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
     fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
   );
 }
