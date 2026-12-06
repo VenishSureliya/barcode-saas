@@ -471,6 +471,11 @@ begin
   if moved <> 6 then
     raise exception 'the outlet count does not include the opening stock';
   end if;
+
+  -- The rest of this file asserts business totals that were true before this
+  -- block. Removing the product cascades its movement, so the opening stock
+  -- does not leak into those numbers.
+  delete from public.products where id = added.id;
 end $$;
 
 -- ---------------------------------------------------------------------------
