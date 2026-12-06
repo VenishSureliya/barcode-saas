@@ -302,7 +302,7 @@ release builds with the flags that ship (`--target-platform android-arm64 --obfu
 | Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
 | arm64 APK, demo only (0.1.0+2) | 16.4 MB | `libflutter.so` alone is 10.8 MB |
 | arm64 APK, auth + updates (0.1.0+3) | **16.9 MB** | 17,721,498 bytes |
-| arm64 APK, camera scanner (0.1.0+14) | **19.6 MB** | 19,587,889 bytes; unbundled barcode model |
+| arm64 APK, camera scanner (0.1.0+15) | **19.6 MB** | 19,587,889 bytes; unbundled barcode model |
 | arm64 APK, bundled barcode model | 35.8 MB | over the 25 MiB Pages cap; not shippable |
 | Dart patch | ~1 MB | replaces `libapp.so` only |
 
