@@ -151,7 +151,6 @@ final List<Product> demoProducts = <Product>[
   Product(
     id: 'p1',
     businessId: demoBusinessId,
-    sku: 'EL-3392',
     name: 'Basalt 65% Keyboard',
     unit: 'pc',
     costPaise: 420000,
@@ -163,7 +162,6 @@ final List<Product> demoProducts = <Product>[
   Product(
     id: 'p2',
     businessId: demoBusinessId,
-    sku: 'HK-1180',
     name: 'Solstice Desk Lamp',
     unit: 'pc',
     costPaise: 90000,

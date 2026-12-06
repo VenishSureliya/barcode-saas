@@ -18,6 +18,7 @@ class PageScaffold extends StatelessWidget {
     required this.children,
     this.subtitle,
     this.eyebrow,
+    this.leading,
     this.actions = const <Widget>[],
     this.onRefresh,
     super.key,
@@ -26,6 +27,10 @@ class PageScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? eyebrow;
+
+  /// Sits above the heading. A product page uses it for its back control; a
+  /// tab screen leaves it empty.
+  final Widget? leading;
   final List<Widget> actions;
   final List<Widget> children;
 
@@ -51,6 +56,10 @@ class PageScaffold extends StatelessWidget {
         final Widget heading = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            if (leading case final Widget widget) ...<Widget>[
+              widget,
+              const SizedBox(height: Space.md),
+            ],
             if (eyebrow case final String text) ...<Widget>[
               Text(text, style: theme.eyebrow),
               const SizedBox(height: Space.sm),

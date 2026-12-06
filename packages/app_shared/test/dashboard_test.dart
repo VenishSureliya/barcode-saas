@@ -33,15 +33,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.bySemanticsLabel(
-        'Basalt 65% Keyboard, EL-3392, reorder at 12, Out of stock',
-      ),
+      find.bySemanticsLabel('Basalt 65% Keyboard, reorder at 12, Out of stock'),
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel(
-        'Solstice Desk Lamp, HK-1180, reorder at 20, 12 left',
-      ),
+      find.bySemanticsLabel('Solstice Desk Lamp, reorder at 20, 12 left'),
       findsOneWidget,
     );
 

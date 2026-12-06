@@ -648,7 +648,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                 (Product product) =>
                     _query.isEmpty ||
                     product.name.toLowerCase().contains(_query) ||
-                    product.sku.toLowerCase().contains(_query),
+                    (product.barcode?.toLowerCase().contains(_query) ?? false),
               )
               .toList())
           ..sort(
@@ -680,7 +680,7 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
           ShadInput(
             controller: _search,
             leading: const Icon(LucideIcons.search, size: 15),
-            placeholder: const Text('Search name or SKU'),
+            placeholder: const Text('Search name or barcode'),
             onChanged: (String value) =>
                 setState(() => _query = value.trim().toLowerCase()),
           ),

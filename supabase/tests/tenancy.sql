@@ -387,6 +387,97 @@ begin
 end $$;
 reset role;
 
+-- A product and its opening stock arrive as one proposal, and one approval
+-- applies both. The database generates the SKU, and the ledger credits the
+-- employee who counted the goods rather than the owner who pressed approve.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000e';
+do $$
+declare refused boolean := false;
+begin
+  begin
+    perform public.request_product_change(
+      (select v::uuid from public._fixture where k = 'alpha'),
+      'add',
+      null,
+      '{"name":"Nowhere","opening_qty":2}'::jsonb
+    );
+  exception when others then
+    refused := true;
+  end;
+  if not refused then
+    raise exception 'an opening count with no outlet was accepted';
+  end if;
+end $$;
+
+select public.request_product_change(
+  (select v::uuid from public._fixture where k = 'alpha'),
+  'add',
+  null,
+  jsonb_build_object(
+    'name', 'Opening Count Item',
+    'unit', 'kg',
+    'cost_paise', 3200,
+    'price_paise', 5000,
+    'opening_outlet', (select v::uuid from public._fixture where k = 'alpha_main'),
+    'opening_qty', 6
+  )
+);
+reset role;
+
+insert into public._fixture (k, v)
+select 'add_request', id::text from public.change_requests
+ where business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and kind = 'add' and status = 'pending';
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+select public.decide_change_request((select v::uuid from public._fixture where k = 'add_request'), true, 'Counted');
+reset role;
+
+do $$
+declare added public.products;
+declare moved numeric;
+declare credited uuid;
+begin
+  select * into added from public.products
+   where business_id = (select v::uuid from public._fixture where k = 'alpha')
+     and name = 'Opening Count Item';
+  if not found then
+    raise exception 'the approved product was not created';
+  end if;
+  if added.sku not like 'SKU-%' then
+    raise exception 'the database did not generate a SKU (got %)', added.sku;
+  end if;
+  if added.price_paise <> 5000 or added.cost_paise <> 3200 then
+    raise exception 'the proposed prices were not applied';
+  end if;
+
+  select coalesce(sum(qty), 0), (array_agg(created_by))[1]
+    into moved, credited
+    from public.stock_movements
+   where product_id = added.id and kind = 'purchase';
+  if moved <> 6 then
+    raise exception 'the opening stock was not applied (saw %)', moved;
+  end if;
+  if credited <> '00000000-0000-0000-0000-00000000000e' then
+    raise exception 'the opening stock was credited to the wrong person';
+  end if;
+
+  select coalesce(sum(qty_on_hand), 0) into moved
+    from public.product_stock
+   where product_id = added.id
+     and outlet_id = (select v::uuid from public._fixture where k = 'alpha_main');
+  if moved <> 6 then
+    raise exception 'the outlet count does not include the opening stock';
+  end if;
+
+  -- The rest of this file asserts business totals that were true before this
+  -- block. Removing the product cascades its movement, so the opening stock
+  -- does not leak into those numbers.
+  delete from public.products where id = added.id;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Stock moves between shops in one action, and the view agrees.
 -- ---------------------------------------------------------------------------

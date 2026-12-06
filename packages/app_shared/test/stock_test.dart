@@ -1,7 +1,9 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
-import 'package:app_shared/src/widgets/inventory/stock_dialog.dart';
+import 'package:app_shared/src/screens/team_screen.dart';
+import 'package:app_shared/src/widgets/inventory/stock_movement_form.dart';
+import 'package:app_shared/src/widgets/ui/app_page_route.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// One recorded movement, in the order the dialog sent it.
+/// One recorded movement, in the order the form sent it.
 typedef _Movement = ({String kind, double qty, String outlet, String? note});
+
+/// One proposed product, as an employee sends it.
+typedef _Proposal = ({
+  ChangeKind kind,
+  String? productId,
+  ProductDraft? draft,
+  OpeningStock? openingStock,
+});
 
 class _FakeRepository extends TenancyRepository {
   _FakeRepository()
@@ -18,14 +28,15 @@ class _FakeRepository extends TenancyRepository {
         SupabaseClient(
           'https://example.supabase.co',
           'test-key',
-          // The dialog is what is under test; an auth refresh timer would
-          // outlive the widget tree and fail the test binding.
+          // The form is what is under test; an auth refresh timer would outlive
+          // the widget tree and fail the test binding.
           authOptions: const AuthClientOptions(autoRefreshToken: false),
         ),
       );
 
   final List<_Movement> movements = <_Movement>[];
   final List<String> created = <String>[];
+  final List<_Proposal> proposals = <_Proposal>[];
   bool failNextStock = false;
 
   @override
@@ -35,6 +46,23 @@ class _FakeRepository extends TenancyRepository {
   }) async {
     created.add(draft.name);
     return 'new-product';
+  }
+
+  @override
+  Future<String> requestProductChange({
+    required String businessId,
+    required ChangeKind kind,
+    String? productId,
+    ProductDraft? draft,
+    OpeningStock? openingStock,
+  }) async {
+    proposals.add((
+      kind: kind,
+      productId: productId,
+      draft: draft,
+      openingStock: openingStock,
+    ));
+    return 'request-1';
   }
 
   @override
@@ -67,10 +95,9 @@ Widget _stockApp(_FakeRepository repo, Product product) => ProviderScope(
     theme: AppTheme.light(),
     home: Builder(
       builder: (BuildContext context) => ShadButton(
-        onPressed: () => showShadDialog<void>(
-          context: context,
-          builder: (BuildContext context) => StockDialog(product: product),
-        ),
+        onPressed: () =>
+            Navigator.of(context)
+                .push(appPageRoute<void>(StockMovementPage(product: product))),
         child: const ButtonLabel('Open stock'),
       ),
     ),
@@ -82,13 +109,20 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Widget _inventoryApp(_FakeRepository repo) => ProviderScope(
+Widget _inventoryApp(
+  _FakeRepository repo, {
+  BusinessRole role = BusinessRole.owner,
+  Widget home = const InventoryScreen(),
+  List<ChangeRequest> changes = const <ChangeRequest>[],
+}) => ProviderScope(
   overrides: [
     tenancyRepositoryProvider.overrideWithValue(repo),
     accountProvider.overrideWith(
       (Ref ref) => Stream<Account?>.value(demoAccount),
     ),
     sessionProvider.overrideWith((Ref ref) async => demoSession),
+    roleProvider.overrideWithValue(role),
+    businessIdProvider.overrideWithValue(demoBusinessId),
     myJoinRequestsProvider.overrideWith(
       (Ref ref) async => const <JoinRequest>[],
     ),
@@ -96,23 +130,41 @@ Widget _inventoryApp(_FakeRepository repo) => ProviderScope(
     teamProvider.overrideWith((Ref ref) async => demoTeam),
     productsProvider.overrideWith((Ref ref) async => demoProducts),
     stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
-    joinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
-    changeRequestsProvider.overrideWith(
-      (Ref ref) async => const <ChangeRequest>[],
+    stockMovementsProvider.overrideWith(
+      (Ref ref, String productId) async => const <StockMovement>[],
     ),
+    joinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
+    changeRequestsProvider.overrideWith((Ref ref) async => changes),
     myChangeRequestsProvider.overrideWith(
       (Ref ref) async => const <ChangeRequest>[],
     ),
     businessKeysProvider.overrideWith((Ref ref) async => const <BusinessKey>[]),
     dashboardProvider.overrideWith((Ref ref) async => demoDashboard),
   ],
-  child: ShadApp(theme: AppTheme.light(), home: const InventoryScreen()),
+  child: ShadApp(theme: AppTheme.light(), home: home),
 );
 
 void _sized(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+}
+
+Future<void> _addProduct(WidgetTester tester) async {
+  await tester.tap(find.text('Add product'));
+  await tester.pumpAndSettle();
+
+  await tester.enterText(
+    find.widgetWithText(ShadInput, 'Product name'),
+    'Paper Cups',
+  );
+  await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
+  await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
+  await tester.enterText(find.widgetWithText(ShadInput, 'Opening stock'), '4');
+
+  // Two outlets: the opening count has to say where the goods are.
+  await tester.tap(find.text('Station Road'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -214,24 +266,11 @@ void main() {
     await tester.pumpWidget(_inventoryApp(repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add product'));
-    await tester.pumpAndSettle();
+    await _addProduct(tester);
 
-    await tester.enterText(
-      find.widgetWithText(ShadInput, 'Product name'),
-      'Paper Cups',
-    );
-    await tester.enterText(find.widgetWithText(ShadInput, 'SKU'), 'CU-1');
-    await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
-    await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
-    await tester.enterText(
-      find.widgetWithText(ShadInput, 'Opening stock'),
-      '4',
-    );
+    // SKU is the database's business now, not the shopkeeper's.
+    expect(find.widgetWithText(ShadInput, 'SKU'), findsNothing);
 
-    // Two outlets: the opening count has to say where the goods are.
-    await tester.tap(find.text('Station Road'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -243,6 +282,44 @@ void main() {
     expect(repo.movements.single.note, 'Opening stock');
   });
 
+  testWidgets('an employee proposal carries the opening stock', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1600));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_inventoryApp(repo, role: BusinessRole.employee));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Propose product'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(ShadInput, 'Product name'),
+      'Paper Cups',
+    );
+    await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
+    await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
+    await tester.enterText(
+      find.widgetWithText(ShadInput, 'Opening stock'),
+      '4',
+    );
+    await tester.tap(find.text('Station Road'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send for approval'));
+    await tester.pumpAndSettle();
+
+    // Nothing is written before an owner decides; the stock rides in the
+    // request so one approval applies both.
+    expect(repo.created, isEmpty);
+    expect(repo.movements, isEmpty);
+    expect(repo.proposals, hasLength(1));
+    expect(repo.proposals.single.kind, ChangeKind.add);
+    expect(repo.proposals.single.draft?.name, 'Paper Cups');
+    expect(repo.proposals.single.openingStock?.qty, 4);
+    expect(repo.proposals.single.openingStock?.outletId, demoSecondOutletId);
+  });
+
   testWidgets('a stock failure keeps the product and retries the stock', (
     WidgetTester tester,
   ) async {
@@ -252,22 +329,8 @@ void main() {
     await tester.pumpWidget(_inventoryApp(repo));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add product'));
-    await tester.pumpAndSettle();
+    await _addProduct(tester);
 
-    await tester.enterText(
-      find.widgetWithText(ShadInput, 'Product name'),
-      'Paper Cups',
-    );
-    await tester.enterText(find.widgetWithText(ShadInput, 'SKU'), 'CU-1');
-    await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
-    await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
-    await tester.enterText(
-      find.widgetWithText(ShadInput, 'Opening stock'),
-      '4',
-    );
-    await tester.tap(find.text('Station Road'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -282,5 +345,74 @@ void main() {
     expect(repo.created, <String>['Paper Cups']);
     expect(repo.movements, hasLength(1));
     expect(repo.movements.single.qty, 4);
+  });
+
+  testWidgets('a product row opens its own page, stock split and history', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1600));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_inventoryApp(repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Solstice Desk Lamp'));
+    await tester.pumpAndSettle();
+
+    // The row's total is the same figure the page splits by outlet.
+    expect(find.text('On hand'), findsOneWidget);
+    expect(find.text('12 pc'), findsOneWidget);
+    expect(find.text('Main Road'), findsOneWidget);
+    expect(find.text('Station Road'), findsOneWidget);
+    expect(find.text('3 pc'), findsOneWidget);
+    expect(find.text('9 pc'), findsOneWidget);
+    expect(
+      find.text(
+        'No stock has moved yet. Use Stock to record what is on the shelf.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
+
+    await tester.tap(find.text('Stock'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stock for Solstice Desk Lamp'), findsOneWidget);
+    expect(find.text('What happened'), findsOneWidget);
+  });
+
+  testWidgets('an approval row names the opening stock and its outlet', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1600));
+    final _FakeRepository repo = _FakeRepository();
+    final ChangeRequest proposal = ChangeRequest(
+      id: 'r1',
+      businessId: demoBusinessId,
+      kind: ChangeKind.add,
+      payload: const <String, Object?>{
+        'name': 'Paper Cups',
+        'unit': 'kg',
+        'opening_qty': 4,
+        'opening_outlet': demoSecondOutletId,
+      },
+      requestedBy: '00000000-0000-0000-0000-0000000000e1',
+      requesterName: 'Esha',
+      status: RequestStatus.pending,
+      requestedAt: DateTime(2026, 12, 7),
+    );
+
+    await tester.pumpWidget(
+      _inventoryApp(
+        repo,
+        home: const TeamScreen(),
+        changes: <ChangeRequest>[proposal],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // One approval will create the product and this first movement together.
+    expect(find.text('Opening stock 4 kg at Station Road'), findsOneWidget);
   });
 }

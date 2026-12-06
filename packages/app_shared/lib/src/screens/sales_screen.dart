@@ -342,7 +342,7 @@ class _PickerSkeleton extends StatelessWidget {
   }
 }
 
-/// Five product rows: a name, its SKU and stock, the price, and the add mark.
+/// Five product rows: a name and stock, the price, and the add mark.
 class _PickerRowsSkeleton extends StatelessWidget {
   const _PickerRowsSkeleton({required this.rows});
 
@@ -470,7 +470,7 @@ class _ProductPicker extends StatelessWidget {
           ShadInput(
             controller: search,
             leading: const Icon(LucideIcons.search, size: 15),
-            placeholder: const Text('Search name, SKU or scan'),
+            placeholder: const Text('Search name or barcode'),
             onChanged: onQuery,
           ),
           const SizedBox(height: Space.sm),
@@ -489,9 +489,6 @@ class _ProductPicker extends StatelessWidget {
                                       product.name.toLowerCase().contains(
                                         query,
                                       ) ||
-                                      product.sku.toLowerCase().contains(
-                                        query,
-                                      ) ||
                                       (product.barcode?.toLowerCase().contains(
                                             query,
                                           ) ??
@@ -506,7 +503,7 @@ class _ProductPicker extends StatelessWidget {
                   title: all.isEmpty ? 'No products yet' : 'Nothing matches',
                   body: all.isEmpty
                       ? 'Add a product from Inventory first.'
-                      : 'Try a different name or SKU.',
+                      : 'Try a different name or barcode.',
                   icon: LucideIcons.searchX,
                 );
               }
@@ -568,8 +565,9 @@ class _PickerRow extends StatelessWidget {
                   style: theme.bodyStrong,
                 ),
                 Text(
-                  '${product.sku} · '
-                  '${empty ? 'none at this outlet' : '${formatQty(onHand)} at this outlet'}',
+                  empty
+                      ? 'None at this outlet'
+                      : '${formatQty(onHand)} at this outlet',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: empty
