@@ -158,7 +158,7 @@ class _RestockTile extends StatelessWidget {
     return Semantics(
       container: true,
       label:
-          '${product.name}, ${product.sku}, reorder at '
+          '${product.name}, reorder at '
           '${formatQty(product.reorderPoint)}, $status',
       child: ExcludeSemantics(
         child: Column(
@@ -223,7 +223,7 @@ class _RestockTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 2),
-            Text(product.sku, style: theme.tiny),
+            Text(product.category ?? 'No category', style: theme.tiny),
           ],
         ),
       ),

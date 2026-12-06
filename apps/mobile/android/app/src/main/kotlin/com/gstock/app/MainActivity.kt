@@ -1,10 +1,14 @@
 package com.gstock.app
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,10 +36,10 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // The startup permission sheet. One permission exists today: allowing
-        // this app to install its own updates. It lives in Settings rather
-        // than in a runtime dialog, so "request" opens that screen and
-        // returns; the next "status" read is the authoritative answer.
+        // The startup permission sheet. Updates need a Settings switch, while
+        // the barcode scanner needs Android's runtime camera dialog; "request"
+        // starts whichever one applies and returns, and the platform owns the
+        // answer. The camera is only ever used after a scan button is tapped.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app/permissions")
             .setMethodCallHandler { call, result ->
                 val id = call.argument<String>("id").orEmpty()
@@ -43,7 +47,7 @@ class MainActivity : FlutterActivity() {
                     "status" -> result.success(permissionStatus(id))
                     "request" -> {
                         try {
-                            openPermission(id)
+                            requestPermission(id)
                         } catch (_: Exception) {
                             // No settings screen on this shell; the update flow
                             // still asks in context when one is waiting.
@@ -66,14 +70,26 @@ class MainActivity : FlutterActivity() {
 
     private fun permissionStatus(id: String): String = when (id) {
         "installUpdates" -> if (canInstallUpdates()) "granted" else "denied"
+        "camera" -> if (canUseCamera()) "granted" else "denied"
         else -> "unsupported"
     }
 
-    private fun openPermission(id: String) {
-        if (id == "installUpdates" && !canInstallUpdates()) {
-            openInstallPermissionSettings()
+    private fun requestPermission(id: String) {
+        when (id) {
+            "installUpdates" -> if (!canInstallUpdates()) openInstallPermissionSettings()
+            "camera" -> if (!canUseCamera()) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.CAMERA),
+                    CAMERA_REQUEST,
+                )
+            }
         }
     }
+
+    private fun canUseCamera(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
 
     @Suppress("DEPRECATION")
     private fun version(): Map<String, Any> {
@@ -119,6 +135,10 @@ class MainActivity : FlutterActivity() {
         } catch (error: Exception) {
             result.error("install", error.message, null)
         }
+    }
+
+    private companion object {
+        const val CAMERA_REQUEST = 4102
     }
 
     private fun openInstallPermissionSettings() {

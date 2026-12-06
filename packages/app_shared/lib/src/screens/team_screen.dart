@@ -654,17 +654,28 @@ class _JoinRow extends StatelessWidget {
   }
 }
 
-class _ChangeRow extends StatelessWidget {
+class _ChangeRow extends ConsumerWidget {
   const _ChangeRow({required this.request, required this.onDecide});
 
   final ChangeRequest request;
   final ValueChanged<bool> onDecide;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
     final String name = '${request.payload['name'] ?? 'a product'}';
     final Object? price = request.payload['price_paise'];
+    final Object? openingQty = request.payload['opening_qty'];
+    final Object? openingOutlet = request.payload['opening_outlet'];
+    final Object? unit = request.payload['unit'];
+    String? outletName;
+    for (final Outlet outlet
+        in ref.watch(outletsProvider).value ?? const <Outlet>[]) {
+      if (outlet.id == openingOutlet) {
+        outletName = outlet.name;
+        break;
+      }
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
@@ -686,6 +697,15 @@ class _ChangeRow extends StatelessWidget {
           if (price is num) ...<Widget>[
             const SizedBox(height: 2),
             Text('New price ${formatPaise(price.toInt())}', style: theme.tiny),
+          ],
+          if (openingQty is num && openingQty > 0) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              'Opening stock ${formatQty(openingQty.toDouble())} '
+              '${unit is String && unit.isNotEmpty ? unit : 'units'}'
+              '${outletName == null ? '' : ' at $outletName'}',
+              style: theme.tiny,
+            ),
           ],
           const SizedBox(height: Space.sm),
           Wrap(

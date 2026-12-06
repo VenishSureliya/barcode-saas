@@ -3,6 +3,8 @@
     <!-- The updater hands a verified APK to Android's installer. Sideloaded
          builds need the user to allow installs once; the intent still asks. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Opened only when a person taps Scan while linking a product barcode. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="GStock"
         android:name="${applicationName}"

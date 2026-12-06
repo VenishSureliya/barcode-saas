@@ -93,6 +93,16 @@ final FutureProvider<List<StockLevel>> stockLevelsProvider =
       return ref.watch(tenancyRepositoryProvider).stockLevels(businessId);
     });
 
+/// The ledger for one product, read by its detail page.
+final stockMovementsProvider =
+    FutureProvider.family<List<StockMovement>, String>((
+      Ref ref,
+      String productId,
+    ) async {
+      if (ref.watch(businessIdProvider) == null) return const <StockMovement>[];
+      return ref.watch(tenancyRepositoryProvider).stockMovements(productId);
+    });
+
 final FutureProvider<List<JoinRequest>> joinRequestsProvider =
     FutureProvider<List<JoinRequest>>((Ref ref) async {
       final String? businessId = ref.watch(businessIdProvider);
@@ -258,6 +268,7 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(teamProvider);
   ref.invalidate(productsProvider);
   ref.invalidate(stockLevelsProvider);
+  ref.invalidate(stockMovementsProvider);
   ref.invalidate(joinRequestsProvider);
   ref.invalidate(changeRequestsProvider);
   ref.invalidate(myChangeRequestsProvider);

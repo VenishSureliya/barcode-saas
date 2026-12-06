@@ -17,6 +17,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   http: ^1.2.0
   lucide_icons_flutter: ^4.0.5
+  mobile_scanner: ^7.5.0
   shadcn_ui: ^0.61.2
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3

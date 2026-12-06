@@ -186,17 +186,19 @@ different key, so a hijacked download cannot replace the app. It needs
 
 ### Permissions
 
-The app declares `INTERNET` and `REQUEST_INSTALL_PACKAGES`. It has no camera,
-microphone, location, storage or notification permission: scanning comes from a
-keyboard-wedge gun, and nothing posts a notification.
+The app declares `INTERNET`, `REQUEST_INSTALL_PACKAGES` and `CAMERA`. The camera
+is opened only when a person taps Scan while linking a barcode; a hardware
+keyboard-wedge gun still works without it. There is no microphone, location,
+storage or notification permission, and nothing posts a notification.
 
-The one grant a person must give is Android's per-app "Install unknown apps"
-switch, which is what lets GStock update itself. On the first launch of a build,
-`PermissionGate` shows a rationale sheet once and then opens that screen; the ids
-already asked are stored under `gstock.permissions.v1` in `shared_preferences`,
-so "Not now" is not repeated. A build that adds an entry to
-`AppPermission.required` is asked for it once, on the first launch after that
-build is installed.
+Two grants a person may give are Android's per-app "Install unknown apps" switch,
+which lets GStock update itself, and Android's camera dialog, which is asked for
+the first time a build that declares the scanner starts. On the first launch of
+a build, `PermissionGate` shows a rationale sheet once and then opens the screen
+Android uses for that grant; the ids already asked are stored under
+`gstock.permissions.v1` in `shared_preferences`, so "Not now" is not repeated. A
+build that adds an entry to `AppPermission.required` is asked for it once, on the
+first launch after that build is installed.
 
 A new permission is a manifest change, so it can never arrive as a Shorebird
 patch - it needs a full tag and APK. The native half of the channel

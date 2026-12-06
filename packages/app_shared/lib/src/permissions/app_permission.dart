@@ -19,8 +19,8 @@ class AppPermission {
   /// Why, in the person's terms, and how to undo it.
   final String reason;
 
-  /// The one permission this app actually uses: without it, every update
-  /// detours through Android's settings screen instead of installing at once.
+  /// Without it, every update detours through Android's settings screen
+  /// instead of installing at once.
   static const AppPermission installUpdates = AppPermission(
     id: 'installUpdates',
     title: 'Allow GStock to install its updates',
@@ -30,7 +30,21 @@ class AppPermission {
         'in Android settings.',
   );
 
+  /// Used only when the person taps "Scan barcode" while linking a product.
+  /// The camera is never opened in the background.
+  static const AppPermission camera = AppPermission(
+    id: 'camera',
+    title: 'Allow GStock to use the camera',
+    reason:
+        'The camera reads a product barcode when you tap Scan. GStock does not '
+        'take photos or use the camera at any other time. You can turn it off '
+        'again in Android settings.',
+  );
+
   /// Everything this build needs. A new entry here is asked for on the first
   /// launch of the build that adds it, and never again on that device.
-  static const List<AppPermission> required = <AppPermission>[installUpdates];
+  static const List<AppPermission> required = <AppPermission>[
+    installUpdates,
+    camera,
+  ];
 }

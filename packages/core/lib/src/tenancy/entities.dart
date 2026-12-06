@@ -76,7 +76,6 @@ class Product {
   const Product({
     required this.id,
     required this.businessId,
-    required this.sku,
     required this.name,
     required this.unit,
     required this.costPaise,
@@ -90,7 +89,6 @@ class Product {
 
   final String id;
   final String businessId;
-  final String sku;
   final String? barcode;
   final String name;
   final String? category;
@@ -113,6 +111,30 @@ class StockLevel {
   final String productId;
   final String outletId;
   final double qty;
+}
+
+/// One line in the stock ledger for a product.
+///
+/// The screen never edits a number on hand; it appends a movement and reads
+/// the sum back. Showing those lines is what makes the count trustworthy.
+class StockMovement {
+  const StockMovement({
+    required this.id,
+    required this.productId,
+    required this.outletId,
+    required this.kind,
+    required this.qty,
+    required this.createdAt,
+    this.note,
+  });
+
+  final String id;
+  final String productId;
+  final String outletId;
+  final String kind;
+  final double qty;
+  final DateTime createdAt;
+  final String? note;
 }
 
 /// The headline totals for a period.

@@ -102,13 +102,40 @@ class TenancyRepository {
     final List<Map<String, dynamic>> rows = await _client
         .from('products')
         .select(
-          'id, business_id, sku, barcode, name, category, unit, '
+          'id, business_id, barcode, name, category, unit, '
           'cost_paise, price_paise, reorder_point, active, created_at',
         )
         .eq('business_id', businessId)
         .order('name');
     return rows.map(_product).toList();
   });
+
+  /// The ledger behind one product's stock, newest first.
+  ///
+  /// Stock on hand is the sum of these rows. Showing them is what lets a person
+  /// check a count instead of trusting a number that appeared by itself.
+  Future<List<StockMovement>> stockMovements(String productId) =>
+      _guard(() async {
+        final List<Map<String, dynamic>> rows = await _client
+            .from('stock_movements')
+            .select('id, product_id, outlet_id, kind, qty, note, created_at')
+            .eq('product_id', productId)
+            .order('created_at', ascending: false)
+            .limit(50);
+        return rows
+            .map(
+              (Map<String, dynamic> row) => StockMovement(
+                id: row['id'] as String,
+                productId: row['product_id'] as String,
+                outletId: row['outlet_id'] as String,
+                kind: row['kind'] as String,
+                qty: _decimal(row['qty']),
+                note: row['note'] as String?,
+                createdAt: _date(row['created_at']),
+              ),
+            )
+            .toList();
+      });
 
   Future<List<StockLevel>> stockLevels(String businessId) => _guard(() async {
     final List<Map<String, dynamic>> rows = await _client
@@ -518,14 +545,19 @@ class TenancyRepository {
     required ChangeKind kind,
     String? productId,
     ProductDraft? draft,
+    OpeningStock? openingStock,
   }) => _guard(() async {
+    final Map<String, Object?> payload = <String, Object?>{
+      ...?draft?.toRow(),
+      ...?openingStock?.toRow(),
+    };
     final Object? raw = await _client.rpc(
       'request_product_change',
       params: <String, Object?>{
         'business_id': businessId,
         'kind': kind.name,
         'product_id': productId,
-        'payload': draft?.toRow() ?? <String, Object?>{},
+        'payload': payload,
       },
     );
     return raw as String;
@@ -741,6 +773,15 @@ class TenancyRepository {
     } on TenancyFailure {
       rethrow;
     } on PostgrestException catch (error) {
+      // The barcode index is the one constraint a shopkeeper can actually fix.
+      // Everything else keeps the server's wording so a real problem is not
+      // hidden behind a friendly sentence that does not apply.
+      if (error.code == '23505' &&
+          error.message.toLowerCase().contains('barcode')) {
+        throw const TenancyFailure(
+          'That barcode is already linked to another product.',
+        );
+      }
       throw TenancyFailure(error.message);
     } on AuthException catch (error) {
       throw TenancyFailure(error.message);
@@ -762,7 +803,6 @@ class TenancyRepository {
   static Product _product(Map<String, dynamic> row) => Product(
     id: row['id'] as String,
     businessId: row['business_id'] as String,
-    sku: row['sku'] as String,
     barcode: row['barcode'] as String?,
     name: row['name'] as String,
     category: row['category'] as String?,
@@ -911,9 +951,12 @@ class BusinessKey {
 }
 
 /// The fields a product form edits.
+///
+/// SKU is deliberately absent: it is an internal identifier the database
+/// generates, not something a shopkeeper should have to invent before they can
+/// add an item.
 class ProductDraft {
   const ProductDraft({
-    required this.sku,
     required this.name,
     required this.unit,
     required this.costPaise,
@@ -923,7 +966,6 @@ class ProductDraft {
     this.category,
   });
 
-  final String sku;
   final String name;
   final String? barcode;
   final String? category;
@@ -933,7 +975,6 @@ class ProductDraft {
   final double reorderPoint;
 
   Map<String, Object?> toRow() => <String, Object?>{
-    'sku': sku,
     'name': name,
     'barcode': barcode,
     'category': category,
@@ -941,6 +982,23 @@ class ProductDraft {
     'cost_paise': costPaise,
     'price_paise': pricePaise,
     'reorder_point': reorderPoint,
+  };
+}
+
+/// Stock that belongs to a product but is recorded at the same moment.
+///
+/// An owner writes it straight after the insert. An employee sends it inside
+/// the change request, so one approval creates the product and its opening
+/// stock together instead of asking them to come back later.
+class OpeningStock {
+  const OpeningStock({required this.outletId, required this.qty});
+
+  final String outletId;
+  final double qty;
+
+  Map<String, Object?> toRow() => <String, Object?>{
+    'opening_outlet': outletId,
+    'opening_qty': qty,
   };
 }
 
