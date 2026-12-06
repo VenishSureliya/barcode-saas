@@ -73,7 +73,7 @@ shipping, so a release never depends on it.
 |---|---|---|---|
 | Database, auth, API | Supabase | 500 MB, 50k MAU, 5 GB egress, 2 projects | pauses after 7 days of low DB activity |
 | Web app | Cloudflare Pages | 500 builds/mo, unlimited bandwidth | needs a Cloudflare account |
-| APK + `latest.json` | Cloudflare Pages (`stockly-releases`) | free, 25 MiB per file | the 17 MB APK leaves ~8 MB of headroom |
+| APK + `latest.json` | Cloudflare Pages (`stockly-releases`) | free, 25 MiB per file | the 19.6 MB APK leaves ~5 MB of headroom |
 | Dart patches | Shorebird Hobby | 5,000 patch installs/mo | patches cannot change native code |
 | CI | GitHub Actions | 2,000 min/mo (private repo) | builds use ~5-10 min each |
 
@@ -188,8 +188,11 @@ different key, so a hijacked download cannot replace the app. It needs
 
 The app declares `INTERNET`, `REQUEST_INSTALL_PACKAGES` and `CAMERA`. The camera
 is opened only when a person taps Scan while linking a barcode; a hardware
-keyboard-wedge gun still works without it. There is no microphone, location,
-storage or notification permission, and nothing posts a notification.
+keyboard-wedge gun still works without it. The barcode model itself arrives
+through Google Play services on the first scan (see the size budget below), so
+the permission sheet and the model download are two different things. There is
+no microphone, location, storage or notification permission, and nothing posts a
+notification.
 
 Two grants a person may give are Android's per-app "Install unknown apps" switch,
 which lets GStock update itself, and Android's camera dialog, which is asked for
@@ -299,6 +302,8 @@ release builds with the flags that ship (`--target-platform android-arm64 --obfu
 | Universal APK (3 ABIs, no trimming) | 49.7 MB | what `flutter build apk` gives by default |
 | arm64 APK, demo only (0.1.0+2) | 16.4 MB | `libflutter.so` alone is 10.8 MB |
 | arm64 APK, auth + updates (0.1.0+3) | **16.9 MB** | 17,721,498 bytes |
+| arm64 APK, camera scanner (0.1.0+14) | **19.6 MB** | 19,587,889 bytes; unbundled barcode model |
+| arm64 APK, bundled barcode model | 35.8 MB | over the 25 MiB Pages cap; not shippable |
 | Dart patch | ~1 MB | replaces `libapp.so` only |
 
 Where the 16.9 MB goes: engine 10.8, app code 4.7, Android classes 0.8, assets 0.5
@@ -317,6 +322,12 @@ Rules that keep it there:
 - **Subset the icon fonts.** `trimIconFonts()` in each `main()` makes the tree shaker cut
   the six Lucide weights the dashboard never draws, from ~3.2 MB of glyphs to 5 KB.
   Called once, no runtime cost.
+- **Unbundled barcode model.** `dev.steenbakker.mobile_scanner.useUnbundled=true` in
+  `apps/mobile/android/gradle.properties` keeps ML Kit out of the APK. Bundled, the model
+  adds 16 MB and the arm64 APK reaches 35.8 MB, past the 25 MiB Cloudflare Pages file
+  limit, so the release cannot publish. Unbundled, Google Play services downloads the
+  model on the first scan (needs a network once) and the APK stays 19.6 MB. A phone
+  without Play services can still type a barcode; only the camera scan is affected.
 - **`--obfuscate --split-debug-info=build/symbols`** strips Dart symbol names. Keep the
   symbols directory per release (CI artifact) or stack traces are unreadable.
 - **Patch with the same flags as the release**, or Shorebird refuses the patch
