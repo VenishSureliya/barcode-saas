@@ -386,3 +386,23 @@ refuse to embed - a non-owner sees a dash, not a blank and not a guess.
 
 **What would change our mind:** a real need to compare two periods side by
 side, which would want one selected range shared by both pages.
+
+---
+
+## 16. A restock suggestion is the shortfall, and the draft stays on the device
+
+The dashboard could say which products were low; buying needs a number. The
+suggestion is the shortfall back to the reorder point, never less than one:
+a product sitting exactly on its line still has to be ordered or it never
+leaves the list. A product with no reorder point is never suggested, matching
+the low-stock rule the database already uses.
+
+The suggestion is editable because suppliers sell in pack sizes, and the edited
+list is kept in `SharedPreferences` per business, not on the server. Until the
+order is placed it is a note about what someone intends to buy, not a fact
+about stock; storing it server-side would need a supplier and a purchase order
+to mean anything. Copying is plain text, which is the one format that goes into
+a WhatsApp message, an email or a note without an export step.
+
+**What would change our mind:** suppliers and purchase orders in the system,
+which would make the draft a real document with a status and an owner.

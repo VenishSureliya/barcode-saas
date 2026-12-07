@@ -25,6 +25,7 @@ import '../widgets/ui/data_table.dart';
 import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
+import 'restock_screen.dart';
 
 /// The business at a glance: what is on the shelf, what it took, what it made,
 /// where it sold, and what is running out.
@@ -1055,7 +1056,24 @@ class _RestockPanel extends StatelessWidget {
                     : '${data.today.lowStockCount} products',
               ),
             ),
-      child: RestockList(items: data.lowStock),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          RestockList(items: data.lowStock),
+          const SizedBox(height: Space.lg),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ShadButton.outline(
+              height: 48,
+              leading: const Icon(LucideIcons.clipboardList, size: 15),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(appPageRoute<void>(const RestockScreen())),
+              child: const ButtonLabel('Plan a restock'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ export 'src/tenancy/invariants.dart';
 export 'src/tenancy/ledger.dart';
 export 'src/tenancy/permissions.dart';
 export 'src/tenancy/requests.dart';
+export 'src/tenancy/restock.dart';
 export 'src/tenancy/role.dart';
 export 'src/update/update_downloader.dart';
 export 'src/update/update_manifest.dart';

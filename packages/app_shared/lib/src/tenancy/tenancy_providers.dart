@@ -322,6 +322,20 @@ final FutureProvider<List<StockLedgerEntry>> stockLedgerProvider =
           );
     });
 
+/// The purchase list the business needs, built from the catalogue and the
+/// stock totals the inventory screen already reads.
+final FutureProvider<RestockPlan> restockPlanProvider =
+    FutureProvider<RestockPlan>((Ref ref) async {
+      final List<Product> products = await ref.watch(productsProvider.future);
+      final List<StockLevel> levels = await ref.watch(stockLevelsProvider.future);
+      final Map<String, double> totals = <String, double>{};
+      for (final StockLevel level in levels) {
+        totals[level.productId] =
+            (totals[level.productId] ?? 0) + level.qty;
+      }
+      return planRestock(products: products, onHand: totals);
+    });
+
 // --- developer ---------------------------------------------------------------
 
 final FutureProvider<bool> amIPlatformAdminProvider = FutureProvider<bool>((

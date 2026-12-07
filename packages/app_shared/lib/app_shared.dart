@@ -19,6 +19,7 @@ export 'src/providers/app_providers.dart';
 export 'src/screens/developer_console_screen.dart';
 export 'src/screens/onboarding_screen.dart';
 export 'src/screens/sign_in_screen.dart';
+export 'src/tenancy/restock_draft.dart';
 export 'src/tenancy/tenancy_providers.dart';
 export 'src/tenancy/tenancy_repository.dart';
 export 'src/theme/app_theme.dart';

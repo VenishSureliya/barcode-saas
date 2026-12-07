@@ -1,0 +1,342 @@
+import 'package:app_core/app_core.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../tenancy/restock_draft.dart';
+import '../tenancy/tenancy_providers.dart';
+import '../theme/app_theme.dart';
+import '../widgets/dashboard/metric_ledger.dart';
+import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_toast.dart';
+import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
+import '../widgets/ui/page_scaffold.dart';
+
+/// The low-stock queue, turned into an order.
+///
+/// The dashboard can only say "these are low". Purchasing needs a quantity, a
+/// cost and something to send. The suggestion here is the shortfall back to
+/// each reorder point, and every line stays editable because a supplier sells
+/// in pack sizes. Edits are remembered per business on this device, so a
+/// half-finished order survives a walk to the shelf.
+class RestockScreen extends ConsumerWidget {
+  const RestockScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<RestockPlan> value = ref.watch(restockPlanProvider);
+    final Map<String, double> draft =
+        ref.watch(restockDraftProvider).value ?? const <String, double>{};
+    final RestockPlan suggestions =
+        value.value ?? const RestockPlan(<RestockLine>[]);
+
+    // One edited plan for the whole page: the totals and the rows must agree.
+    final RestockPlan order = draft.entries.fold(
+      suggestions,
+      (RestockPlan plan, MapEntry<String, double> edit) =>
+          plan.withOrder(edit.key, edit.value),
+    );
+
+    return PageScaffold(
+      leading: const AppBackButton(label: 'Dashboard'),
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(restockPlanProvider.future),
+      ]),
+      title: 'Restock',
+      subtitle:
+          'One purchase list from every outlet. The suggestion is the '
+          'shortfall back to the reorder point; change it to what the supplier '
+          'sells.',
+      actions: <Widget>[
+        if (draft.isNotEmpty)
+          ShadButton.ghost(
+            height: 48,
+            leading: const Icon(LucideIcons.rotateCcw, size: 15),
+            onPressed: () =>
+                ref.read(restockDraftProvider.notifier).clear(),
+            child: const ButtonLabel('Use suggestions'),
+          ),
+        ShadButton(
+          height: 48,
+          leading: const Icon(LucideIcons.clipboardCopy, size: 15),
+          onPressed: order.items == 0
+              ? null
+              : () => _copy(context, order),
+          child: const ButtonLabel('Copy list'),
+        ),
+      ],
+      children: <Widget>[
+        AppPanel(
+          title: 'The order',
+          subtitle: 'At cost, before tax and delivery.',
+          child: MetricLedger(
+            entries: <LedgerEntry>[
+              LedgerEntry(
+                label: 'Items',
+                value: '${order.items}',
+                memo: order.items == 1 ? 'product to buy' : 'products to buy',
+              ),
+              LedgerEntry(
+                label: 'Units',
+                value: formatQty(order.units),
+                memo: 'across every outlet',
+              ),
+              LedgerEntry(
+                label: 'At cost',
+                value: formatPaise(order.costPaise),
+                memo: 'what the order adds up to',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'Purchase list',
+          subtitle: 'Worst first. Edit any quantity; the order follows.',
+          child: AsyncContent<RestockPlan>(
+            value: value,
+            height: 260,
+            loading: 'Building the purchase list',
+            onRetry: () => ref.invalidate(restockPlanProvider),
+            builder: (RestockPlan _) {
+              if (order.lines.isEmpty) {
+                return const EmptyState(
+                  title: 'Nothing needs ordering',
+                  body:
+                      'Every product is above its reorder point. When one '
+                      'falls to its line it will appear here.',
+                  icon: LucideIcons.packageCheck,
+                );
+              }
+              return Column(
+                children: <Widget>[
+                  for (int i = 0; i < order.lines.length; i++) ...<Widget>[
+                    if (i > 0)
+                      Container(
+                        height: 1,
+                        color: ShadTheme.of(context).colorScheme.border,
+                      ),
+                    _RestockRow(
+                      line: order.lines[i],
+                      onChanged: (double qty) => ref
+                          .read(restockDraftProvider.notifier)
+                          .setQty(order.lines[i].product.id, qty),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _copy(BuildContext context, RestockPlan order) async {
+    await Clipboard.setData(ClipboardData(text: order.asText()));
+    if (!context.mounted) return;
+    showAppToast(
+      context,
+      title: 'Copied the list',
+      description: 'Paste it into a message to your supplier.',
+    );
+  }
+}
+
+class _RestockRow extends StatelessWidget {
+  const _RestockRow({required this.line, required this.onChanged});
+
+  final RestockLine line;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final Product product = line.product;
+    final String cover = line.onHand <= 0
+        ? 'Out of stock'
+        : '${formatQty(line.onHand)} on hand';
+
+    final Widget details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          product.name,
+          style: theme.bodyStrong,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '$cover · reorder at ${formatQty(product.reorderPoint)} · '
+          '${formatPaise(product.costPaise)} per ${product.unit}',
+          style: theme.tiny,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+
+    final Widget controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        _QtyField(
+          value: line.orderQty,
+          unit: product.unit,
+          label: 'Order quantity for ${product.name}',
+          onChanged: onChanged,
+        ),
+        const SizedBox(height: 2),
+        Text(formatPaise(line.costPaise), style: theme.tiny),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (constraints.maxWidth < 520) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                details,
+                const SizedBox(height: Space.md),
+                Align(alignment: Alignment.centerRight, child: controls),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(child: details),
+              const SizedBox(width: Space.lg),
+              controls,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A quantity with a minus, a field and a plus.
+///
+/// The field is the source of truth while it has focus; the buttons write
+/// through it, so typing 17 and pressing "plus" gives 18 rather than the
+/// suggestion plus one.
+class _QtyField extends StatefulWidget {
+  const _QtyField({
+    required this.value,
+    required this.unit,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final double value;
+  final String unit;
+  final String label;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_QtyField> createState() => _QtyFieldState();
+}
+
+class _QtyFieldState extends State<_QtyField> {
+  late final TextEditingController _text = TextEditingController(
+    text: formatQty(widget.value),
+  );
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(_QtyField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && widget.value != _parsed) {
+      _text.text = formatQty(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocus);
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _onFocus() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  double get _parsed {
+    final double? parsed = double.tryParse(_text.text.trim());
+    return parsed == null || parsed < 0 ? 0 : parsed;
+  }
+
+  void _commit() {
+    final double qty = _parsed;
+    _text.text = formatQty(qty);
+    if (qty != widget.value) widget.onChanged(qty);
+  }
+
+  void _step(double by) {
+    final double next = _parsed + by;
+    _text.text = formatQty(next < 0 ? 0 : next);
+    widget.onChanged(next < 0 ? 0 : next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          width: 48,
+          padding: EdgeInsets.zero,
+          onPressed: () => _step(-1),
+          child: const Icon(LucideIcons.minus, size: 15),
+        ),
+        const SizedBox(width: Space.sm),
+        SizedBox(
+          width: 76,
+          child: Semantics(
+            label: widget.label,
+            textField: true,
+            child: ShadInput(
+              controller: _text,
+              focusNode: _focus,
+              textAlign: TextAlign.center,
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.sm,
+                vertical: 14,
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onSubmitted: (String _) => _commit(),
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.sm),
+        ShadButton.outline(
+          height: 48,
+          width: 48,
+          padding: EdgeInsets.zero,
+          onPressed: () => _step(1),
+          child: const Icon(LucideIcons.plus, size: 15),
+        ),
+        const SizedBox(width: Space.sm),
+        Text(widget.unit, style: ShadTheme.of(context).tiny),
+      ],
+    );
+  }
+}

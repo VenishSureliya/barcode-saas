@@ -67,7 +67,7 @@ query, capped at 300 rows), `groupLedgerByDay` in core with its own tests,
 reachable from both Reports and Inventory. The reports period was left alone;
 the ledger has its own notifier.
 
-### I2 — Restock planner · `feat/restock-planner`
+### I2 — Restock planner · `feat/restock-planner` · built, in review
 
 Turn the low-stock read into a purchase list.
 
@@ -75,6 +75,11 @@ Turn the low-stock read into a purchase list.
 - Editable order quantity, suggested as the shortfall to the line (minimum 1).
 - Summary: items, units, estimated cost from `cost_paise`.
 - Copy the list as text; remember the working list per business.
+
+Landing: `suggestedOrderQty` / `planRestock` / `RestockPlan` in core with 13
+tests, `restockPlanProvider` derived from products + stock, `RestockDraftStore`
+(SharedPreferences, per business, not on the server), `RestockScreen` reached
+from the dashboard queue, and the summary reuses `MetricLedger`.
 
 ### I3 — Sale detail and receipt · `feat/sale-receipt`
 
