@@ -431,3 +431,32 @@ discount.
 margin, which would make this a permission rather than a role check. Voiding a
 sale stays out of this increment because it needs a schema change and a
 compensating-movement function that every report must respect.
+
+---
+
+## 18. An import is one transaction, and running it twice cannot double the shelf
+
+Parsing happens on the device because the review has to be immediate and the
+file can be large; writing happens in one `import_catalogue` call because a
+catalogue is one decision. If any row is refused the transaction rolls back.
+A half-imported shop is not a state this code can leave behind, because there
+is no second call to finish the job later.
+
+A product is matched by barcode first, the identity a supplier prints on the
+box, then by name ignoring case and extra spaces. A row whose values already
+match is counted and shown but never written, so re-uploading a corrected file
+does not touch rows that were already right.
+
+Opening stock is written only for a product the same call created. An existing
+product that arrives with a quantity is refused and told to record a purchase.
+The alternative, quietly adding the file's quantity to the real shelf, would
+turn a harmless second upload into stock that exists only on paper, and the
+more the import looked successful the more wrong the count would be.
+
+Every row is checked twice: in the planner, which can point at a line and
+explain it, and in SQL, which is the guarantee when the client is not ours.
+The function is owner-only because importing is a catalogue-wide act.
+
+**What would change our mind:** real supplier files that cannot be reshaped
+into the template. That is when xlsx column mapping earns its complexity;
+CSV covers anyone who can export from a spreadsheet, which is most shops.

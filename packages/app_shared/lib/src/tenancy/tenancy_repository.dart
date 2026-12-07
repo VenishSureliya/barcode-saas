@@ -660,6 +660,27 @@ class TenancyRepository {
     },
   );
 
+  /// Applies a reviewed catalogue import in one transaction.
+  ///
+  /// The database checks ownership and writes products and opening movements
+  /// together; a failure rolls the whole file back. The outcome is what the
+  /// function counted, not what the client expected.
+  Future<ImportOutcome> importCatalogue({
+    required String businessId,
+    required List<Map<String, Object?>> rows,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'import_catalogue',
+      params: <String, Object?>{'p_business': businessId, 'p_rows': rows},
+    );
+    final Map<String, dynamic> result = raw as Map<String, dynamic>;
+    return ImportOutcome(
+      created: _int(result['created']),
+      updated: _int(result['updated']),
+      movements: _int(result['movements']),
+    );
+  });
+
   Future<void> deactivateProduct(String productId) => _guard(() async {
     await _client
         .from('products')

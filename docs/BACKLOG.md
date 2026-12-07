@@ -31,7 +31,7 @@ fonts.
 | Bill history | list by day, open lines, delete restores stock | history, detail, receipt; void next | I3b |
 | Movements ledger | full screen, direction/staff/place/period filters | per product only | I1 |
 | Price history | ledger + bulk price update | none | I7 |
-| Import | xlsx parse → plan → review → apply | none | I4 |
+| Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx |
 | Labels | CODE128 A4 sheets | none | I5 |
 | Restock | planner with order quantities | read-only low list | I2 |
 | Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items | I6 |
@@ -114,13 +114,28 @@ The one thing I3 left out, because it changes the schema.
 - Every report and dashboard total excludes voided sales; a void is not a sale
   of zero, it is a sale that did not happen.
 
-### I4 — Bulk import · `feat/stock-import`
+### I4 — Bulk import · `feat/stock-import` · built, in review
 
 Onboarding a shop with 500 items, without a spreadsheet of mistakes.
 
-- CSV first, xlsx after: parse → plan → review → apply.
-- Match on barcode, then exact name. Nothing is written until the owner
-  confirms; every applied change is a movement, never an absolute count.
+- CSV parse → plan → review → apply, pasted or opened from disk.
+- Match on barcode first, then name ignoring case and extra spaces. A row that
+  changes nothing is shown but never written.
+- One database call applies the file in one transaction, so a bad row rolls the
+  whole import back instead of leaving half a catalogue behind.
+- Opening stock is written only for a product this same file creates, so
+  replaying the file updates products and cannot double the shelf. An existing
+  product with a quantity is refused with "record a purchase instead".
+- A duplicate inside the file, an unknown outlet, a negative amount or a value
+  that is not a number is reported with its line number and disables apply.
+
+Landing: `parseCsv`, `planImport`, `ImportPlan`, `ImportLine`, `ImportOutcome`
+in core with 13 tests; `import_catalogue` in
+`20261208120000_catalogue_import.sql` (owner-only, 2000-row cap, one
+transaction); `importCatalogue` on the repository; `ImportScreen`, reached from
+Inventory for an owner, with `file_selector` for opening a `.csv`. xlsx is
+deferred: the file format is the easy half, mapping arbitrary supplier columns
+is the hard half, and it needs a real supplier file to design against.
 
 ### I5 — Barcode labels · `feat/barcode-labels`
 

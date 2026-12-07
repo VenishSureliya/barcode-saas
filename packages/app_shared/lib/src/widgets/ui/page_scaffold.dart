@@ -112,6 +112,18 @@ class PageScaffold extends StatelessWidget {
                 children: actions,
               );
 
+        // Under the heading on a phone the buttons are a left-aligned block.
+        // Ending a shorter second run at the right edge of the longest one (the
+        // Wrap's own width) leaves a stray indent when three actions wrap.
+        final Widget actionsStart = actions.isEmpty
+            ? const SizedBox.shrink()
+            : Wrap(
+                alignment: WrapAlignment.start,
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: actions,
+              );
+
         // The gesture exists only in the native app, so the web build keeps
         // its ordinary scroll physics. `AlwaysScrollable` is what lets a page
         // shorter than the window be pulled at all: with the default physics
@@ -155,7 +167,7 @@ class PageScaffold extends StatelessWidget {
                         const SizedBox(height: Space.lg),
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: actionsRow,
+                          child: actionsStart,
                         ),
                       ],
                     ],
