@@ -4,15 +4,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme/app_theme.dart';
 import 'app_surface.dart';
 
-/// How much attention a panel should take.
-enum PanelTone {
-  /// The default: a warm raised card on the paper page.
-  plain,
-
-  /// A faint blue wash. One per screen at most, for the panel that leads it.
-  wash,
-}
-
 /// Card chrome shared by the dashboard and the onboarding forms.
 ///
 /// One panel means one padding, one title scale and one gap between header and
@@ -26,7 +17,6 @@ class AppPanel extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.stackTrailing = false,
-    this.tone = PanelTone.plain,
     this.padding = const EdgeInsets.all(22),
     required this.child,
     super.key,
@@ -44,14 +34,12 @@ class AppPanel extends StatelessWidget {
   /// in the trailing slot opt in here; everything else keeps the desktop row.
   final bool stackTrailing;
 
-  final PanelTone tone;
   final EdgeInsetsGeometry padding;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final bool wash = tone == PanelTone.wash;
 
     final Widget heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,10 +58,6 @@ class AppPanel extends StatelessWidget {
 
     return AppSurface(
       padding: padding,
-      color: wash ? theme.wash : null,
-      borderColor: wash
-          ? theme.colorScheme.primary.withValues(alpha: .14)
-          : null,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           // A title, its subtitle and a pair of buttons cannot share one line

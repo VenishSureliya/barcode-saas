@@ -127,7 +127,7 @@ class _Comparison extends StatelessWidget {
               label: 'Revenue',
               value: formatPaise(_revenue),
               memo: period,
-              tone: PanelTone.wash,
+              lead: true,
             ),
             StatTile(
               label: 'Gross margin',

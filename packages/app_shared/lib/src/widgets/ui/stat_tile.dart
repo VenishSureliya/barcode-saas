@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
-import 'app_panel.dart';
 import 'app_surface.dart';
 
 /// One number, its label, and the line of context that makes it mean
@@ -17,7 +16,7 @@ class StatTile extends StatelessWidget {
     required this.label,
     required this.value,
     this.memo,
-    this.tone = PanelTone.plain,
+    this.lead = false,
     this.alert = false,
     super.key,
   });
@@ -26,9 +25,10 @@ class StatTile extends StatelessWidget {
   final String value;
   final String? memo;
 
-  /// [PanelTone.wash] is for the one tile that leads the strip, so the eye
-  /// finds the headline number first.
-  final PanelTone tone;
+  /// Marks the one tile that leads the strip. Only its rule turns blue; the
+  /// fill stays the card colour, because the accent belongs in the 10 % of a
+  /// 60-30-10 page, not across a 200 px block.
+  final bool lead;
 
   /// A number that means "something is wrong" (below reorder, for instance).
   final bool alert;
@@ -36,10 +36,9 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final bool wash = tone == PanelTone.wash;
     final Color accent = alert
         ? theme.dangerText
-        : wash
+        : lead
         ? theme.colorScheme.primary
         : theme.colorScheme.border;
 
@@ -48,10 +47,6 @@ class StatTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: AppSurface(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-          color: wash ? theme.wash : null,
-          borderColor: wash
-              ? theme.colorScheme.primary.withValues(alpha: .14)
-              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

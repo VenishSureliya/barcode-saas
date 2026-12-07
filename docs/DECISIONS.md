@@ -61,11 +61,19 @@ read it via `ShadTheme.of(context)`, so palette or radius changes are one file.
 
 **Brand tokens.** Blue `#07366E` is the accent (`primary`, links, focus ring, active nav)
 and red `#D61C20` is reserved for problems: destructive actions, out-of-stock, alerts.
-Light is the default theme with an off-white `#F7F8FA` page background and white cards;
+Light is the default theme with warm paper `#F7F3EB` behind raised cards `#FFFDF8`;
 dark is opt-in via the top-bar toggle, using `#2E6BBF` because the deep blue has too little
 contrast on a dark surface. Charts use a blue ramp (`ChartPalette`) rather than random
 categorical hues, so red keeps its single meaning. Change the two constants in
 `BrandColor` to re-skin the app.
+
+**Colour proportion: 60-30-10.** Paper carries about 60 % of a screen, cards about 30 %,
+and blue about 10 %. The accent is never a page-sized fill: an earlier build washed whole
+panels (`#E9EEF5`) in blue and the page read as a blue page with cream gaps. The stock
+hero is the one deliberate exception-that-proves-the-rule: a solid `#07366E` figure block
+on roughly a tenth of the frame, with its number reversed to card cream. `wash` survives
+only for small insets (scanner viewport, chips), and `palette_test.dart` measures a
+rendered dashboard and fails if the accent outgrows 16 % of the frame.
 
 **No Material in our code.** `ShadApp` sits on `package:flutter/widgets.dart`, and our files
 import only `flutter/widgets.dart` + `shadcn_ui`. `ShadInput` is built on `EditableText`,

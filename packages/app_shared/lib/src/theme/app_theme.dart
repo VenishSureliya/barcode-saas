@@ -404,8 +404,9 @@ extension DashTypography on ShadThemeData {
   /// Blue for inline links and text actions, readable on both surfaces.
   Color get link => _dark ? BrandColor.linkOnDark : colorScheme.primary;
 
-  /// A barely-tinted blue paper. Used for the one panel that should lead a
-  /// page, so the eye lands there before it starts reading cards.
+  /// A barely-tinted blue. Only for small inset surfaces - a scanner viewport,
+  /// a key chip - never for a page-sized block: the accent hue has to stay a
+  /// minority of a screen, or a 60-30-10 page reads as a blue page.
   Color get wash => _dark ? const Color(0xFF16222E) : const Color(0xFFE9EEF5);
 
   /// A warm neutral fill for the quietest layer: nav rail, table headers.

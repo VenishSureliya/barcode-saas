@@ -61,9 +61,16 @@ member, or use the commands CI uses. `flutter analyze` must be clean.
 - Light theme is the default; dark is opt-in via the top-bar toggle.
 - Blue `#07366E` is the only accent. Red `#D61C20` means a problem or a
   destructive action, and nothing else. Amber is reserved for the update chip.
+- Spend colour 60-30-10. The paper `#F7F3EB` (and its quiet rail tone) carries
+  roughly 60 % of a screen, the raised card `#FFFDF8` the next 30 %, and blue
+  the remaining 10 %. Blue is a rule, a number, a filled control or one lead
+  block - never a page-sized fill, and never two large blue blocks on one
+  screen. `packages/app_shared/test/palette_test.dart` fails if the accent
+  outgrows that budget.
 - Use tokens from `app_theme.dart` (`Space`, `AppTheme.radius`, typography
   extension) instead of literal numbers.
-- Off-white background, hairline borders, no drop shadows or glass effects.
+- Off-white paper background (`#F7F3EB`), hairline borders, no drop shadows or
+  glass effects.
 - Motion: 100 ms feedback, 180–260 ms transitions, respect
   `MediaQuery.disableAnimations`, animate once — never on every rebuild.
 - Any chart needs a text equivalent: a `Semantics` summary plus readable

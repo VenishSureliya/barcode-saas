@@ -189,7 +189,7 @@ class _TodayStrip extends StatelessWidget {
           memo: today.saleCount == 1
               ? 'from 1 sale'
               : 'from ${today.saleCount} sales',
-          tone: PanelTone.wash,
+          lead: true,
         ),
         StatTile(
           label: 'Gross profit · today',
@@ -256,8 +256,7 @@ class _StockHero extends StatelessWidget {
 
         if (stock == null) {
           return AppSurface(
-            color: theme.wash,
-            borderColor: theme.colorScheme.primary.withValues(alpha: .14),
+            color: theme.colorScheme.background,
             padding: padding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,6 +288,103 @@ class _StockHero extends StatelessWidget {
                   'see what it could earn.'
             : '${formatPaise(stock.paise)} if every unit sells at list price.';
 
+        // The figure is the page's one solid block of brand blue: about a
+        // tenth of the frame, which is the accent budget of a 60-30-10 page.
+        // Everything around it stays paper or card, so the colour reads as
+        // emphasis instead of as a background.
+        final Color onAccent = theme.colorScheme.primaryForeground;
+        final Color quietOnAccent = onAccent.withValues(alpha: .74);
+        final Widget figure = ColoredBox(
+          color: theme.colorScheme.primary,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              wide ? 30 : 22,
+              wide ? 26 : 20,
+              wide ? 30 : 22,
+              wide ? 28 : 22,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Stock on hand · list price',
+                        style: theme.eyebrow.copyWith(color: quietOnAccent),
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.packageCheck,
+                      size: 18,
+                      color: quietOnAccent,
+                    ),
+                  ],
+                ),
+                SizedBox(height: wide ? Space.md : Space.sm),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    compactPaise(stock.paise),
+                    maxLines: 1,
+                    style: theme.hero.copyWith(
+                      fontSize: wide ? 78 : 54,
+                      letterSpacing: wide ? -3.4 : -2,
+                      color: onAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final Widget facts = Padding(
+          padding: EdgeInsets.fromLTRB(
+            wide ? 30 : 22,
+            wide ? 24 : 20,
+            wide ? 30 : 22,
+            wide ? 28 : 22,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Text(
+                  detail,
+                  style: theme.body.copyWith(
+                    color: theme.colorScheme.mutedForeground,
+                  ),
+                ),
+              ),
+              if (stock.items > 0) ...<Widget>[
+                SizedBox(height: Space.lg),
+                Wrap(
+                  spacing: Space.xl,
+                  runSpacing: Space.sm,
+                  children: <Widget>[
+                    _HeroFact(
+                      label: 'Items on hand',
+                      value: formatQty(stock.items),
+                    ),
+                    _HeroFact(label: 'Products', value: '${stock.products}'),
+                    _HeroFact(
+                      label: stock.outlets == 1 ? 'Outlet' : 'Outlets',
+                      value: '${stock.outlets}',
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+
         return Semantics(
           header: true,
           label: stock.items <= 0
@@ -299,59 +395,23 @@ class _StockHero extends StatelessWidget {
                     '${stock.outlets == 1 ? 'outlet' : 'outlets'}',
           child: ExcludeSemantics(
             child: AppSurface(
-              color: theme.wash,
-              borderColor: theme.colorScheme.primary.withValues(alpha: .14),
-              padding: padding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  lead,
-                  SizedBox(height: wide ? Space.md : Space.sm),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      compactPaise(stock.paise),
-                      maxLines: 1,
-                      style: theme.hero.copyWith(
-                        fontSize: wide ? 78 : 54,
-                        letterSpacing: wide ? -3.4 : -2,
+              color: theme.colorScheme.background,
+              padding: EdgeInsets.zero,
+              clip: true,
+              child: wide
+                  ? IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Expanded(flex: 46, child: figure),
+                          Expanded(flex: 54, child: facts),
+                        ],
                       ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[figure, facts],
                     ),
-                  ),
-                  SizedBox(height: Space.sm + 2),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: Text(
-                      detail,
-                      style: theme.body.copyWith(
-                        color: theme.colorScheme.mutedForeground,
-                      ),
-                    ),
-                  ),
-                  if (stock.items > 0) ...<Widget>[
-                    SizedBox(height: Space.lg),
-                    Wrap(
-                      spacing: Space.xl,
-                      runSpacing: Space.sm,
-                      children: <Widget>[
-                        _HeroFact(
-                          label: 'Items on hand',
-                          value: formatQty(stock.items),
-                        ),
-                        _HeroFact(
-                          label: 'Products',
-                          value: '${stock.products}',
-                        ),
-                        _HeroFact(
-                          label: stock.outlets == 1 ? 'Outlet' : 'Outlets',
-                          value: '${stock.outlets}',
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
             ),
           ),
         );
@@ -488,8 +548,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
 
     return AppSurface(
       padding: EdgeInsets.zero,
-      color: theme.wash,
-      borderColor: theme.colorScheme.primary.withValues(alpha: .14),
+      color: theme.colorScheme.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -555,9 +614,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
                       if (reading && loaded == 0) ...<Widget>[
                         Container(
                           height: 1,
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: .14,
-                          ),
+                          color: theme.colorScheme.border,
                         ),
                         const LoadingTrace(
                           label: 'Reading the requests',
@@ -566,9 +623,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
                       ] else if (loaded == 0) ...<Widget>[
                         Container(
                           height: 1,
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: .14,
-                          ),
+                          color: theme.colorScheme.border,
                         ),
                         Padding(
                           padding: const EdgeInsets.all(Space.lg),
@@ -846,7 +901,6 @@ class _RevenuePanel extends StatelessWidget {
     return AppPanel(
       title: 'Revenue',
       eyebrow: 'This month',
-      tone: PanelTone.plain,
       trailing: Text(
         month.saleCount == 1 ? '1 sale' : '${month.saleCount} sales',
         style: theme.eyebrow,

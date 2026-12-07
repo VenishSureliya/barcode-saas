@@ -567,7 +567,7 @@ class _NewKey extends StatelessWidget {
       child: ExcludeSemantics(
         child: AppSurface(
           padding: const EdgeInsets.all(Space.md),
-          color: theme.wash,
+          color: theme.quiet,
           child: Row(
             children: <Widget>[
               Expanded(
