@@ -1,5 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/widgets/dashboard/sales_chart.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -67,44 +68,31 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
     await tester.pumpWidget(signedInApp(_app()));
-    final Finder bars = find.byWidgetPredicate(
-      (Widget widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith('bar-'),
-    );
+    final Finder line = find.byType(TrendLine);
     // The gate resolves its providers over a couple of frames; stop as soon as
     // the chart exists so the entrance has only just begun.
-    for (int i = 0; i < 6 && bars.evaluate().isEmpty; i++) {
+    for (int i = 0; i < 6 && line.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final Key key = bars.evaluate().first.widget.key!;
-    final Finder bar = find.byKey(key);
 
     expect(tester.takeException(), isNull);
-    // The bars are already at full height on the first frame: no growth.
-    final double firstFrame = tester.getSize(bar).height;
+    // The line is already drawn end to end on its first frame: no reveal.
+    expect(tester.widget<TrendLine>(line).progress, 1);
     await tester.pumpAndSettle();
-    expect(firstFrame, tester.getSize(bar).height);
-    expect(firstFrame, greaterThan(0));
+    expect(tester.widget<TrendLine>(line).progress, 1);
   });
 
-  testWidgets('the chart grows once when animations are allowed', (
+  testWidgets('the chart draws itself once when animations are allowed', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(signedInApp(_app()));
-    final Finder bars = find.byWidgetPredicate(
-      (Widget widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith('bar-'),
-    );
-    for (int i = 0; i < 6 && bars.evaluate().isEmpty; i++) {
+    final Finder line = find.byType(TrendLine);
+    for (int i = 0; i < 6 && line.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final Key key = bars.evaluate().first.widget.key!;
-    final Finder bar = find.byKey(key);
-    final double firstFrame = tester.getSize(bar).height;
+    expect(tester.widget<TrendLine>(line).progress, lessThan(1));
     await tester.pumpAndSettle();
-    expect(firstFrame, lessThan(tester.getSize(bar).height));
+    expect(tester.widget<TrendLine>(line).progress, 1);
   });
 
   testWidgets('motion switches to zero duration when animations are off', (

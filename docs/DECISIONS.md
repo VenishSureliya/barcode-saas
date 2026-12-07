@@ -63,9 +63,10 @@ read it via `ShadTheme.of(context)`, so palette or radius changes are one file.
 and red `#D61C20` is reserved for problems: destructive actions, out-of-stock, alerts.
 Light is the default theme with warm paper `#F7F3EB` behind raised cards `#FFFDF8`;
 dark is opt-in via the top-bar toggle, using `#2E6BBF` because the deep blue has too little
-contrast on a dark surface. Charts use a blue ramp (`ChartPalette`) rather than random
-categorical hues, so red keeps its single meaning. Change the two constants in
-`BrandColor` to re-skin the app.
+contrast on a dark surface. Charts use brand blue only: the revenue trend is one line in
+`primary`, and where a chart needs to separate categories it uses a blue ramp
+(`ChartPalette`) rather than random hues, so red keeps its single meaning. Change the two
+constants in `BrandColor` to re-skin the app.
 
 **Colour proportion: 60-30-10.** Paper carries about 60 % of a screen, cards about 30 %,
 and blue about 10 %. The accent is never a page-sized fill: an earlier build washed whole
@@ -150,8 +151,8 @@ state. It now exists once, in `scanHistoryProvider`.
 feedback, 180 ms for state changes and 260 ms for entrances, on the Material standard and
 emphasized curves. Widgets ask for `Motion.of(context, Motion.base)`, which returns
 `Duration.zero` when the platform reports reduced motion, so nothing needs a second
-code path. The revenue chart grows once on entry and then holds still - no loops,
-stagger or shimmer.
+code path. The revenue line draws itself once on entry and then holds still - no
+loops, stagger or shimmer.
 
 **Targets.** Every tappable thing is at least 48x48 logical pixels. That includes text
 links and the version chip, which stays a small pill inside a 48 px target rather than
