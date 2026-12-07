@@ -493,6 +493,91 @@ class TenancyRepository {
             .limit(25);
       });
 
+  /// The bill history for a window, newest first.
+  ///
+  /// The database decides who may see what: an owner reads every sale in the
+  /// business, an employee only their own. The screen does not filter by person
+  /// and cannot widen the query, so the policy is the only rule.
+  Future<List<BillSummary>> billHistory({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+    int limit = 100,
+  }) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('sales')
+        .select(
+          'id, total_paise, payment_method, sold_at, '
+          'outlets(name), sale_items(qty)',
+        )
+        .eq('business_id', businessId)
+        .gte('sold_at', since.toUtc().toIso8601String())
+        .lt('sold_at', until.toUtc().toIso8601String())
+        .order('sold_at', ascending: false)
+        .limit(limit);
+
+    return rows.map((Map<String, dynamic> row) {
+      final Map<String, dynamic>? outlet = _embed(row['outlets']);
+      final List<Object?> lines = row['sale_items'] is List<Object?>
+          ? row['sale_items'] as List<Object?>
+          : const <Object?>[];
+      double items = 0;
+      for (final Object? line in lines) {
+        if (line is Map<String, dynamic>) {
+          items += _decimal(line['qty']);
+        }
+      }
+      return BillSummary(
+        id: row['id'] as String,
+        outletName: outlet?['name'] as String? ?? 'Unknown outlet',
+        soldAt: _date(row['sold_at']),
+        totalPaise: _int(row['total_paise']),
+        items: items,
+        paymentMethod: row['payment_method'] as String?,
+      );
+    }).toList();
+  });
+
+  /// One sale with its lines, for the detail page and the receipt.
+  Future<Bill> bill(String saleId) => _guard(() async {
+    final Map<String, dynamic> row = await _client
+        .from('sales')
+        .select(
+          'id, outlet_id, total_paise, payment_method, sold_at, outlets(name), '
+          'sale_items(qty, unit_price_paise, unit_cost_paise, '
+          'products(name, unit))',
+        )
+        .eq('id', saleId)
+        .single();
+
+    final Map<String, dynamic>? outlet = _embed(row['outlets']);
+    final List<Object?> rawLines = row['sale_items'] is List<Object?>
+        ? row['sale_items'] as List<Object?>
+        : const <Object?>[];
+
+    return Bill(
+      id: row['id'] as String,
+      outletId: row['outlet_id'] as String?,
+      outletName: outlet?['name'] as String? ?? 'Unknown outlet',
+      soldAt: _date(row['sold_at']),
+      totalPaise: _int(row['total_paise']),
+      paymentMethod: row['payment_method'] as String?,
+      lines: <BillLine>[
+        for (final Object? line in rawLines)
+          if (line is Map<String, dynamic>)
+            BillLine(
+              productName:
+                  _embed(line['products'])?['name'] as String? ??
+                  'Removed product',
+              unit: _embed(line['products'])?['unit'] as String? ?? '',
+              qty: _decimal(line['qty']),
+              unitPricePaise: _int(line['unit_price_paise']),
+              unitCostPaise: _int(line['unit_cost_paise']),
+            ),
+      ],
+    );
+  });
+
   // --- business and membership actions ---------------------------------------
 
   Future<String> createKey(String businessId, BusinessRole role) =>

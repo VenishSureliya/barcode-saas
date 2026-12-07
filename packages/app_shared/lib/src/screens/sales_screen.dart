@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
@@ -14,6 +15,8 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
+import 'bill_screen.dart';
+import 'bills_screen.dart';
 
 /// Ringing a sale.
 ///
@@ -558,6 +561,15 @@ class _RecentSalesPanel extends ConsumerWidget {
     return AppPanel(
       title: 'Your recent sales',
       subtitle: 'Only your own, at any outlet',
+      stackTrailing: true,
+      trailing: ShadButton.ghost(
+        height: 48,
+        leading: const Icon(LucideIcons.history, size: 15),
+        onPressed: () => Navigator.of(
+          context,
+        ).push(appPageRoute<void>(const BillsScreen())),
+        child: const ButtonLabel('All sales'),
+      ),
       child: AsyncContent<List<Map<String, dynamic>>>(
         value: sales,
         loading: 'Reading your sales',
@@ -575,39 +587,49 @@ class _RecentSalesPanel extends ConsumerWidget {
               for (int i = 0; i < rows.length; i++) ...<Widget>[
                 if (i > 0)
                   const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              names[rows[i]['outlet_id']] ?? 'An outlet',
-                              style: theme.body,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              DateFormat('d MMM, HH:mm').format(
-                                DateTime.parse(rows[i]['sold_at'] as String)
-                                    .toLocal(),
+                AppRowButton(
+                  onPressed: () => Navigator.of(context).push(
+                    appPageRoute<void>(
+                      BillScreen(saleId: rows[i]['id'] as String),
+                    ),
+                  ),
+                  label:
+                      'Sale at ${names[rows[i]['outlet_id']] ?? 'an outlet'}, '
+                      '${formatPaise((rows[i]['total_paise'] as num).toInt())}',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                names[rows[i]['outlet_id']] ?? 'An outlet',
+                                style: theme.body,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              style: theme.tiny,
-                            ),
-                          ],
+                              const SizedBox(height: 2),
+                              Text(
+                                DateFormat('d MMM, HH:mm').format(
+                                  DateTime.parse(rows[i]['sold_at'] as String)
+                                      .toLocal(),
+                                ),
+                                style: theme.tiny,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: Space.md),
-                      Text(
-                        formatPaise((rows[i]['total_paise'] as num).toInt()),
-                        style: theme.figure,
-                      ),
-                    ],
+                        const SizedBox(width: Space.md),
+                        Text(
+                          formatPaise((rows[i]['total_paise'] as num).toInt()),
+                          style: theme.figure,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

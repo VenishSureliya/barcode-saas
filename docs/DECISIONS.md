@@ -406,3 +406,28 @@ a WhatsApp message, an email or a note without an export step.
 
 **What would change our mind:** suppliers and purchase orders in the system,
 which would make the draft a real document with a status and an owner.
+
+---
+
+## 17. A receipt is the stored sale, and margin is an owner's view
+
+The bill page and the PDF print the `total_paise` copied onto the sale row and
+the `unit_price_paise` copied onto each line, never a fresh sum from today's
+catalogue. A reprint therefore cannot disagree with the receipt the customer
+was given, and a later price change cannot rewrite history.
+
+The lines also carry `unit_cost_paise`, but cost and margin are shown only to an
+owner. An employee ringing sales needs the total and the items; the business's
+buying cost is not part of doing that job, and hiding it in the UI is honest
+about who the number is for. The database still permits the read because the
+same row is needed to record the sale.
+
+A till discount is visible as an adjustment instead of being folded into the
+lines. If the stored total and the line prices differ, the page says so; a
+receipt that quietly looks like it adds up is worse than one that states the
+discount.
+
+**What would change our mind:** a staff role that is explicitly trusted with
+margin, which would make this a permission rather than a role check. Voiding a
+sale stays out of this increment because it needs a schema change and a
+compensating-movement function that every report must respect.

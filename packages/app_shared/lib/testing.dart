@@ -234,6 +234,66 @@ final List<StockLedgerEntry> demoLedger = <StockLedgerEntry>[
   ),
 ];
 
+/// Two recorded sales, with the prices and costs that applied that day.
+///
+/// The second one totals less than its line prices on purpose: a discount was
+/// given at the till, and the stored total is what the customer paid.
+final Map<String, Bill> demoBills = <String, Bill>{
+  'sale-0001': Bill(
+    id: 'sale-0001',
+    outletId: demoOutletId,
+    outletName: 'Main Road',
+    soldAt: _now.subtract(const Duration(hours: 2)),
+    totalPaise: 1300000,
+    paymentMethod: 'Cash',
+    lines: const <BillLine>[
+      BillLine(
+        productName: 'Basalt 65% Keyboard',
+        unit: 'pc',
+        qty: 2,
+        unitPricePaise: 650000,
+        unitCostPaise: 420000,
+      ),
+    ],
+  ),
+  'sale-0002': Bill(
+    id: 'sale-0002',
+    outletId: demoSecondOutletId,
+    outletName: 'Station Road',
+    soldAt: _now.subtract(const Duration(days: 1)),
+    totalPaise: 275000,
+    paymentMethod: 'UPI',
+    lines: const <BillLine>[
+      BillLine(
+        productName: 'Solstice Desk Lamp',
+        unit: 'pc',
+        qty: 2,
+        unitPricePaise: 150000,
+        unitCostPaise: 90000,
+      ),
+    ],
+  ),
+};
+
+final List<BillSummary> demoBillHistory = <BillSummary>[
+  BillSummary(
+    id: 'sale-0001',
+    outletName: 'Main Road',
+    soldAt: demoBills['sale-0001']!.soldAt,
+    totalPaise: 1300000,
+    items: 2,
+    paymentMethod: 'Cash',
+  ),
+  BillSummary(
+    id: 'sale-0002',
+    outletName: 'Station Road',
+    soldAt: demoBills['sale-0002']!.soldAt,
+    totalPaise: 275000,
+    items: 2,
+    paymentMethod: 'UPI',
+  ),
+];
+
 final List<OutletSnapshot> demoOutletSnapshots = <OutletSnapshot>[
   OutletSnapshot(
     outletId: demoOutletId,
@@ -372,6 +432,7 @@ Widget signedInApp(
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
   TenancyRepository? repository,
+  List<BillSummary>? bills,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -395,6 +456,12 @@ Widget signedInApp(
       developerConsoleProvider.overrideWith(_RequestedConsole.new),
     ..._noPermissionAsk,
     ..._emptyReads(joins: joins, changes: changes),
+    billHistoryProvider.overrideWith(
+      (Ref ref) async => bills ?? demoBillHistory,
+    ),
+    billProvider.overrideWith(
+      (Ref ref, String saleId) async => demoBills[saleId]!,
+    ),
   ],
   child: home,
 );

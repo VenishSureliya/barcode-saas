@@ -26,16 +26,16 @@ fonts.
 |---|---|---|---|
 | Auth, joining | email + password, no verification | password, invite keys, owner approval, leave flow | — |
 | Catalogue | items table, two hard-coded places | products + per-outlet stock, search, proposal/approval | category filter |
-| Sales counter | scan or typed line, stock refusal, print | basket, catalogue price, record sale, recent totals | bill detail + receipt |
+| Sales counter | scan or typed line, stock refusal, print | basket, catalogue price, record sale, receipt | - |
 | Stock in / out | add-stock sheet | record and transfer forms, opening stock | purchase flow with supplier |
-| Bill history | list by day, open lines, delete restores stock | last 25 totals only | I3 |
+| Bill history | list by day, open lines, delete restores stock | history, detail, receipt; void next | I3b |
 | Movements ledger | full screen, direction/staff/place/period filters | per product only | I1 |
 | Price history | ledger + bulk price update | none | I7 |
 | Import | xlsx parse → plan → review → apply | none | I4 |
 | Labels | CODE128 A4 sheets | none | I5 |
 | Restock | planner with order quantities | read-only low list | I2 |
 | Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items | I6 |
-| Export / print | PDF and xlsx on device | none | I3, I5 |
+| Export / print | PDF and xlsx on device | A5 receipt PDF | I5 |
 | Team, account | staff names as free text | roles, keys, approvals | business settings |
 
 ## Increments
@@ -81,13 +81,38 @@ tests, `restockPlanProvider` derived from products + stock, `RestockDraftStore`
 (SharedPreferences, per business, not on the server), `RestockScreen` reached
 from the dashboard queue, and the summary reuses `MetricLedger`.
 
-### I3 — Sale detail and receipt · `feat/sale-receipt`
+### I3 — Sale detail and receipt · `feat/sale-detail` · built, in review
 
 A recorded sale becomes a document.
 
-- Detail page: lines, outlet, staff, when, total.
-- A4/A5 receipt as PDF with an embedded font, share or print.
-- Void writes compensating movements; nothing is deleted.
+- Detail page: lines, outlet, when, total, payment; the owner also sees cost and
+  margin, an employee does not.
+- A5 PDF with the embedded Geist face, printed or saved through the platform
+  dialog. The document is built from the stored sale, never repriced.
+- History: today / 7 days / this month, newest first, opened from Sales. The
+  database's policy decides whether a person sees every sale or only their own.
+- A discount at the till shows as an adjustment, so the receipt total and the
+  line prices never silently disagree.
+- Void is deferred to I3b: it needs a new SQL function that writes compensating
+  movements and excludes the sale from every report, which is a schema change
+  and should be reviewed on its own.
+
+Landing: `Bill`, `BillLine`, `BillSummary`, `shortSaleId` in core with 7 tests;
+`billHistory` / `bill` reads in the repository; `billPeriodProvider`,
+`billHistoryProvider`, `billProvider`; `BillsScreen`, `BillScreen`,
+`BillHistoryRow`; `buildReceiptPdf` / `shareReceipt` with the font declared as
+an app_shared asset; the recent-sales strip now opens the same detail page and
+links to the full history.
+
+### I3b — Void a sale · `feat/void-sale`
+
+The one thing I3 left out, because it changes the schema.
+
+- Owner only, with a reason, inside the sale detail page.
+- `sales.voided_at` / `voided_by`, and a `void_sale` function that writes a
+  compensating movement per line. Nothing is deleted.
+- Every report and dashboard total excludes voided sales; a void is not a sale
+  of zero, it is a sale that did not happen.
 
 ### I4 — Bulk import · `feat/stock-import`
 

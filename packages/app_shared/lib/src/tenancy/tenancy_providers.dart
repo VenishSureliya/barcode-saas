@@ -336,6 +336,43 @@ final FutureProvider<RestockPlan> restockPlanProvider =
       return planRestock(products: products, onHand: totals);
     });
 
+/// The bill history's own period, separate from the ledger and the reports so
+/// opening one page never moves another.
+class BillPeriodChoice extends Notifier<ReportPeriod> {
+  @override
+  ReportPeriod build() => ReportPeriod.week;
+
+  void choose(ReportPeriod period) => state = period;
+}
+
+final NotifierProvider<BillPeriodChoice, ReportPeriod> billPeriodProvider =
+    NotifierProvider<BillPeriodChoice, ReportPeriod>(BillPeriodChoice.new);
+
+/// Sales in the chosen window, newest first, as the database allows.
+final FutureProvider<List<BillSummary>> billHistoryProvider =
+    FutureProvider<List<BillSummary>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <BillSummary>[];
+      final ({DateTime since, DateTime until}) range = ref
+          .watch(billPeriodProvider)
+          .range;
+      return ref
+          .watch(tenancyRepositoryProvider)
+          .billHistory(
+            businessId: businessId,
+            since: range.since,
+            until: range.until,
+          );
+    });
+
+/// One sale with its lines, keyed by sale id.
+final billProvider = FutureProvider.family<Bill, String>((
+  Ref ref,
+  String saleId,
+) async {
+  return ref.watch(tenancyRepositoryProvider).bill(saleId);
+});
+
 // --- developer ---------------------------------------------------------------
 
 final FutureProvider<bool> amIPlatformAdminProvider = FutureProvider<bool>((
