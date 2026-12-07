@@ -194,6 +194,46 @@ final List<StockLevel> demoStock = <StockLevel>[
   const StockLevel(productId: 'p2', outletId: demoSecondOutletId, qty: 9),
 ];
 
+/// A two-day ledger: a delivery, a sale, and a transfer between outlets.
+///
+/// One row has no actor, which is what an employee sees for a colleague's
+/// movement; the screen must print a dash rather than a blank or a guess.
+final List<StockLedgerEntry> demoLedger = <StockLedgerEntry>[
+  StockLedgerEntry(
+    id: 'l1',
+    productName: 'Solstice Desk Lamp',
+    unit: 'pc',
+    outletId: demoOutletId,
+    outletName: 'Main Road',
+    kind: 'purchase',
+    qty: 12,
+    createdAt: _now,
+    actorName: 'Venish Sureliya',
+    note: 'Opening delivery',
+  ),
+  StockLedgerEntry(
+    id: 'l2',
+    productName: 'Basalt 65% Keyboard',
+    unit: 'pc',
+    outletId: demoOutletId,
+    outletName: 'Main Road',
+    kind: 'sale',
+    qty: -2,
+    createdAt: _now.subtract(const Duration(hours: 2)),
+    actorName: 'Venish Sureliya',
+  ),
+  StockLedgerEntry(
+    id: 'l3',
+    productName: 'Solstice Desk Lamp',
+    unit: 'pc',
+    outletId: demoSecondOutletId,
+    outletName: 'Station Road',
+    kind: 'transfer_out',
+    qty: -4,
+    createdAt: _now.subtract(const Duration(days: 1)),
+  ),
+];
+
 final List<OutletSnapshot> demoOutletSnapshots = <OutletSnapshot>[
   OutletSnapshot(
     outletId: demoOutletId,
@@ -437,6 +477,7 @@ List<Override> _emptyReads({
   stockMovementsProvider.overrideWith(
     (Ref ref, String productId) async => const <StockMovement>[],
   ),
+  stockLedgerProvider.overrideWith((Ref ref) async => demoLedger),
   joinRequestsProvider.overrideWith((Ref ref) async => joins),
   changeRequestsProvider.overrideWith((Ref ref) async => changes),
   myChangeRequestsProvider.overrideWith(

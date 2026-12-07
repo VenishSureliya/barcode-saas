@@ -367,3 +367,22 @@ measured against the cost that applied when it sold.
 would make the snapshot a computed average at sale time rather than the product
 cost.
 
+
+---
+
+## 15. A ledger is read a window at a time, and the window is its own
+
+The stock ledger answers "what moved in the shop", so it needs a period. It
+does not reuse the reports period: an owner who narrows the ledger to today
+must not also narrow the outlet comparison behind it, and vice versa. Two
+notifiers over the same `ReportPeriod` enum keep the control identical while
+keeping the two pages independent.
+
+The page also reads the resolution at query time rather than in the widget:
+product names, outlet names and the actor come back embedded with the
+movement. A product renamed later is read under its current name, and a row
+never needs a second lookup. The person is the one field the database may
+refuse to embed - a non-owner sees a dash, not a blank and not a guess.
+
+**What would change our mind:** a real need to compare two periods side by
+side, which would want one selected range shared by both pages.

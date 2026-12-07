@@ -11,6 +11,7 @@ export 'src/services/keyboard_wedge_parser.dart';
 export 'src/services/scan_service.dart';
 export 'src/tenancy/entities.dart';
 export 'src/tenancy/invariants.dart';
+export 'src/tenancy/ledger.dart';
 export 'src/tenancy/permissions.dart';
 export 'src/tenancy/requests.dart';
 export 'src/tenancy/role.dart';

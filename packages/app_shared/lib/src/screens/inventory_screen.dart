@@ -13,6 +13,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
+import 'stock_ledger_screen.dart';
 
 /// The catalogue and the stock behind it.
 ///
@@ -59,6 +60,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ? 'Owner · edits apply immediately'
           : 'Employee · changes wait for an owner',
       actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          leading: const Icon(LucideIcons.clipboardList, size: 15),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(appPageRoute<void>(const StockLedgerScreen())),
+          child: const ButtonLabel('Stock ledger'),
+        ),
         ShadButton(
           height: 48,
           leading: const Icon(LucideIcons.plus, size: 15),

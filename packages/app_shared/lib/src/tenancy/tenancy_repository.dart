@@ -158,6 +158,48 @@ class TenancyRepository {
         .toList();
   });
 
+  /// Every movement in a window, with the names the ledger shows.
+  ///
+  /// One query, capped at 300 rows: the ledger is read a period at a time, not
+  /// downloaded whole. The person comes back null for an employee because the
+  /// database only lets an owner read a colleague's profile; the screen shows a
+  /// dash rather than a name the reader is not entitled to.
+  Future<List<StockLedgerEntry>> stockLedger({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+  }) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('stock_movements')
+        .select(
+          'id, kind, qty, note, created_at, outlet_id, '
+          'products(name, unit), outlets(name), profiles(full_name)',
+        )
+        .eq('business_id', businessId)
+        .gte('created_at', since.toUtc().toIso8601String())
+        .lt('created_at', until.toUtc().toIso8601String())
+        .order('created_at', ascending: false)
+        .limit(300);
+
+    return rows.map((Map<String, dynamic> row) {
+      final Map<String, dynamic>? product = _embed(row['products']);
+      final Map<String, dynamic>? outlet = _embed(row['outlets']);
+      final Map<String, dynamic>? actor = _embed(row['profiles']);
+      return StockLedgerEntry(
+        id: row['id'] as String,
+        productName: product?['name'] as String? ?? 'Removed product',
+        unit: product?['unit'] as String? ?? '',
+        outletId: row['outlet_id'] as String,
+        outletName: outlet?['name'] as String? ?? 'Unknown outlet',
+        kind: row['kind'] as String,
+        qty: _decimal(row['qty']),
+        note: row['note'] as String?,
+        actorName: actor?['full_name'] as String?,
+        createdAt: _date(row['created_at']),
+      );
+    }).toList();
+  });
+
   Future<List<JoinRequest>> joinRequests(String businessId) => _guard(() async {
     final List<Map<String, dynamic>> rows = await _client
         .from('join_requests')
@@ -915,6 +957,11 @@ class TenancyRepository {
     if (raw is num) return raw.toInt();
     if (raw is String) return int.tryParse(raw) ?? 0;
     return 0;
+  }
+
+  static Map<String, dynamic>? _embed(Object? raw) {
+    if (raw is Map<String, dynamic>) return raw;
+    return null;
   }
 
   static double _decimal(Object? raw) {

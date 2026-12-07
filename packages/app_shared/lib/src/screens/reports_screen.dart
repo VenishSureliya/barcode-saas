@@ -5,12 +5,15 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
+import 'stock_ledger_screen.dart';
 
 /// The outlet comparison.
 ///
@@ -37,7 +40,23 @@ class ReportsScreen extends ConsumerWidget {
       subtitle:
           'Revenue, gross margin and stock, outlet by outlet. Everyone in the '
           'business sees these totals.',
-      actions: <Widget>[const _PeriodPicker()],
+      actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          leading: const Icon(LucideIcons.clipboardList, size: 15),
+          onPressed: () => Navigator.of(context).push(
+            appPageRoute<void>(const StockLedgerScreen()),
+          ),
+          child: const ButtonLabel('Stock ledger'),
+        ),
+        ChoiceChips<ReportPeriod>(
+          values: ReportPeriod.values,
+          selected: period,
+          labelOf: (ReportPeriod value) => value.label,
+          onChoose: (ReportPeriod value) =>
+              ref.read(reportPeriodProvider.notifier).choose(value),
+        ),
+      ],
       children: <Widget>[
         AsyncContent<List<OutletSnapshot>>(
           value: data,
@@ -55,35 +74,6 @@ class ReportsScreen extends ConsumerWidget {
             return _Comparison(outlets: outlets, period: period.label);
           },
         ),
-      ],
-    );
-  }
-}
-
-class _PeriodPicker extends ConsumerWidget {
-  const _PeriodPicker();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ReportPeriod chosen = ref.watch(reportPeriodProvider);
-
-    return Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
-      children: <Widget>[
-        for (final ReportPeriod period in ReportPeriod.values)
-          period == chosen
-              ? ShadButton(
-                  height: 48,
-                  onPressed: () {},
-                  child: ButtonLabel(period.label),
-                )
-              : ShadButton.outline(
-                  height: 48,
-                  onPressed: () =>
-                      ref.read(reportPeriodProvider.notifier).choose(period),
-                  child: ButtonLabel(period.label),
-                ),
       ],
     );
   }

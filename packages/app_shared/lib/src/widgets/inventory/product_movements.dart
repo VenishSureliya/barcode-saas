@@ -4,18 +4,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 
-/// Reading a movement kind in the shopkeeper's words.
-String movementLabel(String kind) => switch (kind) {
-  'purchase' => 'Received',
-  'return' => 'Returned',
-  'waste' => 'Damaged or lost',
-  'adjustment' => 'Adjusted',
-  'sale' => 'Sold',
-  'transfer_in' => 'Received from another outlet',
-  'transfer_out' => 'Sent to another outlet',
-  _ => 'Moved',
-};
-
 /// The ledger behind one product's stock.
 ///
 /// Newest first, because the question is usually "what happened recently".

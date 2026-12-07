@@ -292,6 +292,36 @@ final FutureProvider<List<Map<String, dynamic>>> mySalesProvider =
       return ref.watch(tenancyRepositoryProvider).mySales(businessId);
     });
 
+/// The ledger's own period. Deliberately separate from the reports period:
+/// looking at a day of movements must not move the comparison the reports page
+/// is showing.
+class LedgerPeriodChoice extends Notifier<ReportPeriod> {
+  @override
+  ReportPeriod build() => ReportPeriod.week;
+
+  void choose(ReportPeriod period) => state = period;
+}
+
+final NotifierProvider<LedgerPeriodChoice, ReportPeriod> ledgerPeriodProvider =
+    NotifierProvider<LedgerPeriodChoice, ReportPeriod>(LedgerPeriodChoice.new);
+
+/// Every stock movement in the chosen window, newest first.
+final FutureProvider<List<StockLedgerEntry>> stockLedgerProvider =
+    FutureProvider<List<StockLedgerEntry>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <StockLedgerEntry>[];
+      final ({DateTime since, DateTime until}) range = ref
+          .watch(ledgerPeriodProvider)
+          .range;
+      return ref
+          .watch(tenancyRepositoryProvider)
+          .stockLedger(
+            businessId: businessId,
+            since: range.since,
+            until: range.until,
+          );
+    });
+
 // --- developer ---------------------------------------------------------------
 
 final FutureProvider<bool> amIPlatformAdminProvider = FutureProvider<bool>((
