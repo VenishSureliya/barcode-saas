@@ -434,6 +434,9 @@ List<Override> _emptyReads({
   teamProvider.overrideWith((Ref ref) async => demoTeam),
   productsProvider.overrideWith((Ref ref) async => demoProducts),
   stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
+  stockMovementsProvider.overrideWith(
+    (Ref ref, String productId) async => const <StockMovement>[],
+  ),
   joinRequestsProvider.overrideWith((Ref ref) async => joins),
   changeRequestsProvider.overrideWith((Ref ref) async => changes),
   myChangeRequestsProvider.overrideWith(
