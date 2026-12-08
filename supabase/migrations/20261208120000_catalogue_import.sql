@@ -8,6 +8,11 @@
 -- Opening stock is written only for a product created by this same call. That
 -- makes re-running the same file safe: matched products are updated and their
 -- stock is left alone, so a second import cannot double the shelf.
+--
+-- An update changes only what its row names. A field the row leaves out keeps
+-- the value already stored, so a file with no barcode column cannot erase the
+-- barcode the product is found by. The app sends every field it knows, but the
+-- rule lives here because a barcode is identity, not a preference.
 
 create function public.import_catalogue(
   p_business uuid,
@@ -55,11 +60,11 @@ begin
 
     row_barcode := nullif(btrim(coalesce(row ->> 'barcode', '')), '');
     row_category := nullif(btrim(coalesce(row ->> 'category', '')), '');
-    row_unit := coalesce(nullif(btrim(coalesce(row ->> 'unit', '')), ''), 'pc');
-    row_cost := coalesce((row ->> 'cost_paise')::bigint, 0);
-    row_price := coalesce((row ->> 'price_paise')::bigint, 0);
-    row_reorder := coalesce((row ->> 'reorder_point')::numeric, 0);
-    row_qty := coalesce((row ->> 'opening_qty')::numeric, 0);
+    row_unit := nullif(btrim(coalesce(row ->> 'unit', '')), '');
+    row_cost := nullif(row ->> 'cost_paise', '')::bigint;
+    row_price := nullif(row ->> 'price_paise', '')::bigint;
+    row_reorder := nullif(row ->> 'reorder_point', '')::numeric;
+    row_qty := nullif(row ->> 'opening_qty', '')::numeric;
 
     if row_cost < 0 or row_price < 0 or row_reorder < 0 or row_qty < 0 then
       raise exception 'Cost, price, reorder point and quantity cannot be negative.';
@@ -77,16 +82,20 @@ begin
         raise exception 'A product in the import is not in this business.';
       end if;
 
-      update public.products
+      -- A missing or empty value means the row did not name that field, so the
+      -- stored value stays. Clearing a barcode or a category is the product
+      -- form's job, not an import's: the barcode is how the product is found
+      -- next time, so a file cannot take it away by saying nothing.
+      update public.products p
          set name = row_name,
-             barcode = row_barcode,
-             category = row_category,
-             unit = row_unit,
-             cost_paise = row_cost,
-             price_paise = row_price,
-             reorder_point = row_reorder
-       where id = row_id
-         and business_id = p_business;
+             barcode = coalesce(row_barcode, p.barcode),
+             category = coalesce(row_category, p.category),
+             unit = coalesce(row_unit, p.unit),
+             cost_paise = coalesce(row_cost, p.cost_paise),
+             price_paise = coalesce(row_price, p.price_paise),
+             reorder_point = coalesce(row_reorder, p.reorder_point)
+       where p.id = row_id
+         and p.business_id = p_business;
 
       updated_count := updated_count + 1;
     else
@@ -95,8 +104,10 @@ begin
         cost_paise, price_paise, reorder_point
       )
       values (
-        p_business, row_barcode, row_name, row_category, row_unit,
-        row_cost, row_price, row_reorder
+        p_business, row_barcode, row_name, row_category,
+        coalesce(row_unit, 'pc'),
+        coalesce(row_cost, 0), coalesce(row_price, 0),
+        coalesce(row_reorder, 0)
       )
       returning id into row_id;
 
@@ -119,7 +130,7 @@ begin
         )
         values (
           p_business, row_outlet, row_id, 'purchase', row_qty,
-          row_cost, 'Opening stock from import', auth.uid()
+          coalesce(row_cost, 0), 'Opening stock from import', auth.uid()
         );
 
         movement_count := movement_count + 1;
