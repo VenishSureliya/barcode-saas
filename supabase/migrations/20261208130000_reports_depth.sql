@@ -64,16 +64,16 @@ begin
          coalesce(m.damaged_qty, 0)::numeric
     from public.outlets o
     left join (
-      select outlet_id,
-             sum(case when qty > 0 and kind <> 'sale' then qty else 0 end) as in_qty,
-             sum(case when qty < 0 and kind not in ('sale', 'waste') then -qty else 0 end) as out_qty,
-             sum(case when kind = 'sale' then -qty else 0 end) as sold_qty,
-             sum(case when kind = 'waste' then -qty else 0 end) as damaged_qty
-        from public.stock_movements
-       where business_id = p_business
-         and created_at >= p_since
-         and created_at < p_until
-       group by outlet_id
+      select sm.outlet_id,
+             sum(case when sm.qty > 0 and sm.kind <> 'sale' then sm.qty else 0 end) as in_qty,
+             sum(case when sm.qty < 0 and sm.kind not in ('sale', 'waste') then -sm.qty else 0 end) as out_qty,
+             sum(case when sm.kind = 'sale' and sm.qty < 0 then -sm.qty else 0 end) as sold_qty,
+             sum(case when sm.kind = 'waste' and sm.qty < 0 then -sm.qty else 0 end) as damaged_qty
+        from public.stock_movements sm
+       where sm.business_id = p_business
+         and sm.created_at >= p_since
+         and sm.created_at < p_until
+       group by sm.outlet_id
     ) m on m.outlet_id = o.id
    where o.business_id = p_business
    order by o.name;
