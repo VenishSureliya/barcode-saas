@@ -13,6 +13,7 @@ export 'src/tenancy/bills.dart';
 export 'src/tenancy/entities.dart';
 export 'src/tenancy/import.dart';
 export 'src/tenancy/invariants.dart';
+export 'src/tenancy/labels.dart';
 export 'src/tenancy/ledger.dart';
 export 'src/tenancy/permissions.dart';
 export 'src/tenancy/requests.dart';

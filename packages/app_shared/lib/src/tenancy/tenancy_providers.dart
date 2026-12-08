@@ -93,6 +93,22 @@ final FutureProvider<List<StockLevel>> stockLevelsProvider =
       return ref.watch(tenancyRepositoryProvider).stockLevels(businessId);
     });
 
+/// The products that have ever moved at an outlet, keyed by that outlet.
+///
+/// The key is nullable on purpose: null is the whole business on one label
+/// sheet, and a real id is that outlet alone. It is a family so switching
+/// outlets reuses an answer instead of asking again.
+final stockedProductIdsProvider = FutureProvider.family<Set<String>, String?>((
+  Ref ref,
+  String? outletId,
+) async {
+  final String? businessId = ref.watch(businessIdProvider);
+  if (businessId == null) return const <String>{};
+  return ref
+      .watch(tenancyRepositoryProvider)
+      .stockedProductIds(businessId: businessId, outletId: outletId);
+});
+
 /// What the stock on hand would bring in if every last unit sold at list price.
 ///
 /// This is the dashboard's opening number: it turns a pile of goods into one
@@ -100,17 +116,14 @@ final FutureProvider<List<StockLevel>> stockLevelsProvider =
 /// outlet counts that Inventory already shows, so it moves the moment either
 /// does; the aggregate dashboard call cannot answer it because it sums stock at
 /// cost, not at the price on the product.
-typedef StockAtList = ({
-  int paise,
-  double items,
-  int products,
-  int outlets,
-});
+typedef StockAtList = ({int paise, double items, int products, int outlets});
 
 final Provider<AsyncValue<StockAtList>> expectedStockRevenueProvider =
     Provider<AsyncValue<StockAtList>>((Ref ref) {
       final AsyncValue<List<Product>> products = ref.watch(productsProvider);
-      final AsyncValue<List<StockLevel>> levels = ref.watch(stockLevelsProvider);
+      final AsyncValue<List<StockLevel>> levels = ref.watch(
+        stockLevelsProvider,
+      );
       for (final AsyncValue<Object?> read in <AsyncValue<Object?>>[
         products,
         levels,
@@ -327,11 +340,12 @@ final FutureProvider<List<StockLedgerEntry>> stockLedgerProvider =
 final FutureProvider<RestockPlan> restockPlanProvider =
     FutureProvider<RestockPlan>((Ref ref) async {
       final List<Product> products = await ref.watch(productsProvider.future);
-      final List<StockLevel> levels = await ref.watch(stockLevelsProvider.future);
+      final List<StockLevel> levels = await ref.watch(
+        stockLevelsProvider.future,
+      );
       final Map<String, double> totals = <String, double>{};
       for (final StockLevel level in levels) {
-        totals[level.productId] =
-            (totals[level.productId] ?? 0) + level.qty;
+        totals[level.productId] = (totals[level.productId] ?? 0) + level.qty;
       }
       return planRestock(products: products, onHand: totals);
     });

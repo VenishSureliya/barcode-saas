@@ -460,3 +460,33 @@ The function is owner-only because importing is a catalogue-wide act.
 **What would change our mind:** real supplier files that cannot be reshaped
 into the template. That is when xlsx column mapping earns its complexity;
 CSV covers anyone who can export from a spreadsheet, which is most shops.
+
+---
+
+## 19. A label is evidence of stock, not a listing in the catalogue
+
+A label is a physical object with a cost, and printing one for a product that
+was never received wastes the sheet it sits on. So the sheet is built from stock
+evidence: the product must be active, its barcode must be printable ASCII, and
+`product_stock.last_movement_at` must be set for the chosen outlet. That column
+already exists in the view, so this rule needed no migration and cannot drift
+from the ledger it is derived from. A product that has sold out still gets a
+label; one that was created and forgotten does not.
+
+Everything excluded is counted by reason. A sheet with eight labels instead of
+twenty is not a bug when the page says fourteen products never moved at this
+outlet and two have no barcode.
+
+The preview is a drawing, not a second renderer. A `CustomPainter` lays out the
+same three-by-eight geometry and consumes the same `barcode` package operations
+as the PDF, so the two cannot disagree about bar widths. Its own text is small
+because it is a picture; the readable answer is the summary above it and the
+`Semantics` label that names the products.
+
+The file is shared, not sent to a print dialog, for the reason in #17: the
+browser's print preview would pull pdf.js from a CDN, and a label sheet should
+not depend on a third-party script being reachable.
+
+**What would change our mind:** shops that need two or three copies of each
+label, or a specific die-cut label stock, which would turn the fixed A4 geometry
+into a choice. Both are real requests and neither changes the selection rule.

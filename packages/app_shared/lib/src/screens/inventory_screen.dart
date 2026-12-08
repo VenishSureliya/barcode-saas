@@ -14,6 +14,7 @@ import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
 import 'import_screen.dart';
+import 'labels_screen.dart';
 import 'stock_ledger_screen.dart';
 
 /// The catalogue and the stock behind it.
@@ -70,6 +71,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ).push(appPageRoute<void>(const ImportScreen())),
             child: const ButtonLabel('Import'),
           ),
+        ShadButton.ghost(
+          height: 48,
+          leading: const Icon(LucideIcons.tag, size: 15),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(appPageRoute<void>(const LabelsScreen())),
+          child: const ButtonLabel('Labels'),
+        ),
         ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.clipboardList, size: 15),

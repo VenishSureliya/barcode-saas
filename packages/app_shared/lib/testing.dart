@@ -153,6 +153,7 @@ final List<Product> demoProducts = <Product>[
     businessId: demoBusinessId,
     name: 'Basalt 65% Keyboard',
     unit: 'pc',
+    barcode: '8901234567890',
     costPaise: 420000,
     pricePaise: 650000,
     reorderPoint: 12,
@@ -164,6 +165,7 @@ final List<Product> demoProducts = <Product>[
     businessId: demoBusinessId,
     name: 'Solstice Desk Lamp',
     unit: 'pc',
+    barcode: '8901234567891',
     costPaise: 90000,
     pricePaise: 150000,
     reorderPoint: 20,
@@ -193,6 +195,10 @@ final List<StockLevel> demoStock = <StockLevel>[
   const StockLevel(productId: 'p2', outletId: demoOutletId, qty: 3),
   const StockLevel(productId: 'p2', outletId: demoSecondOutletId, qty: 9),
 ];
+
+/// The products that have moved at least once, which is what a label sheet
+/// checks. A catalogue entry with no movement is not a shelf label.
+final Set<String> demoStockedProductIds = <String>{'p1', 'p2'};
 
 /// A two-day ledger: a delivery, a sale, and a transfer between outlets.
 ///
@@ -433,6 +439,8 @@ Widget signedInApp(
   List<ChangeRequest> changes = const <ChangeRequest>[],
   TenancyRepository? repository,
   List<BillSummary>? bills,
+  List<Product>? products,
+  Set<String>? stockedIds,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -455,7 +463,12 @@ Widget signedInApp(
     if (consoleRequested)
       developerConsoleProvider.overrideWith(_RequestedConsole.new),
     ..._noPermissionAsk,
-    ..._emptyReads(joins: joins, changes: changes),
+    ..._emptyReads(
+      joins: joins,
+      changes: changes,
+      products: products,
+      stockedIds: stockedIds,
+    ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => bills ?? demoBillHistory,
     ),
@@ -535,11 +548,16 @@ final List<Override> _noPermissionAsk = <Override>[
 List<Override> _emptyReads({
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
+  List<Product>? products,
+  Set<String>? stockedIds,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith((Ref ref) async => demoOutlets),
   teamProvider.overrideWith((Ref ref) async => demoTeam),
-  productsProvider.overrideWith((Ref ref) async => demoProducts),
+  productsProvider.overrideWith((Ref ref) async => products ?? demoProducts),
+  stockedProductIdsProvider.overrideWith(
+    (Ref ref, String? outletId) async => stockedIds ?? demoStockedProductIds,
+  ),
   stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
   stockMovementsProvider.overrideWith(
     (Ref ref, String productId) async => const <StockMovement>[],

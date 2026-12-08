@@ -32,10 +32,10 @@ fonts.
 | Movements ledger | full screen, direction/staff/place/period filters | per product only | I1 |
 | Price history | ledger + bulk price update | none | I7 |
 | Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx |
-| Labels | CODE128 A4 sheets | none | I5 |
+| Labels | CODE128 A4 sheets | pick by outlet and category, A4 PDF | - |
 | Restock | planner with order quantities | read-only low list | I2 |
 | Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items | I6 |
-| Export / print | PDF and xlsx on device | A5 receipt PDF | I5 |
+| Export / print | PDF and xlsx on device | A5 receipt, A4 label sheet | xlsx |
 | Team, account | staff names as free text | roles, keys, approvals | business settings |
 
 ## Increments
@@ -137,10 +137,27 @@ Inventory for an owner, with `file_selector` for opening a `.csv`. xlsx is
 deferred: the file format is the easy half, mapping arbitrary supplier columns
 is the hard half, and it needs a real supplier file to design against.
 
-### I5 — Barcode labels · `feat/barcode-labels`
+### I5 — Barcode labels · `feat/barcode-labels` · built, in review
 
-- Pick by outlet and category, skip products that have never had stock.
-- CODE128 drawn locally, A4 sheet preview, PDF export.
+- Pick by outlet and category. Only active products that have moved at that
+  outlet, and carry a barcode Code 128 can draw, reach the sheet; a sold-out
+  product still qualifies, a catalogue entry that was never received does not.
+- The bars are drawn on the device, an A4 page holds 3 columns × 8 rows, and
+  the PDF is shared or saved as one file.
+- Every product left out is counted by reason: not stocked, no barcode,
+  inactive, so a short sheet is explained rather than mysterious.
+- A label prints the name, the price, the bars and the human-readable code.
+
+Landing: `planLabels`, `LabelPlan`, `canPrintBarcode` in core with 6 tests;
+`stockedProductIds` read (the `product_stock.last_movement_at` column is the
+evidence, no new schema) and `stockedProductIdsProvider` keyed by outlet;
+`buildLabelPdf` / `shareLabels`; `LabelSheetPreview`, a `CustomPainter` that
+draws the same geometry and the same Code 128 encoder as the PDF;
+`LabelsScreen`, reached from Inventory. The Geist loader moved to
+`pdf/geist_font.dart`, now shared by receipts and labels.
+
+Deferred: more than one copy of a label, a printer-specific label size, and
+exporting the label list as a spreadsheet.
 
 ### I6 — Reports depth · `feat/reports-depth`
 

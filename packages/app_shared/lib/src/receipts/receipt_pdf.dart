@@ -9,12 +9,11 @@ library;
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
-const String receiptFontAsset = 'packages/app_shared/assets/fonts/Geist.ttf';
+import '../pdf/geist_font.dart';
 
 /// The business name and, if it has one, the outlet's address.
 class ReceiptHeader {
@@ -24,15 +23,10 @@ class ReceiptHeader {
   final String? outletAddress;
 }
 
-Future<pw.Font> loadReceiptFont() async {
-  final ByteData data = await rootBundle.load(receiptFontAsset);
-  return pw.Font.ttf(data);
-}
-
 /// Builds the PDF bytes for one bill.
 ///
 /// [font] is injectable so a test can build the document without loading an
-/// asset; the app always passes [loadReceiptFont]'s answer.
+/// asset; the app always passes [loadGeistFont]'s answer.
 Future<Uint8List> buildReceiptPdf({
   required Bill bill,
   required ReceiptHeader header,
@@ -170,7 +164,7 @@ Future<void> shareReceipt({
   required Bill bill,
   required ReceiptHeader header,
 }) async {
-  final pw.Font font = await loadReceiptFont();
+  final pw.Font font = await loadGeistFont();
   final Uint8List bytes = await buildReceiptPdf(
     bill: bill,
     header: header,

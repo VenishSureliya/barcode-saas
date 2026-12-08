@@ -158,6 +158,27 @@ class TenancyRepository {
         .toList();
   });
 
+  /// The products that have ever moved at an outlet, which is the evidence a
+  /// label sheet needs. A sold-out product still appears here; a catalogue
+  /// entry that was never received does not.
+  ///
+  /// [outletId] null means every outlet in the business on one sheet.
+  Future<Set<String>> stockedProductIds({
+    required String businessId,
+    String? outletId,
+  }) => _guard(() async {
+    var query = _client
+        .from('product_stock')
+        .select('product_id')
+        .eq('business_id', businessId)
+        .not('last_movement_at', 'is', null);
+    if (outletId != null) query = query.eq('outlet_id', outletId);
+    final List<Map<String, dynamic>> rows = await query;
+    return <String>{
+      for (final Map<String, dynamic> row in rows) row['product_id'] as String,
+    };
+  });
+
   /// Every movement in a window, with the names the ledger shows.
   ///
   /// One query, capped at 300 rows: the ledger is read a period at a time, not
