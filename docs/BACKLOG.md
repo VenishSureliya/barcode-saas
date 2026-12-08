@@ -34,7 +34,7 @@ fonts.
 | Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx |
 | Labels | CODE128 A4 sheets | pick by outlet and category, A4 PDF | - |
 | Restock | planner with order quantities | read-only low list | I2 |
-| Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items | I6 |
+| Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items, stock value and category split, dead stock, movement summary | - |
 | Export / print | PDF and xlsx on device | A5 receipt, A4 label sheet | xlsx |
 | Team, account | staff names as free text | roles, keys, approvals | business settings |
 
@@ -159,10 +159,30 @@ draws the same geometry and the same Code 128 encoder as the PDF;
 Deferred: more than one copy of a label, a printer-specific label size, and
 exporting the label list as a spreadsheet.
 
-### I6 — Reports depth · `feat/reports-depth`
+### I6 — Reports depth · `feat/reports-depth` · built, in review
 
-- Value at cost and at selling price, value by category, dead stock (no sale in
-  N days), and the movement summary per outlet.
+- What the shelves are worth: the same units at cost and at list price, with
+  the margin still locked in the goods, then the split by category. A product
+  with no category is grouped under "Uncategorised" instead of disappearing.
+- Dead stock: stock that has not sold in 30, 60 or 90 days, biggest pile of
+  money first, with the quantity, the cost tied up and when it last sold. A
+  product that has never sold is aged from the day it entered the catalogue,
+  so one received last week is not called dead.
+- Movement summary for the selected report period: per outlet, what came in,
+  what left, what sold and what was written off. Sales are counted apart from
+  the other outflows, and damage stays the only red number.
+
+Landing: `valueStock`, `valueByCategory`, `deadStock`, `stockByProduct` and
+`DeadStockItem` in core with 9 tests; `OutletMovement` in core and
+`lastSold` / `movementSummary` reads; migration `20261208130000_reports_depth`
+adds `product_last_sale` and `movement_summary` (membership-checked, security
+definer, no new tables); `lastSoldProvider`, `movementSummaryProvider`,
+`deadStockWindowProvider`, `deadStockProvider`, `stockValueProvider`,
+`categoryValueProvider`; three new panels on Reports, the category and outlet
+rows stacking at 200 % text.
+
+Deferred: a free date range for dead stock, aging by batch, and a stock-move
+chart. The 7-day sales line already lives on the dashboard.
 
 ### I7 — Price history and bulk update · `feat/price-ledger`
 

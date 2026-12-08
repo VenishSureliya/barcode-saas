@@ -490,3 +490,41 @@ not depend on a third-party script being reachable.
 **What would change our mind:** shops that need two or three copies of each
 label, or a specific die-cut label stock, which would turn the fixed A4 geometry
 into a choice. Both are real requests and neither changes the selection rule.
+
+---
+
+## 20. Dead stock is measured from evidence, never from a flag
+
+The report calls a product dead when three things are true together: it is
+active, it has stock somewhere, and it has not sold inside the chosen window.
+The last sale comes from `sale_items`, not from a denormalised "last sold"
+column, so the number cannot drift from the receipts. A product that has never
+sold has no date to compare, so its age is measured from `created_at`: stock
+received last week is not a problem, stock that has sat since the catalogue was
+opened is. Inactive products are excluded, because that is a catalogue question
+rather than a stock one.
+
+The window is 30, 60 or 90 days, held beside the report like the period. It is
+a reading choice, not a business setting, and it does not follow the reader to
+the inventory screen.
+
+Value at cost and at list, and the category split, are computed on the device
+from the catalogue and the stock view the app already reads. That is deliberate:
+the inventory screen and the report cannot disagree about what is on a shelf,
+and no second aggregate has to be kept in step. A negative outlet is clamped
+before products are added up, matching `outlet_comparison`, so an oversold shop
+does not cancel another shop's stock.
+
+The movement summary folds the ledger into four numbers per outlet: arrived,
+left, sold, damaged. Transfers and adjustments are counted as arriving or
+leaving rather than given columns of their own, because a report is read for the
+shape of the flow; the ledger still names every row. Damage is the only red
+number on the panel, and only when it is above zero.
+
+The category split is a list with a share printed as text, not a chart. A bar
+per category would have competed with the sales line on the dashboard and would
+have needed a second text equivalent for no extra answer.
+
+**What would change our mind:** batch or expiry dates. If a business starts
+tracking lots, "dead" means a batch sitting past its date, and the rule moves
+from the product to the lot.

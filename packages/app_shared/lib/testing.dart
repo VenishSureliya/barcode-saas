@@ -154,6 +154,7 @@ final List<Product> demoProducts = <Product>[
     name: 'Basalt 65% Keyboard',
     unit: 'pc',
     barcode: '8901234567890',
+    category: 'Desk',
     costPaise: 420000,
     pricePaise: 650000,
     reorderPoint: 12,
@@ -166,6 +167,7 @@ final List<Product> demoProducts = <Product>[
     name: 'Solstice Desk Lamp',
     unit: 'pc',
     barcode: '8901234567891',
+    category: 'Lighting',
     costPaise: 90000,
     pricePaise: 150000,
     reorderPoint: 20,
@@ -199,6 +201,44 @@ final List<StockLevel> demoStock = <StockLevel>[
 /// The products that have moved at least once, which is what a label sheet
 /// checks. A catalogue entry with no movement is not a shelf label.
 final Set<String> demoStockedProductIds = <String>{'p1', 'p2'};
+
+/// The last time each demo product sold. The lamp's date is months old, so the
+/// dead-stock panel has something honest to point at.
+final Map<String, DateTime> demoLastSold = <String, DateTime>{
+  'p2': DateTime(2026, 9, 1),
+};
+
+/// The lamp is the demo's dead stock: twelve units at cost, last sold in
+/// September. It matches [demoStock] rather than inventing a second shelf.
+final List<DeadStockItem> demoDeadStock = <DeadStockItem>[
+  DeadStockItem(
+    product: demoProducts[1],
+    qty: 12,
+    costPaise: 1080000,
+    lastSoldAt: demoLastSold['p2'],
+  ),
+];
+
+/// What moved in the demo period. Main Road took a delivery and sold two
+/// keyboards; Station Road sold three lamps and wrote one off.
+final List<OutletMovement> demoMovements = <OutletMovement>[
+  const OutletMovement(
+    outletId: demoOutletId,
+    outletName: 'Main Road',
+    inQty: 12,
+    outQty: 0,
+    soldQty: 2,
+    damagedQty: 0,
+  ),
+  const OutletMovement(
+    outletId: demoSecondOutletId,
+    outletName: 'Station Road',
+    inQty: 0,
+    outQty: 1,
+    soldQty: 3,
+    damagedQty: 1,
+  ),
+];
 
 /// A two-day ledger: a delivery, a sale, and a transfer between outlets.
 ///
@@ -308,7 +348,7 @@ final List<OutletSnapshot> demoOutletSnapshots = <OutletSnapshot>[
     saleCount: 8,
     itemsSold: 14,
     cogsPaise: 750000,
-    stockValuePaise: 2400000,
+    stockValuePaise: 270000,
     lowStockCount: 2,
     topItems: const <SoldItem>[
       SoldItem(
@@ -326,8 +366,8 @@ final List<OutletSnapshot> demoOutletSnapshots = <OutletSnapshot>[
     saleCount: 5,
     itemsSold: 7,
     cogsPaise: 500000,
-    stockValuePaise: 1350000,
-    lowStockCount: 0,
+    stockValuePaise: 810000,
+    lowStockCount: 1,
     topItems: const <SoldItem>[
       SoldItem(
         productId: 'p1',
@@ -345,7 +385,7 @@ final DashboardData demoDashboard = DashboardData(
     cogsPaise: 750000,
     saleCount: 8,
     itemsSold: 14,
-    stockValuePaise: 3750000,
+    stockValuePaise: 1080000,
     lowStockCount: 2,
     outletCount: 2,
     productCount: 2,
@@ -355,7 +395,7 @@ final DashboardData demoDashboard = DashboardData(
     cogsPaise: 9000000,
     saleCount: 96,
     itemsSold: 184,
-    stockValuePaise: 3750000,
+    stockValuePaise: 1080000,
     lowStockCount: 2,
     outletCount: 2,
     productCount: 2,
@@ -441,6 +481,8 @@ Widget signedInApp(
   List<BillSummary>? bills,
   List<Product>? products,
   Set<String>? stockedIds,
+  List<DeadStockItem>? deadStock,
+  List<OutletMovement>? movements,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -468,6 +510,8 @@ Widget signedInApp(
       changes: changes,
       products: products,
       stockedIds: stockedIds,
+      deadStock: deadStock,
+      movements: movements,
     ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => bills ?? demoBillHistory,
@@ -550,6 +594,8 @@ List<Override> _emptyReads({
   List<ChangeRequest> changes = const <ChangeRequest>[],
   List<Product>? products,
   Set<String>? stockedIds,
+  List<DeadStockItem>? deadStock,
+  List<OutletMovement>? movements,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith((Ref ref) async => demoOutlets),
@@ -570,6 +616,11 @@ List<Override> _emptyReads({
   ),
   businessKeysProvider.overrideWith((Ref ref) async => const <BusinessKey>[]),
   outletComparisonProvider.overrideWith((Ref ref) async => demoOutletSnapshots),
+  lastSoldProvider.overrideWith((Ref ref) async => demoLastSold),
+  movementSummaryProvider.overrideWith(
+    (Ref ref) async => movements ?? demoMovements,
+  ),
+  deadStockProvider.overrideWith((Ref ref) async => deadStock ?? demoDeadStock),
   mySalesProvider.overrideWith(
     (Ref ref) async => const <Map<String, dynamic>>[],
   ),

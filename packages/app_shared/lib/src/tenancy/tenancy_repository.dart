@@ -496,6 +496,49 @@ class TenancyRepository {
     return withItems;
   });
 
+  /// When each product last sold, anywhere in the business.
+  ///
+  /// Products that never sold are absent rather than dated, which is the
+  /// distinction the dead-stock rule needs.
+  Future<Map<String, DateTime>> lastSold(String businessId) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'product_last_sale',
+      params: <String, Object?>{'p_business': businessId},
+    );
+    return <String, DateTime>{
+      for (final Map<String, dynamic> row in _rows(raw))
+        row['product_id'] as String: _date(row['last_sold_at']),
+    };
+  });
+
+  /// Four movement totals per outlet for a period.
+  Future<List<OutletMovement>> movementSummary({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'movement_summary',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_since': since.toUtc().toIso8601String(),
+        'p_until': until.toUtc().toIso8601String(),
+      },
+    );
+    return _rows(raw)
+        .map(
+          (Map<String, dynamic> row) => OutletMovement(
+            outletId: row['outlet_id'] as String,
+            outletName: row['outlet_name'] as String,
+            inQty: _decimal(row['in_qty']),
+            outQty: _decimal(row['out_qty']),
+            soldQty: _decimal(row['sold_qty']),
+            damagedQty: _decimal(row['damaged_qty']),
+          ),
+        )
+        .toList();
+  });
+
   Future<List<ActivityEvent>> activity(String businessId) => _guard(() async {
     final Object? raw = await _client.rpc(
       'business_activity',

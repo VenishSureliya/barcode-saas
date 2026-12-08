@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
@@ -31,10 +32,17 @@ class ReportsScreen extends ConsumerWidget {
       outletComparisonProvider,
     );
     final ReportPeriod period = ref.watch(reportPeriodProvider);
+    final AsyncValue<List<DeadStockItem>> dead = ref.watch(deadStockProvider);
+    final AsyncValue<List<OutletMovement>> movements = ref.watch(
+      movementSummaryProvider,
+    );
+    final int deadDays = ref.watch(deadStockWindowProvider);
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(outletComparisonProvider.future),
+        () => ref.read(deadStockProvider.future),
+        () => ref.read(movementSummaryProvider.future),
       ]),
       title: 'Reports',
       subtitle:
@@ -44,9 +52,9 @@ class ReportsScreen extends ConsumerWidget {
         ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.clipboardList, size: 15),
-          onPressed: () => Navigator.of(context).push(
-            appPageRoute<void>(const StockLedgerScreen()),
-          ),
+          onPressed: () =>
+              Navigator.of(context)
+                  .push(appPageRoute<void>(const StockLedgerScreen())),
           child: const ButtonLabel('Stock ledger'),
         ),
         ChoiceChips<ReportPeriod>(
@@ -73,6 +81,29 @@ class ReportsScreen extends ConsumerWidget {
             }
             return _Comparison(outlets: outlets, period: period.label);
           },
+        ),
+        const SizedBox(height: Space.xxl),
+        _StockPanel(
+          value: ref.watch(stockValueProvider),
+          categories: ref.watch(categoryValueProvider),
+        ),
+        const SizedBox(height: Space.lg),
+        AsyncContent<List<DeadStockItem>>(
+          value: dead,
+          loading: 'Checking what has not sold',
+          height: 260,
+          onRetry: () => ref.invalidate(deadStockProvider),
+          builder: (List<DeadStockItem> items) =>
+              _DeadStockPanel(items: items, days: deadDays),
+        ),
+        const SizedBox(height: Space.lg),
+        AsyncContent<List<OutletMovement>>(
+          value: movements,
+          loading: 'Adding up movements',
+          height: 240,
+          onRetry: () => ref.invalidate(movementSummaryProvider),
+          builder: (List<OutletMovement> rows) =>
+              _MovementPanel(rows: rows, period: period.label),
         ),
       ],
     );
@@ -288,7 +319,10 @@ class _Facts extends StatelessWidget {
           children: <Widget>[
             for (int i = 0; i < outlets.length; i++) ...<Widget>[
               if (i > 0)
-                Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                Container(
+                  height: 1,
+                  color: ShadTheme.of(context).colorScheme.border,
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.md),
                 child: Column(
@@ -347,7 +381,10 @@ class _TopItemsPanel extends StatelessWidget {
               children: <Widget>[
                 for (int i = 0; i < outlet.topItems.length; i++) ...<Widget>[
                   if (i > 0)
-                    Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                    Container(
+                      height: 1,
+                      color: ShadTheme.of(context).colorScheme.border,
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: Space.sm),
                     child: Row(
@@ -396,6 +433,406 @@ class _TopItemsPanel extends StatelessWidget {
                 ],
               ],
             ),
+    );
+  }
+}
+
+class _StockPanel extends StatelessWidget {
+  const _StockPanel({required this.value, required this.categories});
+
+  final StockValue value;
+  final List<CategoryValue> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final List<CategoryValue> shown = categories.take(6).toList();
+    final List<CategoryValue> rest = categories.skip(6).toList();
+    final int listTotal = value.listPaise;
+
+    return AppPanel(
+      title: 'What the shelves are worth',
+      subtitle: value.qty == 0
+          ? 'Nothing is on hand right now.'
+          : '${formatQty(value.qty)} units at cost, and what they would bring '
+                'in at list price.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          MetricLedger(
+            entries: <LedgerEntry>[
+              LedgerEntry(
+                label: 'At cost',
+                value: formatPaise(value.costPaise),
+                memo: 'what the goods cost the business',
+              ),
+              LedgerEntry(
+                label: 'At list',
+                value: formatPaise(value.listPaise),
+                memo: 'if every unit sold at its price',
+              ),
+              LedgerEntry(
+                label: 'Margin in stock',
+                value: formatPaise(value.marginPaise),
+                memo: listTotal == 0
+                    ? 'nothing to price'
+                    : '${(value.marginRate * 100).round()}% of the list value',
+              ),
+            ],
+          ),
+          if (categories.isNotEmpty) ...<Widget>[
+            const SizedBox(height: Space.xl),
+            Text('By category', style: theme.eyebrow),
+            const SizedBox(height: Space.sm),
+            for (final CategoryValue row in shown)
+              _CategoryRow(row: row, listTotal: listTotal),
+            if (rest.isNotEmpty)
+              _CategoryRow(
+                row: CategoryValue(
+                  category: 'Other (${rest.length})',
+                  qty: rest.fold(
+                    0,
+                    (double sum, CategoryValue r) => sum + r.qty,
+                  ),
+                  costPaise: rest.fold(
+                    0,
+                    (int sum, CategoryValue r) => sum + r.costPaise,
+                  ),
+                  listPaise: rest.fold(
+                    0,
+                    (int sum, CategoryValue r) => sum + r.listPaise,
+                  ),
+                ),
+                listTotal: listTotal,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({required this.row, required this.listTotal});
+
+  final CategoryValue row;
+  final int listTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final int share = listTotal == 0
+        ? 0
+        : (row.listPaise * 100 / listTotal).round();
+    // At 200 % text the figure and its share no longer fit beside the category,
+    // so the row becomes one sentence: the numbers below their heading rather
+    // than a value squeezed off the edge.
+    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
+
+    final Widget heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          row.category,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.body,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${formatQty(row.qty)} units · ${formatPaise(row.costPaise)} at cost',
+          style: theme.tiny.copyWith(
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+    final Widget figure = Text(
+      formatPaise(row.listPaise),
+      style: theme.figure.copyWith(
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      ),
+    );
+    final Widget shareText = Text('$share% of stock', style: theme.tiny);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  heading,
+                  const SizedBox(height: Space.xs),
+                  Wrap(
+                    spacing: Space.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[figure, shareText],
+                  ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(child: heading),
+                  const SizedBox(width: Space.md),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      figure,
+                      const SizedBox(height: 2),
+                      shareText,
+                    ],
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _DeadStockPanel extends ConsumerWidget {
+  const _DeadStockPanel({required this.items, required this.days});
+
+  final List<DeadStockItem> items;
+  final int days;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final DateTime now = DateTime.now();
+    final int tiedUp = items.fold(
+      0,
+      (int sum, DeadStockItem item) => sum + item.costPaise,
+    );
+
+    return AppPanel(
+      title: 'Dead stock',
+      subtitle: items.isEmpty
+          ? 'Nothing with stock has gone $days days without a sale.'
+          : '${formatPaise(tiedUp)} tied up in '
+                '${items.length == 1 ? 'one product' : '${items.length} products'} '
+                'with no sale in $days days.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text('No sale for', style: theme.tiny),
+              ChoiceChips<int>(
+                values: const <int>[30, 60, 90],
+                selected: days,
+                labelOf: (int value) => '$value days',
+                onChoose: (int value) =>
+                    ref.read(deadStockWindowProvider.notifier).choose(value),
+              ),
+            ],
+          ),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.md),
+              child: Text(
+                'Every product with stock has sold inside this window. Give it '
+                'time, or widen the window to see the slow movers.',
+                style: theme.muted,
+              ),
+            )
+          else
+            for (final DeadStockItem item in items.take(8))
+              _DeadStockRow(item: item, now: now),
+          if (items.length > 8)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.sm),
+              child: Text(
+                'And ${items.length - 8} more. The panel shows the eight '
+                'biggest piles; the stock ledger has every movement.',
+                style: theme.tiny,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeadStockRow extends StatelessWidget {
+  const _DeadStockRow({required this.item, required this.now});
+
+  final DeadStockItem item;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final int? soldDays = item.daysSinceSold(now);
+    final String sold = soldDays == null
+        ? 'never sold'
+        : soldDays == 1
+        ? 'last sold yesterday'
+        : 'last sold $soldDays days ago';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    item.product.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.body,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatQty(item.qty)} ${item.product.unit} on hand · '
+                    '$sold',
+                    style: theme.tiny.copyWith(
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.md),
+            Text(
+              formatPaise(item.costPaise),
+              style: theme.figure.copyWith(
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MovementPanel extends StatelessWidget {
+  const _MovementPanel({required this.rows, required this.period});
+
+  final List<OutletMovement> rows;
+  final String period;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool empty = rows.every((OutletMovement row) => row.isEmpty);
+
+    return AppPanel(
+      title: 'What moved',
+      eyebrow: period,
+      subtitle:
+          'Stock that arrived, left, sold and was written off. Sales are '
+          'counted apart from the rest.',
+      child: empty
+          ? Padding(
+              padding: const EdgeInsets.only(top: Space.md),
+              child: Text('No movements in this period.', style: theme.muted),
+            )
+          : LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                if (constraints.maxWidth < 620) {
+                  return _MovementFacts(rows: rows);
+                }
+                return AppTable(
+                  minWidth: 620,
+                  columns: const <AppColumn>[
+                    AppColumn('Outlet', flex: 4),
+                    AppColumn('In', flex: 2, numeric: true),
+                    AppColumn('Out', flex: 2, numeric: true),
+                    AppColumn('Sold', flex: 2, numeric: true),
+                    AppColumn('Damaged', flex: 2, numeric: true),
+                  ],
+                  rows: <List<Widget>>[
+                    for (final OutletMovement row in rows)
+                      <Widget>[
+                        Text(row.outletName, style: theme.bodyStrong),
+                        Text(formatQty(row.inQty), style: theme.figure),
+                        Text(formatQty(row.outQty), style: theme.figure),
+                        Text(formatQty(row.soldQty), style: theme.figure),
+                        Text(
+                          formatQty(row.damagedQty),
+                          style: row.damagedQty > 0
+                              ? theme.figure.copyWith(color: theme.dangerText)
+                              : theme.figure,
+                        ),
+                      ],
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _MovementFacts extends StatelessWidget {
+  const _MovementFacts({required this.rows});
+
+  final List<OutletMovement> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    Widget pair(String label, String value, {bool alert = false}) {
+      return Text.rich(
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: '$label ', style: theme.tiny),
+            TextSpan(
+              text: value,
+              style: alert && value != '0'
+                  ? theme.figure.copyWith(color: theme.dangerText)
+                  : theme.figure,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < rows.length; i++) ...<Widget>[
+          if (i > 0) Container(height: 1, color: theme.colorScheme.border),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(rows[i].outletName, style: theme.bodyStrong),
+                const SizedBox(height: Space.sm),
+                Wrap(
+                  spacing: Space.lg,
+                  runSpacing: Space.xs,
+                  children: <Widget>[
+                    pair('In', formatQty(rows[i].inQty)),
+                    pair('Out', formatQty(rows[i].outQty)),
+                    pair('Sold', formatQty(rows[i].soldQty)),
+                    pair('Damaged', formatQty(rows[i].damagedQty), alert: true),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -297,6 +297,86 @@ final FutureProvider<List<OutletSnapshot>> outletComparisonProvider =
           );
     });
 
+/// When every product last sold, for the dead-stock panel.
+final FutureProvider<Map<String, DateTime>> lastSoldProvider =
+    FutureProvider<Map<String, DateTime>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <String, DateTime>{};
+      return ref.watch(tenancyRepositoryProvider).lastSold(businessId);
+    });
+
+/// The physical flow per outlet for the selected report period.
+final FutureProvider<List<OutletMovement>> movementSummaryProvider =
+    FutureProvider<List<OutletMovement>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <OutletMovement>[];
+      final ({DateTime since, DateTime until}) range = ref
+          .watch(reportPeriodProvider)
+          .range;
+      return ref
+          .watch(tenancyRepositoryProvider)
+          .movementSummary(
+            businessId: businessId,
+            since: range.since,
+            until: range.until,
+          );
+    });
+
+/// How long a product may sit without a sale before the report calls it dead.
+///
+/// Kept beside the report like the period: changing the window is a reading
+/// choice, not a setting the rest of the app should inherit.
+class DeadStockWindow extends Notifier<int> {
+  @override
+  int build() => 30;
+
+  void choose(int days) => state = days;
+}
+
+final NotifierProvider<DeadStockWindow, int> deadStockWindowProvider =
+    NotifierProvider<DeadStockWindow, int>(DeadStockWindow.new);
+
+/// The dead-stock list for the chosen window, derived from reads the app
+/// already made plus the last-sale lookup.
+final FutureProvider<List<DeadStockItem>> deadStockProvider =
+    FutureProvider<List<DeadStockItem>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <DeadStockItem>[];
+      final int days = ref.watch(deadStockWindowProvider);
+      final List<Product> products = await ref.watch(productsProvider.future);
+      final List<StockLevel> levels = await ref.watch(
+        stockLevelsProvider.future,
+      );
+      final Map<String, DateTime> lastSold = await ref.watch(
+        lastSoldProvider.future,
+      );
+      return deadStock(
+        products: products,
+        levels: levels,
+        lastSold: lastSold,
+        days: days,
+        now: DateTime.now(),
+      );
+    });
+
+/// What the shelves are worth, at cost, at list and by category.
+final Provider<StockValue> stockValueProvider = Provider<StockValue>((Ref ref) {
+  final List<Product> products =
+      ref.watch(productsProvider).value ?? const <Product>[];
+  final List<StockLevel> levels =
+      ref.watch(stockLevelsProvider).value ?? const <StockLevel>[];
+  return valueStock(products: products, levels: levels);
+});
+
+final Provider<List<CategoryValue>> categoryValueProvider =
+    Provider<List<CategoryValue>>((Ref ref) {
+      final List<Product> products =
+          ref.watch(productsProvider).value ?? const <Product>[];
+      final List<StockLevel> levels =
+          ref.watch(stockLevelsProvider).value ?? const <StockLevel>[];
+      return valueByCategory(products: products, levels: levels);
+    });
+
 /// Recent sales by the signed-in person, for the sales screen.
 final FutureProvider<List<Map<String, dynamic>>> mySalesProvider =
     FutureProvider<List<Map<String, dynamic>>>((Ref ref) async {
@@ -431,6 +511,9 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(myChangeRequestsProvider);
   ref.invalidate(businessKeysProvider);
   ref.invalidate(outletComparisonProvider);
+  ref.invalidate(movementSummaryProvider);
+  ref.invalidate(lastSoldProvider);
+  ref.invalidate(deadStockProvider);
   ref.invalidate(mySalesProvider);
 }
 
