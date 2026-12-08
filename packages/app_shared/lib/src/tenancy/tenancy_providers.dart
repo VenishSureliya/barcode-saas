@@ -377,6 +377,37 @@ final Provider<List<CategoryValue>> categoryValueProvider =
       return valueByCategory(products: products, levels: levels);
     });
 
+/// The window a price history is read over.
+///
+/// Its own notifier, for the same reason the stock ledger has one: opening a
+/// price page must not move the comparison on Reports. It defaults to the
+/// month, because prices move less often than stock does.
+class PricePeriodChoice extends Notifier<ReportPeriod> {
+  @override
+  ReportPeriod build() => ReportPeriod.month;
+
+  void choose(ReportPeriod period) => state = period;
+}
+
+final NotifierProvider<PricePeriodChoice, ReportPeriod> pricePeriodProvider =
+    NotifierProvider<PricePeriodChoice, ReportPeriod>(PricePeriodChoice.new);
+
+final FutureProvider<List<PriceChange>> priceChangesProvider =
+    FutureProvider<List<PriceChange>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <PriceChange>[];
+      final ({DateTime since, DateTime until}) range = ref
+          .watch(pricePeriodProvider)
+          .range;
+      return ref
+          .watch(tenancyRepositoryProvider)
+          .priceChanges(
+            businessId: businessId,
+            since: range.since,
+            until: range.until,
+          );
+    });
+
 /// Recent sales by the signed-in person, for the sales screen.
 final FutureProvider<List<Map<String, dynamic>>> mySalesProvider =
     FutureProvider<List<Map<String, dynamic>>>((Ref ref) async {
@@ -514,6 +545,7 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(movementSummaryProvider);
   ref.invalidate(lastSoldProvider);
   ref.invalidate(deadStockProvider);
+  ref.invalidate(priceChangesProvider);
   ref.invalidate(mySalesProvider);
 }
 

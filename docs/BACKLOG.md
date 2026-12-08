@@ -30,7 +30,7 @@ fonts.
 | Stock in / out | add-stock sheet | record and transfer forms, opening stock | purchase flow with supplier |
 | Bill history | list by day, open lines, delete restores stock | history, detail, receipt; void next | I3b |
 | Movements ledger | full screen, direction/staff/place/period filters | per product only | I1 |
-| Price history | ledger + bulk price update | none | I7 |
+| Price history | ledger + bulk price update | ledger + percentage change with preview, both logged by trigger | fixed-price move |
 | Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx |
 | Labels | CODE128 A4 sheets | pick by outlet and category, A4 PDF | - |
 | Restock | planner with order quantities | read-only low list | I2 |
@@ -184,13 +184,32 @@ rows stacking at 200 % text.
 Deferred: a free date range for dead stock, aging by batch, and a stock-move
 chart. The 7-day sales line already lives on the dashboard.
 
-### I7 — Price history and bulk update · `feat/price-ledger`
+### I7 — Price history and bulk update · `feat/price-ledger` · built, in review
 
-- A ledger of price and cost changes with old and new values.
-- Bulk update by percentage or fixed price, applied as a transaction, logged.
+- A price history: every real move of a list price or a cost price, newest
+  first, grouped by day, with the old and new figure and the person who made
+  it. A save that only edits a name records nothing.
+- A bulk change by percentage, scoped to one category or the whole catalogue,
+  rounded to ₹1, ₹5 or ₹10. The page shows the old and new figure for the first
+  few products and how many stay put; the button says how many will move.
+- The update is one SQL transaction, owner-only, and the same arithmetic runs
+  on the device and in the database, so the approved preview is what is
+  written.
+- An employee reads the history but has no bulk panel: a price change is an
+  owner's decision, exactly as a stock adjustment is.
 
-Later, if wanted: suppliers, purchase orders, stocktakes, scheduled price
-changes.
+Landing: `roundToStep`, `planPriceChange`, `PricePlan`, `PriceChange`,
+`groupPriceChangesByDay` in core with 9 tests; migration
+`20261208140000_price_ledger` adds `price_changes` and a trigger that logs any
+path which moves a price, plus `bulk_update_prices` (owner check, bounds, one
+update); `priceChanges` and `bulkUpdatePrices` reads; `pricePeriodProvider` and
+`priceChangesProvider`; `PricesScreen` reached from Inventory; six widget tests.
+
+Deferred: fixed-price moves, scheduled changes, and a per-product price chart.
+The product's own form already records single changes, and the history shows
+them.
+
+Later, if wanted: suppliers, purchase orders, stocktakes.
 
 ## How we work
 

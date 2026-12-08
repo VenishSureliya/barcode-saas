@@ -528,3 +528,37 @@ have needed a second text equivalent for no extra answer.
 **What would change our mind:** batch or expiry dates. If a business starts
 tracking lots, "dead" means a batch sitting past its date, and the rule moves
 from the product to the lot.
+
+---
+
+## 21. A price change is logged by the database, not by the form that made it
+
+Three paths can move a price: a product form, a catalogue import, and a bulk
+update. If each one wrote its own history row, a fourth path added later would
+silently leave a gap. So a trigger on `products` records every real move of
+`price_paise` or `cost_paise`, whoever performs the update, and only when the
+value is actually distinct: saving a name must not fill the history with rows
+that say nothing. The actor is `auth.uid()` at the moment of the write, which
+is the only trustworthy attribution the database has.
+
+The bulk preview and the transaction use the same formula: scale by the
+percentage, then round to the chosen step with a floor of one step. What the
+owner approves is what is written, down to the rupee. The guards live in the
+function, not only in the form: an owner, a change between −90 % and 500 %, a
+step between 1 paise and ₹1000, and one update, so a partial change cannot be
+left behind.
+
+Only percentages are offered, not a typed fixed price. A fixed price across a
+whole catalogue is almost never what a shop wants: shoes and cables do not
+share a number. A single product already has its own form for an exact price,
+and it is logged by the same trigger.
+
+The history is read a period at a time, capped at 300 rows, rather than
+downloaded whole. It groups by day in the client because the query already
+ordered it; grouping only adds headings. An employee sees the history and the
+dash where another person's name is hidden, exactly as the stock ledger does;
+only an owner gets the bulk panel.
+
+**What would change our mind:** scheduled changes, where the trigger would also
+need a future `effective_at` and sales would have to respect it, or per-outlet
+pricing, where a price would stop being one number on the product.

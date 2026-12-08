@@ -240,6 +240,31 @@ final List<OutletMovement> demoMovements = <OutletMovement>[
   ),
 ];
 
+/// Two recorded price moves: a keyboard went up, and the lamp's cost went up
+/// without moving the shelf price. The second row has no actor, which is what
+/// an employee sees for a colleague's change.
+final List<PriceChange> demoPriceChanges = <PriceChange>[
+  PriceChange(
+    id: 'pc1',
+    productName: 'Basalt 65% Keyboard',
+    oldPricePaise: 780000,
+    newPricePaise: 820000,
+    oldCostPaise: 420000,
+    newCostPaise: 420000,
+    changedAt: DateTime(2026, 12, 7, 16, 20),
+    actorName: 'Venish Sureliya',
+  ),
+  PriceChange(
+    id: 'pc2',
+    productName: 'Solstice Desk Lamp',
+    oldPricePaise: 150000,
+    newPricePaise: 150000,
+    oldCostPaise: 85000,
+    newCostPaise: 90000,
+    changedAt: DateTime(2026, 12, 4, 11, 5),
+  ),
+];
+
 /// A two-day ledger: a delivery, a sale, and a transfer between outlets.
 ///
 /// One row has no actor, which is what an employee sees for a colleague's
@@ -483,6 +508,7 @@ Widget signedInApp(
   Set<String>? stockedIds,
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
+  List<PriceChange>? priceChanges,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -512,6 +538,7 @@ Widget signedInApp(
       stockedIds: stockedIds,
       deadStock: deadStock,
       movements: movements,
+      priceChanges: priceChanges,
     ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => bills ?? demoBillHistory,
@@ -596,6 +623,7 @@ List<Override> _emptyReads({
   Set<String>? stockedIds,
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
+  List<PriceChange>? priceChanges,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith((Ref ref) async => demoOutlets),
@@ -621,6 +649,9 @@ List<Override> _emptyReads({
     (Ref ref) async => movements ?? demoMovements,
   ),
   deadStockProvider.overrideWith((Ref ref) async => deadStock ?? demoDeadStock),
+  priceChangesProvider.overrideWith(
+    (Ref ref) async => priceChanges ?? demoPriceChanges,
+  ),
   mySalesProvider.overrideWith(
     (Ref ref) async => const <Map<String, dynamic>>[],
   ),

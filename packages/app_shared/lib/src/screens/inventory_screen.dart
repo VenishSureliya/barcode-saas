@@ -15,6 +15,7 @@ import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
 import 'import_screen.dart';
 import 'labels_screen.dart';
+import 'prices_screen.dart';
 import 'stock_ledger_screen.dart';
 
 /// The catalogue and the stock behind it.
@@ -66,25 +67,33 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ShadButton.ghost(
             height: 48,
             leading: const Icon(LucideIcons.fileUp, size: 15),
-            onPressed: () => Navigator.of(
-              context,
-            ).push(appPageRoute<void>(const ImportScreen())),
+            onPressed: () =>
+                Navigator.of(context)
+                    .push(appPageRoute<void>(const ImportScreen())),
             child: const ButtonLabel('Import'),
           ),
         ShadButton.ghost(
           height: 48,
           leading: const Icon(LucideIcons.tag, size: 15),
-          onPressed: () => Navigator.of(
-            context,
-          ).push(appPageRoute<void>(const LabelsScreen())),
+          onPressed: () =>
+              Navigator.of(context)
+                  .push(appPageRoute<void>(const LabelsScreen())),
           child: const ButtonLabel('Labels'),
         ),
         ShadButton.outline(
           height: 48,
+          leading: const Icon(LucideIcons.indianRupee, size: 15),
+          onPressed: () =>
+              Navigator.of(context)
+                  .push(appPageRoute<void>(const PricesScreen())),
+          child: const ButtonLabel('Prices'),
+        ),
+        ShadButton.outline(
+          height: 48,
           leading: const Icon(LucideIcons.clipboardList, size: 15),
-          onPressed: () => Navigator.of(
-            context,
-          ).push(appPageRoute<void>(const StockLedgerScreen())),
+          onPressed: () =>
+              Navigator.of(context)
+                  .push(appPageRoute<void>(const StockLedgerScreen())),
           child: const ButtonLabel('Stock ledger'),
         ),
         ShadButton(
@@ -243,7 +252,10 @@ class _ProductRows extends StatelessWidget {
                 children: <Widget>[
                   for (int i = 0; i < products.length; i++) ...<Widget>[
                     if (i > 0)
-                      Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                      Container(
+                        height: 1,
+                        color: ShadTheme.of(context).colorScheme.border,
+                      ),
                     _ProductCard(
                       product: products[i],
                       onHand: totals[products[i].id] ?? 0,
@@ -522,7 +534,10 @@ class _MyProposalsPanel extends ConsumerWidget {
           children: <Widget>[
             for (int i = 0; i < all.length; i++) ...<Widget>[
               if (i > 0)
-                Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                Container(
+                  height: 1,
+                  color: ShadTheme.of(context).colorScheme.border,
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.md),
                 child: Row(

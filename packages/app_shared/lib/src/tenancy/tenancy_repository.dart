@@ -752,6 +752,63 @@ class TenancyRepository {
         .eq('id', productId);
   });
 
+  /// The price and cost changes recorded in a window, newest first.
+  ///
+  /// The actor comes back null for an employee reading a colleague's change,
+  /// because the database hides another person's profile from a non-owner.
+  Future<List<PriceChange>> priceChanges({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+  }) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('price_changes')
+        .select(
+          'id, old_price_paise, new_price_paise, old_cost_paise, '
+          'new_cost_paise, changed_at, products(name), profiles(full_name)',
+        )
+        .eq('business_id', businessId)
+        .gte('changed_at', since.toUtc().toIso8601String())
+        .lt('changed_at', until.toUtc().toIso8601String())
+        // A price history is read in pages of days, not downloaded whole.
+        .order('changed_at', ascending: false)
+        .limit(300);
+    return rows.map((Map<String, dynamic> row) {
+      final Map<String, dynamic>? product = _embed(row['products']);
+      final Map<String, dynamic>? actor = _embed(row['profiles']);
+      return PriceChange(
+        id: row['id'] as String,
+        productName: product?['name'] as String? ?? 'Removed product',
+        oldPricePaise: _int(row['old_price_paise']),
+        newPricePaise: _int(row['new_price_paise']),
+        oldCostPaise: _int(row['old_cost_paise']),
+        newCostPaise: _int(row['new_cost_paise']),
+        changedAt: _date(row['changed_at']),
+        actorName: actor?['full_name'] as String?,
+      );
+    }).toList();
+  });
+
+  /// Applies a percentage to list prices in one transaction; returns how many
+  /// products moved.
+  Future<int> bulkUpdatePrices({
+    required String businessId,
+    required int percent,
+    int roundToPaise = 100,
+    String? category,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc(
+      'bulk_update_prices',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_percent': percent,
+        'p_round_to': roundToPaise,
+        'p_category': category,
+      },
+    );
+    return _int(raw);
+  });
+
   Future<String> requestProductChange({
     required String businessId,
     required ChangeKind kind,
