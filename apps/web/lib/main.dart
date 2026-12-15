@@ -10,6 +10,10 @@ Future<void> main() async {
   // sent. Cloudflare answers every unknown path with the app shell
   // (`web/_redirects`), so a deep link loads instead of 404-ing.
   usePathUrlStrategy();
+  // Read the address before the app starts. Signing in mounts a Navigator of
+  // its own, which reports `/` and would otherwise overwrite the link before
+  // the signed-in router is built.
+  final String startupLocation = Uri.base.path;
   trimIconFonts();
   final bool ready = await startBackend();
   runApp(
@@ -17,13 +21,19 @@ Future<void> main() async {
       child: WebApp(
         backendReady: ready,
         openConsole: Uri.base.fragment == 'console',
+        startupLocation: startupLocation,
       ),
     ),
   );
 }
 
 class WebApp extends ConsumerStatefulWidget {
-  const WebApp({this.backendReady = true, this.openConsole = false, super.key});
+  const WebApp({
+    this.backendReady = true,
+    this.openConsole = false,
+    this.startupLocation,
+    super.key,
+  });
 
   /// False when the build carried no Supabase credentials; the app then says
   /// so instead of failing on the first query.
@@ -33,6 +43,9 @@ class WebApp extends ConsumerStatefulWidget {
   /// interface has a link of its own instead of being reachable only from the
   /// account dialog.
   final bool openConsole;
+
+  /// The page the browser opened, for the first router.
+  final String? startupLocation;
 
   @override
   ConsumerState<WebApp> createState() => _WebAppState();
@@ -59,7 +72,7 @@ class _WebAppState extends ConsumerState<WebApp> {
       theme: theme,
       darkTheme: theme,
       home: widget.backendReady
-          ? const AuthGate()
+          ? AuthGate(startupLocation: widget.startupLocation)
           : const BackendMissingScreen(),
     );
   }

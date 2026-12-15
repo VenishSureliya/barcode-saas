@@ -41,6 +41,29 @@ void _wide(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+/// Every address the engine was told about, which is what the browser shows.
+List<String> _addresses(WidgetTester tester) {
+  final List<String> reported = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.navigation,
+    (MethodCall call) async {
+      final Object? arguments = call.arguments;
+      if (call.method == 'routeInformationUpdated' &&
+          arguments is Map<Object?, Object?>) {
+        reported.add('${arguments['uri']}');
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.navigation,
+      null,
+    ),
+  );
+  return reported;
+}
+
 const Session _employee = Session(
   account: demoAccount,
   fullName: 'Asha Patel',
@@ -117,24 +140,7 @@ void main() {
   ) async {
     // A page is only an address if the engine is told about it, so the
     // navigation channel is what this asserts on rather than the router.
-    final List<String> reported = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.navigation,
-      (MethodCall call) async {
-        final Object? arguments = call.arguments;
-        if (call.method == 'routeInformationUpdated' &&
-            arguments is Map<Object?, Object?>) {
-          reported.add('${arguments['uri']}');
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.navigation,
-        null,
-      ),
-    );
+    final List<String> reported = _addresses(tester);
 
     _wide(tester);
     final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.inventory);
@@ -201,6 +207,34 @@ void main() {
       shell.router.routerDelegate.currentConfiguration.uri.path,
       AppPath.salesHistory,
     );
+  });
+
+  testWidgets('a link opened cold starts on the page it names', (
+    WidgetTester tester,
+  ) async {
+    // The signed-out shell mounts a Navigator of its own, which reports `/`;
+    // the address has to survive that, so the engine's view is the assertion.
+    final List<String> reported = _addresses(tester);
+    _wide(tester);
+
+    await tester.pumpWidget(
+      signedInApp(
+        ShadApp(
+          theme: AppTheme.light(),
+          home: AppShell(
+            session: demoSession,
+            member: demoMember,
+            // What the browser was opened at, read before the first frame.
+            startupLocation: AppPath.product('p2'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(reported.last, AppPath.product('p2'));
+    // And the frame is around it, which is the other half of the promise.
+    expect(find.text('Workspace'), findsOneWidget);
   });
 
   testWidgets('a link to nothing lands on the dashboard', (

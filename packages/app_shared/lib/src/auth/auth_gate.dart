@@ -28,7 +28,16 @@ import 'session.dart';
 /// it - and an admin with no shop of their own lands on it instead of the
 /// onboarding form, because adding a business is not what that account is for.
 class AuthGate extends ConsumerStatefulWidget {
-  const AuthGate({super.key});
+  const AuthGate({this.startupLocation, super.key});
+
+  /// The address the browser opened, captured before the first frame.
+  ///
+  /// A signed-out app still mounts a Navigator of its own, which reports `/` to
+  /// the engine and would otherwise overwrite a pasted link before the
+  /// signed-in router exists. The entry point reads the address in `main()`,
+  /// where it is still the one the person asked for, and hands it down here.
+  /// Null on a platform that has no address (a phone launching from an icon).
+  final String? startupLocation;
 
   @override
   ConsumerState<AuthGate> createState() => _AuthGateState();
@@ -101,7 +110,11 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   Widget _businessApp(Session session) {
     final Membership? member = ref.watch(currentMembershipProvider);
     if (member == null) return OnboardingScreen(session: session);
-    return AppShell(session: session, member: member);
+    return AppShell(
+      session: session,
+      member: member,
+      startupLocation: widget.startupLocation,
+    );
   }
 
   void _closeConsoleSoon() {

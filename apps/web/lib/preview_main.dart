@@ -15,9 +15,11 @@ void main() {
   // Same addresses as the real build, so the preview shows what a link does.
   usePathUrlStrategy();
   trimIconFonts();
+  // The link that was opened, read before the app starts (see `main.dart`).
+  final String startupLocation = Uri.base.path;
   runApp(
     signedInApp(
-      const _Preview(),
+      _Preview(startupLocation: startupLocation),
       joins: <JoinRequest>[
         JoinRequest(
           id: 'j1',
@@ -62,7 +64,9 @@ void main() {
 }
 
 class _Preview extends ConsumerWidget {
-  const _Preview();
+  const _Preview({this.startupLocation});
+
+  final String? startupLocation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,7 +78,7 @@ class _Preview extends ConsumerWidget {
       title: 'GStock preview',
       theme: theme,
       darkTheme: theme,
-      home: const AuthGate(),
+      home: AuthGate(startupLocation: startupLocation),
     );
   }
 }

@@ -23,22 +23,35 @@ import 'shell/top_bar.dart';
 /// The rail is rebuilt from the role, which is why an employee never sees Team
 /// or Outlets.
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({required this.session, required this.member, super.key});
+  const AppShell({
+    required this.session,
+    required this.member,
+    this.startupLocation,
+    super.key,
+  });
 
   final Session session;
   final Membership member;
+
+  /// The address the app was opened at, for the first router only.
+  ///
+  /// Later rebuilds (switching business, for instance) keep the platform's
+  /// default, so a change of business does not send the reader back to a link
+  /// they followed an hour ago.
+  final String? startupLocation;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  late GoRouter _router = _build();
+  late GoRouter _router = _build(initial: widget.startupLocation);
 
-  GoRouter _build() {
+  GoRouter _build({String? initial}) {
     return buildAppRouter(
       session: widget.session,
       member: widget.member,
+      initialLocation: initial,
       chrome: (BuildContext context, Widget child) => AppChrome(
         session: widget.session,
         member: widget.member,
