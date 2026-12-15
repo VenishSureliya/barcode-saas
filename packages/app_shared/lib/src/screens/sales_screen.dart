@@ -78,8 +78,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   }
 
   Future<void> _record(Outlet outlet) async {
-    final String? businessId = ref.read(businessIdProvider);
-    if (businessId == null || _busy) return;
+    if (_busy) return;
 
     final List<_CartLine> valid = _cart
         .where((_CartLine line) => line.quantity > 0)
@@ -100,7 +99,9 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
       await ref
           .read(tenancyRepositoryProvider)
           .recordSale(
-            businessId: businessId,
+            // The outlet names its business, so the sale is tied to the place
+            // it leaves from even while the session is still resolving.
+            businessId: outlet.businessId,
             outletId: outlet.id,
             lines: valid
                 .map(
@@ -197,6 +198,18 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                 LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
                     final bool wide = constraints.maxWidth >= 900;
+                    // What the chosen outlet holds, keyed by product. The picker
+                    // already reads this for its own rows; the basket needs the
+                    // same numbers to show the limit on each line. While the
+                    // shelf is still loading the basket stays quiet and the
+                    // database remains the guard.
+                    final bool shelfKnown = stock.hasValue;
+                    final Map<String, double> onHand = <String, double>{
+                      for (final StockLevel level
+                          in stock.value ?? const <StockLevel>[])
+                        if (level.outletId == chosen.id)
+                          level.productId: level.qty,
+                    };
                     final Widget picker = _ProductPicker(
                       products: products,
                       stock: stock,
@@ -215,6 +228,8 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                       lines: _cart,
                       totalPaise: _totalPaise,
                       busy: _busy,
+                      onHand: onHand,
+                      shelfKnown: shelfKnown,
                       onRemove: (_CartLine line) => setState(() {
                         _cart.remove(line);
                         line.dispose();
@@ -383,7 +398,9 @@ class _PickerRow extends StatelessWidget {
       // unbounded width, so the expanded name and the trailing price collapse
       // into each other. This keeps the row full width and tappable.
       minHeight: 56,
-      onPressed: onAdd,
+      // Nothing on the shelf here means nothing to add: a disabled row says so
+      // before the tap, instead of filling the basket with what cannot leave.
+      onPressed: empty ? null : onAdd,
       child: Row(
         children: <Widget>[
           Expanded(
@@ -416,7 +433,13 @@ class _PickerRow extends StatelessWidget {
             style: theme.figure.copyWith(fontSize: 14),
           ),
           const SizedBox(width: Space.sm),
-          Icon(LucideIcons.plus, size: 16, color: theme.colorScheme.primary),
+          Icon(
+            LucideIcons.plus,
+            size: 16,
+            color: empty
+                ? theme.colorScheme.mutedForeground
+                : theme.colorScheme.primary,
+          ),
         ],
       ),
     );
@@ -428,6 +451,8 @@ class _Basket extends StatelessWidget {
     required this.lines,
     required this.totalPaise,
     required this.busy,
+    required this.onHand,
+    required this.shelfKnown,
     required this.onRemove,
     required this.onChanged,
     required this.onRecord,
@@ -436,13 +461,29 @@ class _Basket extends StatelessWidget {
   final List<_CartLine> lines;
   final int totalPaise;
   final bool busy;
+
+  /// Stock at the chosen outlet, keyed by product id.
+  final Map<String, double> onHand;
+
+  /// False while the shelf is still loading: the limit is then unknown, so the
+  /// basket says nothing and the database is the guard.
+  final bool shelfKnown;
+
   final ValueChanged<_CartLine> onRemove;
   final VoidCallback onChanged;
   final VoidCallback onRecord;
 
+  /// How many of this line the outlet holds.
+  double _available(_CartLine line) => onHand[line.product.id] ?? 0;
+
+  /// True when the line asks for more than is on the shelf here.
+  bool _over(_CartLine line) => shelfKnown && line.quantity > _available(line);
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool oversold = lines.any(_over);
+    final bool canRecord = !busy && totalPaise > 0 && !oversold;
 
     return AppPanel(
       title: 'Basket',
@@ -460,63 +501,14 @@ class _Basket extends StatelessWidget {
             for (int i = 0; i < lines.length; i++) ...<Widget>[
               if (i > 0)
                 const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            lines[i].product.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.bodyStrong,
-                          ),
-                          Text(
-                            '${formatPaise(lines[i].product.pricePaise)} each',
-                            style: theme.tiny,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    SizedBox(
-                      width: 76,
-                      child: FieldSemantics(
-                        label: 'Quantity of ${lines[i].product.name}',
-                        child: ShadInput(
-                          controller: lines[i].qty,
-                          textAlign: TextAlign.end,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: <TextInputFormatter>[
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.]'),
-                            ),
-                          ],
-                          onChanged: (_) => onChanged(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    Semantics(
-                      label: 'Remove ${lines[i].product.name}',
-                      child: ShadIconButton.ghost(
-                        width: 48,
-                        height: 48,
-                        icon: Icon(
-                          LucideIcons.x,
-                          size: 16,
-                          color: theme.colorScheme.mutedForeground,
-                        ),
-                        onPressed: busy ? null : () => onRemove(lines[i]),
-                      ),
-                    ),
-                  ],
-                ),
+              _BasketLine(
+                line: lines[i],
+                available: _available(lines[i]),
+                over: _over(lines[i]),
+                shelfKnown: shelfKnown,
+                busy: busy,
+                onChanged: onChanged,
+                onRemove: () => onRemove(lines[i]),
               ),
             ],
             const SizedBox(height: Space.sm),
@@ -532,10 +524,115 @@ class _Basket extends StatelessWidget {
             const SizedBox(height: Space.md),
             ShadButton(
               height: 48,
-              onPressed: busy || totalPaise <= 0 ? null : onRecord,
+              // A line the shelf cannot fill is not a sale to offer. The line
+              // itself says which one and by how much, and `enabled` is what
+              // dims the button and tells a screen reader it is unavailable —
+              // `onPressed: null` alone leaves it looking ready.
+              enabled: canRecord,
+              onPressed: canRecord ? onRecord : null,
               child: ButtonLabel(busy ? 'Recording…' : 'Record sale'),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One item in the basket: name, the shelf note, an editable quantity.
+class _BasketLine extends StatelessWidget {
+  const _BasketLine({
+    required this.line,
+    required this.available,
+    required this.over,
+    required this.shelfKnown,
+    required this.busy,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final _CartLine line;
+
+  /// How many the chosen outlet holds.
+  final double available;
+
+  /// True when the line asks for more than [available].
+  final bool over;
+
+  /// False while the shelf is loading, when [available] means nothing.
+  final bool shelfKnown;
+
+  final bool busy;
+  final VoidCallback onChanged;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final String price = '${formatPaise(line.product.pricePaise)} each';
+    final String? note = !shelfKnown
+        ? null
+        : over
+        ? 'Only ${formatQty(available)} at this outlet'
+        : '${formatQty(available)} at this outlet';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  line.product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyStrong,
+                ),
+                Text(
+                  note == null ? price : '$price · $note',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: over
+                      ? theme.tiny.copyWith(color: theme.dangerText)
+                      : theme.tiny,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          SizedBox(
+            width: 76,
+            child: FieldSemantics(
+              label: 'Quantity of ${line.product.name}',
+              child: ShadInput(
+                controller: line.qty,
+                textAlign: TextAlign.end,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.xs),
+          Semantics(
+            label: 'Remove ${line.product.name}',
+            child: ShadIconButton.ghost(
+              width: 48,
+              height: 48,
+              icon: Icon(
+                LucideIcons.x,
+                size: 16,
+                color: theme.colorScheme.mutedForeground,
+              ),
+              onPressed: busy ? null : onRemove,
+            ),
+          ),
         ],
       ),
     );

@@ -266,6 +266,18 @@ Done when: a sale that would go negative is refused with a readable message,
 the same sale still succeeds at a second outlet that has stock, and the
 existing sale tests still pass.
 
+Landing: `20261216120000_a_sale_cannot_oversell.sql` replaces `record_sale`
+with a per-line check against the outlet's summed movements (so a product
+listed twice is counted twice) and a message in the shop's words — "Solstice
+Desk Lamp has 3 pc at Main Road, so this sale cannot take 5." The picker row is
+disabled when the outlet holds none, each basket line carries `· 3 at this
+outlet`, a line over the shelf turns that note red and says `Only 3`, and
+Record is withheld until it fits. The till now names the sale's business from
+the chosen outlet instead of waiting on the session, so pressing Record can no
+longer do nothing. Tested by `sales_test.dart` at the screen, `tenancy.sql` for
+the database (refusal, rollback, and the same cart succeeding at a second
+outlet).
+
 ### I9 — Scan to add · `feat/till-scanner`
 
 The camera scanner exists (`barcode_scan_button`, `barcode_scanner_page`) and

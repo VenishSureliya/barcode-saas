@@ -796,6 +796,98 @@ select 'leave_request', id::text from public.leave_requests
    and status = 'pending';
 
 -- ---------------------------------------------------------------------------
+-- A sale cannot take more than the outlet holds.
+-- ---------------------------------------------------------------------------
+
+-- It runs last among the shop's own tests because it buys and sells, and the
+-- totals above are asserted to the paisa.
+--
+-- Alpha Main holds five of the widget (ten delivered, one sold, four moved to
+-- Alpha Second). A new outlet takes one more, so the same cart is refused in
+-- one place and accepted in the other.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';
+insert into public.outlets (business_id, name)
+values ((select v::uuid from public._fixture where k = 'alpha'), 'Alpha Depot');
+
+insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty, unit_cost_paise)
+select (select v::uuid from public._fixture where k = 'alpha'),
+       o.id,
+       (select v::uuid from public._fixture where k = 'widget'),
+       'purchase', 1, 4000
+  from public.outlets o
+ where o.business_id = (select v::uuid from public._fixture where k = 'alpha')
+   and o.name = 'Alpha Depot';
+
+do $$
+declare main_outlet uuid;
+        depot uuid;
+        alpha uuid;
+        widget uuid;
+        message text;
+        succeeded boolean := false;
+        on_shelf numeric;
+begin
+  alpha := (select v::uuid from public._fixture where k = 'alpha');
+  widget := (select v::uuid from public._fixture where k = 'widget');
+  main_outlet := (select v::uuid from public._fixture where k = 'alpha_main');
+  select o.id into depot from public.outlets o
+   where o.business_id = alpha and o.name = 'Alpha Depot';
+
+  -- Twenty wanted, five on the shelf: refused, and the message says which
+  -- product and how many are actually there, so the counter can act on it.
+  begin
+    perform public.record_sale(
+      alpha,
+      main_outlet,
+      jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 20)),
+      'cash'
+    );
+    succeeded := true;
+  exception
+    when raise_exception then
+      message := sqlerrm;
+      if message not like '%Alpha Widget%' then
+        raise exception 'the refusal does not name the product: %', message;
+      end if;
+      if message not like '%5%' then
+        raise exception 'the refusal does not say what is there: %', message;
+      end if;
+  end;
+  if succeeded then raise exception 'a sale took more than the outlet held'; end if;
+
+  -- The refused sale wrote nothing at all: not the movement, not the cart line,
+  -- not the sale row it had begun to build.
+  select coalesce(sum(m.qty), 0) into on_shelf
+    from public.stock_movements m
+   where m.product_id = widget and m.outlet_id = main_outlet;
+  if on_shelf <> 5 then
+    raise exception 'a refused sale moved stock (shelf is now %)', on_shelf;
+  end if;
+  if exists (
+    select 1 from public.sales s
+     where s.outlet_id = main_outlet and s.total_paise = 0
+  ) then
+    raise exception 'a refused sale left a sale row behind';
+  end if;
+
+  -- The one unit sells where it is: the guard is about the shelf, not the cart.
+  perform public.record_sale(
+    alpha,
+    depot,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 1)),
+    'upi'
+  );
+  select coalesce(sum(m.qty), 0) into on_shelf
+    from public.stock_movements m
+   where m.product_id = widget and m.outlet_id = depot;
+  if on_shelf <> 0 then
+    raise exception 'the sale did not leave the depot (shelf is now %)', on_shelf;
+  end if;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- The developer: nothing without the table, everything with it, always logged.
 -- ---------------------------------------------------------------------------
 
