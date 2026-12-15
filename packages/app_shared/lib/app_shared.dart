@@ -32,7 +32,7 @@ export 'src/update/update_service.dart';
 export 'src/update/version_chip.dart';
 export 'src/widgets/app_shell.dart';
 export 'src/widgets/brand_mark.dart';
-export 'src/widgets/gun_scan_field.dart';
+export 'src/widgets/scan_field.dart';
 export 'src/widgets/scan_history_list.dart';
 export 'src/widgets/shell/nav_destination.dart';
 export 'src/widgets/ui/app_dialog.dart';

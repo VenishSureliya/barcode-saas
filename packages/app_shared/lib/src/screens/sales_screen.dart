@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -6,9 +8,12 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../navigation/app_paths.dart';
+import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/inventory/barcode_scan_button.dart';
+import '../widgets/scan_field.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
@@ -37,8 +42,23 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   String? _outletId;
   bool _busy = false;
 
+  /// A code that arrived at the till and is not in the catalogue, kept so the
+  /// picker can offer the way to add it instead of only complaining.
+  String? _unknown;
+
+  /// Camera and gun both feed this one stream, so the till reads a barcode the
+  /// same way whichever device produced it.
+  StreamSubscription<ScanEvent>? _scans;
+
+  @override
+  void initState() {
+    super.initState();
+    _scans = ref.read(scanServiceProvider).scans.listen(_onScan);
+  }
+
   @override
   void dispose() {
+    _scans?.cancel();
     _search.dispose();
     for (final _CartLine line in _cart) {
       line.dispose();
@@ -75,6 +95,109 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
 
   void _toast(String title, String message) {
     showAppToast(context, title: title, description: message);
+  }
+
+  /// The outlet this sale is being rung up at, or null before the list arrives.
+  Outlet? get _sellingFrom {
+    final List<Outlet> open =
+        (ref.read(outletsProvider).value ?? const <Outlet>[])
+            .where((Outlet outlet) => outlet.active)
+            .toList();
+    return open.isEmpty ? null : _chosen(open);
+  }
+
+  /// How many of [productId] the chosen outlet holds, or null while the shelf is
+  /// still loading, when the counter cannot be told a limit it does not know.
+  double? _onShelf(String productId) {
+    final AsyncValue<List<StockLevel>> stock = ref.read(stockLevelsProvider);
+    final Outlet? outlet = _sellingFrom;
+    if (!stock.hasValue || outlet == null) return null;
+    for (final StockLevel level in stock.value!) {
+      if (level.outletId == outlet.id && level.productId == productId) {
+        return level.qty;
+      }
+    }
+    return 0;
+  }
+
+  /// One scanned product into the basket.
+  ///
+  /// A scan is an increment, not a repeat of the tap: a counter scanning the
+  /// same item four times wants four of it. The shelf is the ceiling, and the
+  /// line says so rather than letting the basket go over and withholding Record
+  /// afterwards.
+  void _scan(Product product) {
+    final double? onShelf = _onShelf(product.id);
+    if (onShelf != null && onShelf <= 0) {
+      _toast(
+        'None at this outlet',
+        '${product.name} has none here. Sell it from an outlet that holds it.',
+      );
+      return;
+    }
+
+    final int index = _cart.indexWhere(
+      (_CartLine line) => line.product.id == product.id,
+    );
+    if (index < 0) {
+      setState(() {
+        _cart.add(_CartLine(product));
+        _query = '';
+        _unknown = null;
+      });
+      _search.clear();
+      return;
+    }
+
+    final _CartLine line = _cart[index];
+    final double next = line.quantity + 1;
+    if (onShelf != null && next > onShelf) {
+      _toast(
+        'Only ${formatQty(onShelf)} at this outlet',
+        '${product.name} has ${formatQty(onShelf)} here, and all of it is in '
+            'the basket.',
+      );
+      return;
+    }
+
+    setState(() {
+      line.qty.text = formatQty(next);
+      _query = '';
+      _unknown = null;
+    });
+    _search.clear();
+  }
+
+  /// A barcode from the camera or a gun.
+  ///
+  /// An unknown code is not an error about the sale: it means the shop has not
+  /// catalogued the item yet, so the till offers the form that does.
+  void _onScan(ScanEvent event) {
+    if (!mounted) return;
+    // The text that produced this was a code, not a search: the catalogue goes
+    // back to the whole list instead of staying filtered by a barcode.
+    _search.clear();
+    setState(() => _query = '');
+
+    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
+    // While the catalogue is still arriving, a scan cannot be called unknown:
+    // the next trigger will find it.
+    if (!catalogue.hasValue) return;
+
+    final List<Product> all = catalogue.value!;
+
+    for (final Product product in all) {
+      if (!product.active) continue;
+      if (normaliseBarcode(product.barcode ?? '') != event.value) continue;
+      _scan(product);
+      return;
+    }
+
+    setState(() => _unknown = event.value);
+    _toast(
+      'Not in the catalogue',
+      'Nothing here carries ${event.value}. Add the product, then scan it again.',
+    );
   }
 
   Future<void> _record(Outlet outlet) async {
@@ -215,10 +338,23 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                       stock: stock,
                       outletId: chosen.id,
                       query: _query,
-                      onQuery: (String value) =>
-                          setState(() => _query = value.trim().toLowerCase()),
+                      onQuery: (String value) => setState(() {
+                        _query = value.trim().toLowerCase();
+                        // Typing is a search, and an old unknown code has
+                        // nothing to do with the new one.
+                        _unknown = null;
+                      }),
                       search: _search,
                       onAdd: _add,
+                      onCameraScan: (String code) =>
+                          ref.read(scanServiceProvider).reportCameraScan(code),
+                      unknown: _unknown,
+                      onAddUnknown: () => context.go(
+                        AppPath.newProduct,
+                        // Back returns to the till the counter was working on.
+                        extra: AppPath.sales,
+                      ),
+                      readyToScan: wide,
                       onRetry: () {
                         ref.invalidate(productsProvider);
                         ref.invalidate(stockLevelsProvider);
@@ -290,7 +426,11 @@ class _ProductPicker extends StatelessWidget {
     required this.onQuery,
     required this.search,
     required this.onAdd,
+    required this.onCameraScan,
+    required this.unknown,
+    required this.onAddUnknown,
     required this.onRetry,
+    required this.readyToScan,
   });
 
   final AsyncValue<List<Product>> products;
@@ -300,10 +440,29 @@ class _ProductPicker extends StatelessWidget {
   final ValueChanged<String> onQuery;
   final TextEditingController search;
   final ValueChanged<Product> onAdd;
+
+  /// Hands the camera's code to the same pipeline the gun uses.
+  final ValueChanged<String> onCameraScan;
+
+  /// A scanned code that belongs to no product, or null.
+  final String? unknown;
+
+  /// Opens the form that puts [unknown] in the catalogue.
+  final VoidCallback onAddUnknown;
+
   final VoidCallback onRetry;
+
+  /// Whether the scan field takes focus on open.
+  ///
+  /// True beside the basket, where a physical keyboard is already on screen and
+  /// a gun should need no tap. False when the panels are stacked, because
+  /// autofocus there raises the phone's soft keyboard over the item list the
+  /// counter is about to tap.
+  final bool readyToScan;
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
     final Map<String, double> here = <String, double>{
       for (final StockLevel level in stock.value ?? const <StockLevel>[])
         if (level.outletId == outletId) level.productId: level.qty,
@@ -311,16 +470,58 @@ class _ProductPicker extends StatelessWidget {
 
     return AppPanel(
       title: 'Add items',
-      subtitle: 'Tap an item to put it in the basket',
+      subtitle: 'Scan a barcode, tap an item, or search for it',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          ShadInput(
-            controller: search,
-            leading: const Icon(LucideIcons.search, size: 15),
-            placeholder: const Text('Search name or barcode'),
-            onChanged: onQuery,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: ScanField(
+                  controller: search,
+                  onChanged: onQuery,
+                  autofocus: readyToScan,
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              BarcodeScanButton(onScanned: onCameraScan),
+            ],
           ),
+          if (unknown case final String code) ...<Widget>[
+            const SizedBox(height: Space.sm),
+            AppRowButton(
+              minHeight: 48,
+              label: '$code is not in the catalogue. Add it in Inventory.',
+              // The label above says it all; announcing "Add it" again would
+              // read the row twice.
+              excludeSemantics: true,
+              onPressed: onAddUnknown,
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    LucideIcons.circlePlus,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: Text(
+                      '$code is not in the catalogue',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.tiny,
+                    ),
+                  ),
+                  Text(
+                    'Add it',
+                    style: theme.tiny.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: Space.sm),
           AsyncContent<List<Product>>(
             value: products,

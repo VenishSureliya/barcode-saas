@@ -294,6 +294,31 @@ filter (F-01) — a design we will not repeat.
   (and, if I10 lands, a typed line).
 - No schema change.
 
+Landing: the till has one field for both jobs. `GunScanField` was unused and
+carried a label above a box that fought the search box for focus, so it became
+`ScanField`: a gun is a keyboard, it types into whatever has focus and ends with
+Enter, so the search box *is* the scan box. The burst lands where the counter can
+see it, the same characters filter the list, and Enter hands the code to
+`scanServiceProvider`, the one pipeline — `KeyboardWedgeParser` completes the
+codes from guns configured to send no terminator at all, and a delete or paste
+starts the parser's buffer again rather than describing text that is gone.
+
+`BarcodeScanButton` sits beside the field and reports through the same stream, so
+the camera and a gun read alike, and the pipeline's duplicate window still turns
+a double-fire into one line. A scan is an increment, not a repeat of the tap
+(scanning the same item twice makes it two); the outlet's shelf is the ceiling, so
+a scan of something with none here is refused and the last one cannot be
+exceeded. A code with no product leaves a quiet row in the picker — "…is not in
+the catalogue · Add it" — which opens the product form and returns to the till.
+
+Enter on text with a space in it is a search, not an unknown barcode: no real
+symbology has a space, so "desk lamp" stays a filter. The field takes focus on
+open only in the side-by-side layout, where a physical keyboard is already there;
+stacked on a phone it does not, so the soft keyboard never covers the list the
+counter is about to tap. No schema change. Six tests in `sales_test.dart` cover
+the gun, the increment, the refusal, the typed code, the search that is not a
+barcode, and the unknown code's way into the catalogue.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
