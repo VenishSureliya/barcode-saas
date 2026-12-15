@@ -2,8 +2,10 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
@@ -134,7 +136,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
             '${_movement.label} ${formatQty(qty)} ${widget.product.unit} of '
             '${widget.product.name}.',
       );
-      Navigator.of(context).pop(true);
+      context.go(AppPath.product(widget.product.id));
     } on TenancyFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
     } finally {
@@ -267,7 +269,9 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
             children: <Widget>[
               ShadButton.outline(
                 height: 48,
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                onPressed: _busy
+                    ? null
+                    : () => context.go(AppPath.product(widget.product.id)),
                 child: const ButtonLabel('Cancel'),
               ),
               ShadButton(

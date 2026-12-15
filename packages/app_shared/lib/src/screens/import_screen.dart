@@ -2,8 +2,10 @@ import 'package:app_core/app_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
@@ -273,7 +275,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             '${outcome.created} new, ${outcome.updated} updated, '
             '${outcome.movements} opening movements.',
       );
-      Navigator.maybePop(context);
+      context.go(AppPath.inventory);
     } on Object catch (error) {
       if (!mounted) return;
       showAppToast(

@@ -2,8 +2,6 @@ import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
 import 'package:app_shared/src/screens/team_screen.dart';
-import 'package:app_shared/src/widgets/inventory/stock_movement_form.dart';
-import 'package:app_shared/src/widgets/ui/app_page_route.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,6 +81,11 @@ class _FakeRepository extends TenancyRepository {
   }
 }
 
+/// The stock form at its own address, inside the app's router: after a save it
+/// goes to the product page, so the page needs a router to go anywhere.
+///
+/// The product is resolved from the catalogue the same way it is in the app,
+/// which also proves `/inventory/product/<id>/stock` is a real address.
 Widget _stockApp(_FakeRepository repo, Product product) => ProviderScope(
   overrides: [
     tenancyRepositoryProvider.overrideWithValue(repo),
@@ -90,22 +93,23 @@ Widget _stockApp(_FakeRepository repo, Product product) => ProviderScope(
     roleProvider.overrideWithValue(BusinessRole.owner),
     outletsProvider.overrideWith((Ref ref) async => demoOutlets),
     stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
+    productsProvider.overrideWith((Ref ref) async => demoProducts),
+    stockMovementsProvider.overrideWith(
+      (Ref ref, String productId) async => const <StockMovement>[],
+    ),
   ],
-  child: ShadApp(
+  child: ShadApp.router(
     theme: AppTheme.light(),
-    home: Builder(
-      builder: (BuildContext context) => ShadButton(
-        onPressed: () =>
-            Navigator.of(context)
-                .push(appPageRoute<void>(StockMovementPage(product: product))),
-        child: const ButtonLabel('Open stock'),
-      ),
+    routerConfig: buildAppRouter(
+      session: demoSession,
+      member: demoSession.memberships.first,
+      initialLocation: AppPath.productStock(product.id),
+      chrome: (BuildContext context, Widget child) => child,
     ),
   ),
 );
 
 Future<void> _open(WidgetTester tester) async {
-  await tester.tap(find.text('Open stock'));
   await tester.pumpAndSettle();
 }
 
@@ -114,6 +118,10 @@ Widget _inventoryApp(
   BusinessRole role = BusinessRole.owner,
   Widget home = const InventoryScreen(),
   List<ChangeRequest> changes = const <ChangeRequest>[],
+
+  /// Set to the address of the page under test to mount it inside the app's
+  /// router. A test that taps "Add product" needs somewhere for that to go.
+  String? at,
 }) => ProviderScope(
   overrides: [
     tenancyRepositoryProvider.overrideWithValue(repo),
@@ -141,7 +149,17 @@ Widget _inventoryApp(
     businessKeysProvider.overrideWith((Ref ref) async => const <BusinessKey>[]),
     dashboardProvider.overrideWith((Ref ref) async => demoDashboard),
   ],
-  child: ShadApp(theme: AppTheme.light(), home: home),
+  child: at == null
+      ? ShadApp(theme: AppTheme.light(), home: home)
+      : ShadApp.router(
+          theme: AppTheme.light(),
+          routerConfig: buildAppRouter(
+            session: demoSession,
+            member: demoSession.memberships.first,
+            initialLocation: at,
+            chrome: (BuildContext context, Widget child) => child,
+          ),
+        ),
 );
 
 void _sized(WidgetTester tester, Size size) {
@@ -263,7 +281,7 @@ void main() {
     _sized(tester, const Size(1100, 1600));
     final _FakeRepository repo = _FakeRepository();
 
-    await tester.pumpWidget(_inventoryApp(repo));
+    await tester.pumpWidget(_inventoryApp(repo, at: AppPath.inventory));
     await tester.pumpAndSettle();
 
     await _addProduct(tester);
@@ -288,7 +306,9 @@ void main() {
     _sized(tester, const Size(1100, 1600));
     final _FakeRepository repo = _FakeRepository();
 
-    await tester.pumpWidget(_inventoryApp(repo, role: BusinessRole.employee));
+    await tester.pumpWidget(
+      _inventoryApp(repo, role: BusinessRole.employee, at: AppPath.inventory),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Propose product'));
@@ -326,7 +346,7 @@ void main() {
     _sized(tester, const Size(1100, 1600));
     final _FakeRepository repo = _FakeRepository()..failNextStock = true;
 
-    await tester.pumpWidget(_inventoryApp(repo));
+    await tester.pumpWidget(_inventoryApp(repo, at: AppPath.inventory));
     await tester.pumpAndSettle();
 
     await _addProduct(tester);
@@ -353,7 +373,7 @@ void main() {
     _sized(tester, const Size(1100, 1600));
     final _FakeRepository repo = _FakeRepository();
 
-    await tester.pumpWidget(_inventoryApp(repo));
+    await tester.pumpWidget(_inventoryApp(repo, at: AppPath.inventory));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Solstice Desk Lamp'));

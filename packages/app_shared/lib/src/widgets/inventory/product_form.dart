@@ -2,8 +2,10 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
@@ -212,7 +214,13 @@ class _ProductFormState extends ConsumerState<ProductForm> {
                   : '$name is updated.'
             : 'An owner will decide on $name.',
       );
-      Navigator.of(context).pop(true);
+      // A new product has no page of its own yet, so saving returns to the
+      // catalogue; an edit returns to the product it changed.
+      context.go(
+        widget.product == null
+            ? AppPath.inventory
+            : AppPath.product(widget.product!.id),
+      );
     } on TenancyFailure catch (failure) {
       if (!mounted) return;
       setState(
@@ -384,7 +392,13 @@ class _ProductFormState extends ConsumerState<ProductForm> {
             children: <Widget>[
               ShadButton.outline(
                 height: 48,
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                onPressed: _busy
+                    ? null
+                    : () => context.go(
+                        widget.product == null
+                            ? AppPath.inventory
+                            : AppPath.product(widget.product!.id),
+                      ),
                 child: const ButtonLabel('Cancel'),
               ),
               ShadButton(

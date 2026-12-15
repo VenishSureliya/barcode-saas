@@ -1,5 +1,4 @@
 import 'package:app_shared/app_shared.dart';
-import 'package:app_shared/src/screens/dashboard_screen.dart';
 import 'package:app_shared/src/screens/restock_screen.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +17,10 @@ void _sized(WidgetTester tester, Size size) {
 /// mounts one: `signedInApp` supplies the data, `ShadApp` the theme.
 Widget _app(Widget home) =>
     signedInApp(ShadApp(theme: AppTheme.light(), home: home));
+
+/// The same page, reached through the app's router, so a link inside it opens
+/// the real destination.
+Widget _routed(String at) => routedApp(at);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -126,7 +129,7 @@ void main() {
   testWidgets('the dashboard opens the planner', (WidgetTester tester) async {
     _sized(tester, const Size(1200, 2000));
 
-    await tester.pumpWidget(_app(const DashboardScreen()));
+    await tester.pumpWidget(_routed(AppPath.dashboard));
     await tester.pumpAndSettle();
 
     // The panel is far down a long page.

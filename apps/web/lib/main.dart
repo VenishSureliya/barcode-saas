@@ -1,9 +1,15 @@
 import 'package:app_shared/app_shared.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 Future<void> main() async {
+  // A real address per page, not a `#` fragment: `/inventory/product/<id>` is
+  // what the browser shows, what a refresh reopens and what a colleague can be
+  // sent. Cloudflare answers every unknown path with the app shell
+  // (`web/_redirects`), so a deep link loads instead of 404-ing.
+  usePathUrlStrategy();
   trimIconFonts();
   final bool ready = await startBackend();
   runApp(

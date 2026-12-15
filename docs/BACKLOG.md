@@ -22,28 +22,66 @@ fonts.
 
 ## Where we are
 
-| Area | Reference has | GStock today | Next |
+Shipped in `0.2.0+16` (web demo and the published APK): I1 to I7 below. The
+right-hand column is the measured gap, not a wish list — it was taken by
+reading our own screens and SQL, not from the report.
+
+| Area | Reference has | GStock today | Gap |
 |---|---|---|---|
-| Auth, joining | email + password, no verification | password, invite keys, owner approval, leave flow | — |
-| Catalogue | items table, two hard-coded places | products + per-outlet stock, search, proposal/approval | category filter |
-| Sales counter | scan or typed line, stock refusal, print | basket, catalogue price, record sale, receipt | - |
-| Stock in / out | add-stock sheet | record and transfer forms, opening stock | purchase flow with supplier |
-| Bill history | list by day, open lines, delete restores stock | history, detail, receipt; void next | I3b |
-| Movements ledger | full screen, direction/staff/place/period filters | per product only | I1 |
-| Price history | ledger + bulk price update | ledger + percentage change with preview, both logged by trigger | fixed-price move |
-| Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx |
-| Labels | CODE128 A4 sheets | pick by outlet and category, A4 PDF | - |
-| Restock | planner with order quantities | read-only low list | I2 |
-| Reports | value at cost/price, category split, 7-day moves | outlet comparison, top items, stock value and category split, dead stock, movement summary | - |
-| Export / print | PDF and xlsx on device | A5 receipt, A4 label sheet | xlsx |
-| Team, account | staff names as free text | roles, keys, approvals | business settings |
+| Auth, joining | email + password, forgot-password link, no verification | password, invite keys, owner approval, leave flow | no self-service password reset in the app |
+| Catalogue | table with per-place counts, sortable, remembered filters | search, per-outlet stock, approval queue | no sorting, filters live and die with the widget |
+| Product form | unit decides whole vs fractional, margin shown, per-place counts, own low line | name, barcode (camera), category, unit, price, cost, reorder point, one opening count | no per-outlet counts on edit, no margin in the form |
+| Sales counter | scan to add, typed-in line, stock refusal, per-line place | basket, typed quantity, per-sale outlet, receipt | no scan-to-add, no ad-hoc line, no stock guard (UI warns, SQL does not) |
+| Bill history | list by day, delete restores stock | history, detail, receipt, A5 PDF | void (I3b); deletion stays impossible on purpose |
+| Movements ledger | direction/staff/place/period, grouped by day | the same, with actor | — |
+| Price history | ledger + bulk price update (percent or fixed) | ledger + percentage change with preview, both logged by trigger | absolute set, cost editing |
+| Import | xlsx parse → plan → review → apply | CSV parse → review → one-transaction apply | xlsx, when a real supplier file exists |
+| Labels | CODE128 A4 sheets, no label for never-stocked goods | pick by outlet and category, A4 3×8 PDF, exclusions counted | — |
+| Restock | three-level low line (item → series → default), printable plan | shortfall to the item's reorder point, editable quantity, clipboard text | series and default lines, printable plan |
+| Reports | value at cost/price, category split, top by value, lowest stock | outlet comparison, top items by quantity, value at cost and list, category split, dead stock, movement summary | top by value, lowest-stock list |
+| Export / print | item list and stock report as PDF/xlsx | A5 receipt, A4 label sheet | catalogue and stock-report export |
+| Team, account | free-text staff names, shop rename, low-line settings | roles, keys, approvals, outlets | business settings surface (rename, default low line) |
 
 ## Increments
 
 Each increment ships on its own branch, behind tests, and is reviewable in the
 preview before it merges. Nothing merges to `main` without the owner.
 
-### I1 — Stock ledger · `feat/stock-ledger` · built, in review
+### I0 — One address per page · `feat/web-routing`
+
+The app frame is constant and every page has a URL, the way YouTube keeps its
+chrome and changes the address on the history tab.
+
+- One router, mounted **inside** the shell, so the rail (desktop) and the tabs
+  (phone) are structurally outside it and no page can cover them.
+- Every page is an address: `/inventory`, `/inventory/new`,
+  `/inventory/product/<id>`, `/inventory/product/<id>/edit`,
+  `/sales/history`, `/sales/bill/<id>`, `/restock`, `/reports`, `/team`,
+  `/outlets`. `AppPath` is the one list, so a link and a tab cannot disagree.
+- The selected tab is read from the address, not from state: a refresh, a
+  shared link and Back all leave the rail honest. A detail page keeps its tab
+  lit (a product is Inventory, a bill is Sales).
+- Web uses the path strategy plus a Cloudflare `_redirects` fallback, so a
+  refresh on a deep link loads the app instead of 404-ing.
+- Back is navigation, not a stack pop: it returns to the page the address was
+  opened from (the till for a bill the cashier just made, the dashboard for a
+  product opened from the dashboard), falling back to the address one level up
+  when there is no hint — after a refresh or a shared link. The phone's system
+  back gesture takes the same route via `PopScope`.
+- A link to an unknown page, or to a tab this role cannot open, lands on the
+  dashboard instead of an error screen outside the frame.
+- No schema change.
+
+Done when: opening a product keeps the rail, the address changes, Back returns
+somewhere sensible, and the four suites pass.
+
+Landing: `app_paths.dart` (`AppPath` + `sectionOf` + `parentOf`/`backTarget`),
+`app_router.dart` (`buildAppRouter` + `ShellRoute` + tab fade and page
+transitions), `AppShell` as `Router.withConfig` around a constant `AppChrome`,
+`routedApp` in `testing.dart` for tests that navigate, `routing_test.dart`, and
+`web/_redirects`.
+
+### I1 — Stock ledger · `feat/stock-ledger` · shipped in `0.2.0+16`
 
 The whole business's stock changes in one place, not just one product's.
 
@@ -67,7 +105,7 @@ query, capped at 300 rows), `groupLedgerByDay` in core with its own tests,
 reachable from both Reports and Inventory. The reports period was left alone;
 the ledger has its own notifier.
 
-### I2 — Restock planner · `feat/restock-planner` · built, in review
+### I2 — Restock planner · `feat/restock-planner` · shipped in `0.2.0+16`
 
 Turn the low-stock read into a purchase list.
 
@@ -81,7 +119,7 @@ tests, `restockPlanProvider` derived from products + stock, `RestockDraftStore`
 (SharedPreferences, per business, not on the server), `RestockScreen` reached
 from the dashboard queue, and the summary reuses `MetricLedger`.
 
-### I3 — Sale detail and receipt · `feat/sale-detail` · built, in review
+### I3 — Sale detail and receipt · `feat/sale-detail` · shipped in `0.2.0+16`
 
 A recorded sale becomes a document.
 
@@ -114,7 +152,7 @@ The one thing I3 left out, because it changes the schema.
 - Every report and dashboard total excludes voided sales; a void is not a sale
   of zero, it is a sale that did not happen.
 
-### I4 — Bulk import · `feat/stock-import` · built, in review
+### I4 — Bulk import · `feat/stock-import` · shipped in `0.2.0+16`
 
 Onboarding a shop with 500 items, without a spreadsheet of mistakes.
 
@@ -137,7 +175,7 @@ Inventory for an owner, with `file_selector` for opening a `.csv`. xlsx is
 deferred: the file format is the easy half, mapping arbitrary supplier columns
 is the hard half, and it needs a real supplier file to design against.
 
-### I5 — Barcode labels · `feat/barcode-labels` · built, in review
+### I5 — Barcode labels · `feat/barcode-labels` · shipped in `0.2.0+16`
 
 - Pick by outlet and category. Only active products that have moved at that
   outlet, and carry a barcode Code 128 can draw, reach the sheet; a sold-out
@@ -159,7 +197,7 @@ draws the same geometry and the same Code 128 encoder as the PDF;
 Deferred: more than one copy of a label, a printer-specific label size, and
 exporting the label list as a spreadsheet.
 
-### I6 — Reports depth · `feat/reports-depth` · built, in review
+### I6 — Reports depth · `feat/reports-depth` · shipped in `0.2.0+16`
 
 - What the shelves are worth: the same units at cost and at list price, with
   the margin still locked in the goods, then the split by category. A product
@@ -184,7 +222,7 @@ rows stacking at 200 % text.
 Deferred: a free date range for dead stock, aging by batch, and a stock-move
 chart. The 7-day sales line already lives on the dashboard.
 
-### I7 — Price history and bulk update · `feat/price-ledger` · built, in review
+### I7 — Price history and bulk update · `feat/price-ledger` · shipped in `0.2.0+16`
 
 - A price history: every real move of a list price or a cost price, newest
   first, grouped by day, with the old and new figure and the person who made
@@ -209,7 +247,93 @@ Deferred: fixed-price moves, scheduled changes, and a per-product price chart.
 The product's own form already records single changes, and the history shows
 them.
 
-Later, if wanted: suppliers, purchase orders, stocktakes.
+### I8 — A till that cannot oversell · `feat/sale-stock-guard`
+
+The reference shipped this wrong (F-02: it decrements without checking, so an
+outlet can go negative) and so did we: `record_sale` inserts `-qty` without
+looking at what the outlet holds. This is the one gap that is a correctness
+defect rather than a missing feature.
+
+- `record_sale` refuses a line whose quantity exceeds the outlet's stock, and
+  says which product and how many are actually there.
+- The cart already shows "None at this outlet" in danger red; the row becomes
+  unaddable, and the RPC's message is surfaced rather than swallowed.
+- Available quantity shown per line so the counter can see the limit before
+  hitting Record.
+- No schema change beyond a `raise exception` in the function.
+
+Done when: a sale that would go negative is refused with a readable message,
+the same sale still succeeds at a second outlet that has stock, and the
+existing sale tests still pass.
+
+### I9 — Scan to add · `feat/till-scanner`
+
+The camera scanner exists (`barcode_scan_button`, `barcode_scanner_page`) and
+the keyboard-wedge parser exists in core with tests, but neither is reachable
+from the till. The reference solved this with a system-wide accessibility key
+filter (F-01) — a design we will not repeat.
+
+- A scan button on the till opens the scanner; an exact barcode match adds or
+  increments that line.
+- `GunScanField` and `KeyboardWedgeParser` are used for USB/Bluetooth guns,
+  scoped to the page that wants them, so a scan cannot land in a text field
+  somewhere else.
+- An unknown barcode says so, and offers the catalogue's add-product flow
+  (and, if I10 lands, a typed line).
+- No schema change.
+
+### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
+
+The reference's best product decision: a counter must be able to sell something
+that is not in the catalogue. It shipped it behind one client-side boolean
+(F-12), so the database could not tell the two kinds of line apart.
+
+- `sale_items.product_id` becomes nullable with a `description` snapshot;
+  `record_sale` accepts such lines and writes no movement for them.
+- The picker offers "Add a typed item": name, price, quantity, clearly marked.
+- The receipt says "not from stock" on that line; reports count the revenue and
+  treat its cost as unknown rather than zero.
+- Owner decision needed, because a typed line has no margin.
+
+### I11 — Reorder policy in three levels · `feat/reorder-policy`
+
+The reference's three-level resolution is genuinely good (§10.6) and it
+implemented it with three real brand names baked into a regex. We keep the rule
+and drop the brands.
+
+- Resolution: the product's own point, else the longest matching series rule,
+  else the business default. Series match is prefix plus word boundary, so `A`
+  covers `A-15` but not `Adapter`.
+- Series rules and the default live on the business, editable by an owner.
+- The product page says which rule decided its line ("5, from series A"), and
+  restock groups by the rule that applied.
+- The restock list prints as a PDF, so a plan survives leaving the screen.
+
+### I12 — Catalogue and stock exports · `feat/catalogue-export`
+
+- The catalogue as a PDF and as a spreadsheet: product, category, unit, price,
+  cost, per-outlet counts, total, stock value.
+- The stock report as a PDF for the accountant.
+- Same Geist face and the same share/save path as receipts, so Indic names
+  render (the reference's F-10) and nothing new is learnt.
+
+### I13 — Inventory that remembers its view · `feat/inventory-view`
+
+- Click a column to sort; the sort and the filters are remembered per business
+  in `SharedPreferences`, the way the restock draft already is.
+- No schema change, no new dependency.
+
+### I14 — Business settings · `feat/business-settings`
+
+Rename the business, set the default low line, and reach the series rules —
+the things the reference scattered across an Account tab with no roles.
+
+### I15 — Password reset · `feat/password-reset`
+
+`resetPasswordForEmail` with a deep link on web and app. The reference had a
+forgot-password link; we have none in the app.
+
+Later, if wanted: suppliers, purchase orders, stocktakes, xlsx import.
 
 ## How we work
 

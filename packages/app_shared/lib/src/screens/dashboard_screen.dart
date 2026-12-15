@@ -1,10 +1,12 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/session.dart';
 import '../greeting.dart';
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
@@ -13,8 +15,6 @@ import '../widgets/dashboard/activity_feed.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
-import '../widgets/inventory/product_detail_page.dart';
-import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_surface.dart';
@@ -25,7 +25,6 @@ import '../widgets/ui/data_table.dart';
 import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
-import 'restock_screen.dart';
 
 /// The business at a glance: what is on the shelf, what it took, what it made,
 /// where it sold, and what is running out.
@@ -525,8 +524,9 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
   void _settle() => refreshBusiness(ref);
 
   void _openProduct(Product product) {
-    Navigator.of(context)
-        .push(appPageRoute<void>(ProductDetailPage(product: product)));
+    // A product opened from the dashboard goes back to the dashboard, even
+    // though the page itself lives under Inventory.
+    context.go(AppPath.product(product.id), extra: AppPath.dashboard);
   }
 
   @override
@@ -1058,9 +1058,7 @@ class _RestockPanel extends StatelessWidget {
             child: ShadButton.outline(
               height: 48,
               leading: const Icon(LucideIcons.clipboardList, size: 15),
-              onPressed: () =>
-                  Navigator.of(context)
-                      .push(appPageRoute<void>(const RestockScreen())),
+              onPressed: () => context.go(AppPath.restock),
               child: const ButtonLabel('Plan a restock'),
             ),
           ),

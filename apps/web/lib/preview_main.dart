@@ -3,6 +3,7 @@ import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 /// Throwaway entry point: the real app, signed in as the demo owner so the
@@ -11,6 +12,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 /// The approval queue is seeded too, because that is the one part of the
 /// dashboard that cannot be seen from the demo totals alone.
 void main() {
+  // Same addresses as the real build, so the preview shows what a link does.
+  usePathUrlStrategy();
   trimIconFonts();
   runApp(
     signedInApp(

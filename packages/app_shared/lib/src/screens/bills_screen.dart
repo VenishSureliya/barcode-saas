@@ -1,17 +1,17 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../widgets/sales/bill_history_row.dart';
 import '../widgets/ui/app_back_button.dart';
-import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/page_scaffold.dart';
-import 'bill_screen.dart';
 
 /// Every sale this person is allowed to see, newest first.
 ///
@@ -73,9 +73,7 @@ class BillsScreen extends ConsumerWidget {
                       const ShadSeparator.horizontal(margin: EdgeInsets.zero),
                     BillHistoryRow(
                       bill: bills[i],
-                      onPressed: () => Navigator.of(context).push(
-                        appPageRoute<void>(BillScreen(saleId: bills[i].id)),
-                      ),
+                      onPressed: () => context.go(AppPath.bill(bills[i].id)),
                     ),
                   ],
                 ],

@@ -2,12 +2,13 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
-import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
@@ -15,8 +16,6 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
-import 'bill_screen.dart';
-import 'bills_screen.dart';
 
 /// Ringing a sale.
 ///
@@ -565,8 +564,7 @@ class _RecentSalesPanel extends ConsumerWidget {
       trailing: ShadButton.ghost(
         height: 48,
         leading: const Icon(LucideIcons.history, size: 15),
-        onPressed: () =>
-            Navigator.of(context).push(appPageRoute<void>(const BillsScreen())),
+        onPressed: () => context.go(AppPath.salesHistory),
         child: const ButtonLabel('All sales'),
       ),
       child: AsyncContent<List<Map<String, dynamic>>>(
@@ -587,10 +585,11 @@ class _RecentSalesPanel extends ConsumerWidget {
                 if (i > 0)
                   const ShadSeparator.horizontal(margin: EdgeInsets.zero),
                 AppRowButton(
-                  onPressed: () => Navigator.of(context).push(
-                    appPageRoute<void>(
-                      BillScreen(saleId: rows[i]['id'] as String),
-                    ),
+                  onPressed: () => context.go(
+                    AppPath.bill(rows[i]['id'] as String),
+                    // Back returns the cashier to the till, not to the history
+                    // they never opened.
+                    extra: AppPath.sales,
                   ),
                   label:
                       'Sale at ${names[rows[i]['outlet_id']] ?? 'an outlet'}, '

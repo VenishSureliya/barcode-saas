@@ -1,0 +1,376 @@
+import 'package:app_core/app_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../auth/session.dart';
+import '../screens/bill_screen.dart';
+import '../screens/bills_screen.dart';
+import '../screens/dashboard_screen.dart';
+import '../screens/import_screen.dart';
+import '../screens/inventory_screen.dart';
+import '../screens/labels_screen.dart';
+import '../screens/outlets_screen.dart';
+import '../screens/prices_screen.dart';
+import '../screens/reports_screen.dart';
+import '../screens/restock_screen.dart';
+import '../screens/sales_screen.dart';
+import '../screens/stock_ledger_screen.dart';
+import '../screens/team_screen.dart';
+import '../tenancy/tenancy_providers.dart';
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import '../widgets/inventory/product_detail_page.dart';
+import '../widgets/inventory/product_form.dart';
+import '../widgets/inventory/stock_movement_form.dart';
+import '../widgets/shell/nav_destination.dart';
+import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_page_route.dart';
+import '../widgets/ui/page_scaffold.dart';
+import 'app_paths.dart';
+
+/// What the router wraps every page in: the rail, the top bar, the phone tabs.
+///
+/// The frame is passed in rather than imported, so the router knows nothing
+/// about how the app looks and the shell knows nothing about routes.
+typedef AppChromeBuilder = Widget Function(BuildContext context, Widget child);
+
+/// The route table for the signed-in business.
+///
+/// Every page is a route, so the frame never moves: opening a product, a bill
+/// or the import review draws inside the body, beside the same rail. It also
+/// means the address changes with the page — a refresh, a shared link and the
+/// browser's Back all land on the page they name.
+///
+/// Pages are reached with `go`, not `push`: an imperative push keeps the base
+/// address in the browser (go_router reports the base location and keeps the
+/// pushed page only in the history state), which would give every page the URL
+/// of the tab it was opened from. Going to the page's own address is what makes
+/// the address true, and [AppPath.parentOf] gives Back its answer.
+GoRouter buildAppRouter({
+  required Session session,
+  required Membership member,
+  required AppChromeBuilder chrome,
+  String? initialLocation,
+}) {
+  final Set<NavSection> allowed = <NavSection>{
+    for (final NavDestination destination in destinationsFor(member.role))
+      destination.section,
+  };
+
+  return GoRouter(
+    // No `initialLocation` in the app: go_router already prefers the address
+    // the platform opened, which is how a pasted link or a refresh lands on the
+    // same page. Tests pass one because the platform reports `/`.
+    initialLocation: initialLocation,
+    debugLogDiagnostics: false,
+    redirect: (BuildContext context, GoRouterState state) {
+      final NavSection section = AppPath.sectionOf(state.uri.path);
+      if (!allowed.contains(section)) return AppPath.dashboard;
+      return null;
+    },
+    routes: <RouteBase>[
+      ShellRoute(
+        builder: (BuildContext context, GoRouterState state, Widget child) =>
+            chrome(context, child),
+        routes: <RouteBase>[
+          GoRoute(path: '/', redirect: _toDashboard),
+          GoRoute(
+            path: AppPath.dashboard,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, const DashboardScreen()),
+          ),
+          GoRoute(
+            path: AppPath.sales,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, const SalesScreen()),
+            routes: <RouteBase>[
+              GoRoute(
+                path: 'history',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const BillsScreen()),
+              ),
+              GoRoute(
+                path: 'bill/:saleId',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(
+                      state,
+                      BillScreen(saleId: state.pathParameters['saleId']!),
+                    ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: AppPath.inventory,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, const InventoryScreen()),
+            routes: <RouteBase>[
+              GoRoute(
+                path: 'new',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const ProductFormPage()),
+              ),
+              GoRoute(
+                path: 'import',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const ImportScreen()),
+              ),
+              GoRoute(
+                path: 'labels',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const LabelsScreen()),
+              ),
+              GoRoute(
+                path: 'prices',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const PricesScreen()),
+              ),
+              GoRoute(
+                path: 'ledger',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const StockLedgerScreen()),
+              ),
+              // Last, so `new`, `import`, `labels`, `prices` and `ledger` win
+              // over the product pattern instead of being read as an id.
+              GoRoute(
+                path: 'product/:productId',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(
+                      state,
+                      _ProductRoute(
+                        productId: state.pathParameters['productId']!,
+                      ),
+                    ),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'edit',
+                    pageBuilder: (BuildContext context, GoRouterState state) =>
+                        _page(
+                          state,
+                          _ProductEditRoute(
+                            productId: state.pathParameters['productId']!,
+                          ),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'stock',
+                    pageBuilder: (BuildContext context, GoRouterState state) =>
+                        _page(
+                          state,
+                          _ProductStockRoute(
+                            productId: state.pathParameters['productId']!,
+                          ),
+                        ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          GoRoute(
+            path: AppPath.restock,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _page(state, const RestockScreen()),
+          ),
+          GoRoute(
+            path: AppPath.reports,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, const ReportsScreen()),
+          ),
+          GoRoute(
+            path: AppPath.team,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, const TeamScreen()),
+          ),
+          GoRoute(
+            path: AppPath.outlets,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _tabPage(state, OutletsScreen(role: member.role)),
+          ),
+          // A link to something that no longer exists lands on the dashboard
+          // rather than on an error page outside the frame.
+          GoRoute(path: '/:rest(.*)', redirect: _toDashboard),
+        ],
+      ),
+    ],
+  );
+}
+
+String _toDashboard(BuildContext context, GoRouterState state) =>
+    AppPath.dashboard;
+
+/// A tab: the body cross-fades, exactly as it did when the frame swapped the
+/// page itself.
+Page<void> _tabPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: Motion.base,
+    reverseTransitionDuration: Motion.base,
+    transitionsBuilder:
+        (
+          BuildContext context,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+          Widget child,
+        ) {
+          if (Motion.reduced(context)) return child;
+          final Animation<double> eased = CurvedAnimation(
+            parent: animation,
+            curve: Motion.emphasized,
+          );
+          return FadeTransition(
+            opacity: eased,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.008),
+                end: Offset.zero,
+              ).animate(eased),
+              child: child,
+            ),
+          );
+        },
+  );
+}
+
+/// A page inside a tab: the app's own push transition, unchanged.
+Page<void> _page(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: Motion.base,
+    reverseTransitionDuration: Motion.base,
+    transitionsBuilder:
+        (
+          BuildContext context,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+          Widget child,
+        ) {
+          return appPageTransition(context, animation, child);
+        },
+  );
+}
+
+/// Resolves the product in the address.
+///
+/// The id is the address, not the object, so a refresh or a shared link opens
+/// the same page. The catalogue is already in memory when a row is clicked;
+/// a cold link waits for it.
+class _ProductRoute extends StatelessWidget {
+  const _ProductRoute({required this.productId});
+
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) => _ResolvedProduct(
+    productId: productId,
+    builder: (Product product) => ProductDetailPage(product: product),
+  );
+}
+
+/// Resolves the product being edited, on the same terms.
+class _ProductEditRoute extends StatelessWidget {
+  const _ProductEditRoute({required this.productId});
+
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) => _ResolvedProduct(
+    productId: productId,
+    builder: (Product product) => ProductFormPage(product: product),
+  );
+}
+
+/// Resolves the product whose stock is being changed, on the same terms.
+class _ProductStockRoute extends StatelessWidget {
+  const _ProductStockRoute({required this.productId});
+
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) => _ResolvedProduct(
+    productId: productId,
+    builder: (Product product) => StockMovementPage(product: product),
+  );
+}
+
+/// A page that needs a product object, given only its id.
+///
+/// Three states, and the missing one is a real page rather than a crash: a
+/// stale link is something a shop will produce.
+class _ResolvedProduct extends ConsumerWidget {
+  const _ResolvedProduct({required this.productId, required this.builder});
+
+  final String productId;
+  final Widget Function(Product) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(productsProvider)
+        .when(
+          loading: () => const _LoadingPage(label: 'Loading the product'),
+          error: (Object error, StackTrace stack) => _MissingPage(
+            title: 'That product could not be read',
+            detail: '$error',
+          ),
+          data: (List<Product> all) {
+            for (final Product product in all) {
+              if (product.id == productId) return builder(product);
+            }
+            return const _MissingPage(
+              title: 'That product is not in the catalogue',
+              detail:
+                  'It may have been removed. The inventory page lists what is '
+                  'there now.',
+            );
+          },
+        );
+  }
+}
+
+class _LoadingPage extends StatelessWidget {
+  const _LoadingPage({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return PageScaffold(
+      leading: const AppBackButton(),
+      title: label,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.xl),
+          child: Text('One moment, please.', style: theme.muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _MissingPage extends StatelessWidget {
+  const _MissingPage({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return PageScaffold(
+      leading: const AppBackButton(label: 'Inventory'),
+      title: title,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.lg),
+          child: Text(detail, style: theme.muted),
+        ),
+      ],
+    );
+  }
+}

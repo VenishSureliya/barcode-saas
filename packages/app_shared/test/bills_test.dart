@@ -2,7 +2,6 @@ import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/bill_screen.dart';
 import 'package:app_shared/src/screens/bills_screen.dart';
-import 'package:app_shared/src/screens/sales_screen.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +10,15 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Widget _app(Widget home, {Session? session, List<BillSummary>? bills}) =>
     signedInApp(
       ShadApp(theme: AppTheme.light(), home: home),
+      session: session ?? demoSession,
+      bills: bills ?? demoBillHistory,
+    );
+
+/// The same page, but reached through the app's router, so the links in it
+/// open real pages instead of failing for want of a router.
+Widget _routed(String at, {Session? session, List<BillSummary>? bills}) =>
+    routedApp(
+      at,
       session: session ?? demoSession,
       bills: bills ?? demoBillHistory,
     );
@@ -56,7 +64,7 @@ void main() {
   ) async {
     _sized(tester, const Size(1100, 1400));
 
-    await tester.pumpWidget(_app(const BillsScreen()));
+    await tester.pumpWidget(_routed(AppPath.salesHistory));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Main Road'));
@@ -110,7 +118,7 @@ void main() {
   ) async {
     _sized(tester, const Size(1200, 3000));
 
-    await tester.pumpWidget(_app(const SalesScreen()));
+    await tester.pumpWidget(_routed(AppPath.sales));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('All sales'));
@@ -139,7 +147,7 @@ void main() {
   ) async {
     _sized(tester, const Size(390, 900));
 
-    await tester.pumpWidget(_app(const BillsScreen()));
+    await tester.pumpWidget(_routed(AppPath.salesHistory));
     await tester.pumpAndSettle();
 
     // The row used to shrink to its content and centre inside the card, which
@@ -167,14 +175,12 @@ void main() {
     _sized(tester, const Size(390, 900));
 
     await tester.pumpWidget(
-      _app(
-        const MediaQuery(
-          data: MediaQueryData(
-            size: Size(390, 900),
-            textScaler: TextScaler.linear(2),
-          ),
-          child: BillsScreen(),
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(390, 900),
+          textScaler: TextScaler.linear(2),
         ),
+        child: _routed(AppPath.salesHistory),
       ),
     );
     await tester.pumpAndSettle();

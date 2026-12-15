@@ -16,16 +16,19 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
 
 import 'src/auth/auth_providers.dart';
 import 'src/auth/linked_accounts.dart';
 import 'src/auth/session.dart';
 import 'src/auth/session_storage.dart';
+import 'src/navigation/app_router.dart';
 import 'src/permissions/permission_gateway.dart';
 import 'src/providers/app_providers.dart';
 import 'src/tenancy/tenancy_providers.dart';
 import 'src/tenancy/tenancy_repository.dart';
+import 'src/theme/app_theme.dart';
 
 const String demoBusinessId = '00000000-0000-0000-0000-0000000000b1';
 const String demoOtherBusinessId = '00000000-0000-0000-0000-0000000000b2';
@@ -509,6 +512,98 @@ Widget signedInApp(
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
+}) => _signedInScope(
+  home,
+  session: session,
+  dashboard: dashboard,
+  email: email,
+  onDashboardRead: onDashboardRead,
+  linked: linked,
+  sessions: sessions,
+  developer: developer,
+  consoleRequested: consoleRequested,
+  joins: joins,
+  changes: changes,
+  repository: repository,
+  bills: bills,
+  products: products,
+  stockedIds: stockedIds,
+  deadStock: deadStock,
+  movements: movements,
+  priceChanges: priceChanges,
+);
+
+/// A page mounted at its real address inside the app's real router.
+///
+/// A test that taps something which navigates needs a router in the tree and a
+/// destination that exists. This helper supplies both: the page is the route at
+/// [at], and every link in it opens the page the browser would show. The frame
+/// is left out, so the page gets the whole width the assertion expects.
+///
+///     await tester.pumpWidget(routedApp(AppPath.salesHistory));
+Widget routedApp(
+  String at, {
+  Session session = demoSession,
+  DashboardData? dashboard,
+  String email = 'venish@shop.test',
+  List<LinkedAccount>? linked,
+  AccountSessions? sessions,
+  bool developer = false,
+  List<JoinRequest> joins = const <JoinRequest>[],
+  List<ChangeRequest> changes = const <ChangeRequest>[],
+  TenancyRepository? repository,
+  List<BillSummary>? bills,
+  List<Product>? products,
+  Set<String>? stockedIds,
+  List<DeadStockItem>? deadStock,
+  List<OutletMovement>? movements,
+  List<PriceChange>? priceChanges,
+}) => _signedInScope(
+  ShadApp.router(
+    theme: AppTheme.light(),
+    routerConfig: buildAppRouter(
+      session: session,
+      member: session.memberships.first,
+      initialLocation: at,
+      chrome: (BuildContext context, Widget child) => child,
+    ),
+  ),
+  session: session,
+  dashboard: dashboard,
+  email: email,
+  linked: linked,
+  sessions: sessions,
+  developer: developer,
+  joins: joins,
+  changes: changes,
+  repository: repository,
+  bills: bills,
+  products: products,
+  stockedIds: stockedIds,
+  deadStock: deadStock,
+  movements: movements,
+  priceChanges: priceChanges,
+);
+
+Widget _signedInScope(
+  Widget body, {
+  required Session session,
+  DashboardData? dashboard,
+  String email = 'venish@shop.test',
+  VoidCallback? onDashboardRead,
+  List<LinkedAccount>? linked,
+  AccountSessions? sessions,
+  bool developer = false,
+  bool consoleRequested = false,
+  List<JoinRequest> joins = const <JoinRequest>[],
+  List<ChangeRequest> changes = const <ChangeRequest>[],
+  TenancyRepository? repository,
+  List<BillSummary>? bills,
+  List<Product>? products,
+  Set<String>? stockedIds,
+  List<DeadStockItem>? deadStock,
+  List<OutletMovement>? movements,
+  List<PriceChange>? priceChanges,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -547,7 +642,7 @@ Widget signedInApp(
       (Ref ref, String saleId) async => demoBills[saleId]!,
     ),
   ],
-  child: home,
+  child: body,
 );
 
 /// A console address that was opened before the app started, the way the web

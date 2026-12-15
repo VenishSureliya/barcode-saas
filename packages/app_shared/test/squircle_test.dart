@@ -138,11 +138,7 @@ void main() {
     ) async {
       _useFrame(tester, frame);
 
-      await tester.pumpWidget(
-        signedInApp(
-          ShadApp(theme: AppTheme.light(), home: const InventoryScreen()),
-        ),
-      );
+      await tester.pumpWidget(routedApp(AppPath.inventory));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Add product'));

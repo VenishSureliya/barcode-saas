@@ -1,0 +1,13 @@
+# Cloudflare Pages routing for the Flutter web build.
+#
+# Every page has a real address (`/inventory/product/<id>`), so a refresh or a
+# shared link asks the server for that path. Only one file exists on the server,
+# so everything that is not a real file is answered with the app shell and the
+# router then reads the address.
+#
+# A request for an existing file (main.dart.js, an asset, the manifest) is served
+# by Pages before this rule runs, so the fallback never hides a real file.
+#
+# Without this, a refresh on any page but `/` would return a 404.
+
+/*  /index.html  200

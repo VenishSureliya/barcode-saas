@@ -1,11 +1,11 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
-import 'package:app_shared/src/screens/reports_screen.dart';
 import 'package:app_shared/src/screens/stock_ledger_screen.dart';
 import 'package:app_shared/src/widgets/inventory/stock_ledger_list.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -30,24 +30,39 @@ StockLedgerEntry _entry({
   actorName: actor,
 );
 
+List<Override> _overrides(List<StockLedgerEntry> ledger) => <Override>[
+  businessIdProvider.overrideWithValue(demoBusinessId),
+  roleProvider.overrideWithValue(BusinessRole.owner),
+  accountProvider.overrideWith(
+    (Ref ref) => Stream<Account?>.value(demoAccount),
+  ),
+  sessionProvider.overrideWith((Ref ref) async => demoSession),
+  outletsProvider.overrideWith((Ref ref) async => demoOutlets),
+  outletComparisonProvider.overrideWith((Ref ref) async => demoOutletSnapshots),
+  stockLedgerProvider.overrideWith((Ref ref) async => ledger),
+];
+
 Widget _app(
   List<StockLedgerEntry> ledger, {
   Widget home = const StockLedgerScreen(),
 }) => ProviderScope(
-  overrides: [
-    businessIdProvider.overrideWithValue(demoBusinessId),
-    roleProvider.overrideWithValue(BusinessRole.owner),
-    accountProvider.overrideWith(
-      (Ref ref) => Stream<Account?>.value(demoAccount),
-    ),
-    sessionProvider.overrideWith((Ref ref) async => demoSession),
-    outletsProvider.overrideWith((Ref ref) async => demoOutlets),
-    outletComparisonProvider.overrideWith(
-      (Ref ref) async => demoOutletSnapshots,
-    ),
-    stockLedgerProvider.overrideWith((Ref ref) async => ledger),
-  ],
+  overrides: _overrides(ledger),
   child: ShadApp(theme: AppTheme.light(), home: home),
+);
+
+/// The same data, reached through the app's router, so a link inside the page
+/// opens the real destination.
+Widget _routed(List<StockLedgerEntry> ledger, String at) => ProviderScope(
+  overrides: _overrides(ledger),
+  child: ShadApp.router(
+    theme: AppTheme.light(),
+    routerConfig: buildAppRouter(
+      session: demoSession,
+      member: demoSession.memberships.first,
+      initialLocation: at,
+      chrome: (BuildContext context, Widget child) => child,
+    ),
+  ),
 );
 
 void _sized(WidgetTester tester, Size size) {
@@ -213,7 +228,7 @@ void main() {
   testWidgets('Reports opens the ledger', (WidgetTester tester) async {
     _sized(tester, const Size(1000, 1600));
 
-    await tester.pumpWidget(_app(demoLedger, home: const ReportsScreen()));
+    await tester.pumpWidget(_routed(demoLedger, AppPath.reports));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Stock ledger'));

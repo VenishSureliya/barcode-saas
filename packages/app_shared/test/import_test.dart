@@ -45,9 +45,11 @@ class _FakeRepository extends TenancyRepository {
   }
 }
 
+/// The import screen at its real address, inside the app's router: applying a
+/// catalogue navigates back to Inventory, so the page needs somewhere to go.
 Widget _app(Widget home, {Session? session, TenancyRepository? repository}) =>
-    signedInApp(
-      ShadApp(theme: AppTheme.light(), home: home),
+    routedApp(
+      AppPath.catalogueImport,
       session: session ?? demoSession,
       repository: repository,
     );

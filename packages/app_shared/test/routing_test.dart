@@ -1,0 +1,269 @@
+import 'package:app_core/app_core.dart';
+import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/testing.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+/// The app's real router inside the app's real frame, so a test can see both
+/// what the address became and whether the navigation is still on screen.
+///
+/// The router is returned rather than hidden: the address is the thing under
+/// test, and `currentConfiguration.uri` is the address the browser is on.
+({GoRouter router, Widget app}) _shell({
+  String at = AppPath.dashboard,
+  Session session = demoSession,
+}) {
+  final Membership member = session.memberships.first;
+  final GoRouter router = buildAppRouter(
+    session: session,
+    member: member,
+    initialLocation: at,
+    chrome: (BuildContext context, Widget child) =>
+        AppChrome(session: session, member: member, child: child),
+  );
+
+  return (
+    router: router,
+    app: signedInApp(
+      ShadApp.router(theme: AppTheme.light(), routerConfig: router),
+      session: session,
+    ),
+  );
+}
+
+void _wide(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+const Session _employee = Session(
+  account: demoAccount,
+  fullName: 'Asha Patel',
+  memberships: <Membership>[
+    Membership(
+      businessId: demoBusinessId,
+      businessName: 'Sureliya Traders',
+      role: BusinessRole.employee,
+    ),
+  ],
+);
+
+void main() {
+  testWidgets('a tab opens at its own address', (WidgetTester tester) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      '/dashboard',
+    );
+
+    await tester.tap(find.text('Inventory').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.inventory,
+    );
+  });
+
+  testWidgets('opening a page inside a tab keeps the rail', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.inventory);
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Workspace'), findsOneWidget);
+
+    await tester.tap(find.text('Add product'));
+    await tester.pumpAndSettle();
+
+    // The page is the form, not a dialog...
+    expect(find.text('Add a product'), findsOneWidget);
+    // ...and the frame is still there, which is the whole point: the page
+    // draws in the body, beside the same rail.
+    expect(find.text('Workspace'), findsOneWidget);
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.newProduct,
+    );
+  });
+
+  testWidgets('a deep link opens the page it names', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(
+      at: AppPath.product('p2'),
+    );
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Solstice Desk Lamp'), findsWidgets);
+    expect(find.text('Workspace'), findsOneWidget);
+  });
+
+  testWidgets('the browser is told the address of every page', (
+    WidgetTester tester,
+  ) async {
+    // A page is only an address if the engine is told about it, so the
+    // navigation channel is what this asserts on rather than the router.
+    final List<String> reported = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.navigation,
+      (MethodCall call) async {
+        final Object? arguments = call.arguments;
+        if (call.method == 'routeInformationUpdated' &&
+            arguments is Map<Object?, Object?>) {
+          reported.add('${arguments['uri']}');
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.navigation,
+        null,
+      ),
+    );
+
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.inventory);
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add product'));
+    await tester.pumpAndSettle();
+
+    expect(reported, contains(AppPath.newProduct));
+  });
+
+  testWidgets('back goes up to the page that opened this one', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(
+      at: AppPath.product('p2'),
+    );
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.editProduct('p2'),
+    );
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+
+    // The form sits under the product, so leaving it returns to the product
+    // rather than to the catalogue.
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.product('p2'),
+    );
+  });
+
+  testWidgets('a bill opened from the history goes back to the history', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.sales);
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('All sales'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Main Road').first);
+    await tester.pumpAndSettle();
+
+    final String billPath =
+        shell.router.routerDelegate.currentConfiguration.uri.path;
+    expect(billPath, startsWith('${AppPath.sales}/bill/'));
+
+    await tester.tap(find.text('Sales history'));
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.salesHistory,
+    );
+  });
+
+  testWidgets('a link to nothing lands on the dashboard', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: '/no-such-page');
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.dashboard,
+    );
+    expect(find.text('Outlets this month'), findsOneWidget);
+  });
+
+  testWidgets('an employee cannot reach a page by typing its address', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(
+      at: AppPath.team,
+      session: _employee,
+    );
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.dashboard,
+    );
+  });
+
+  test('a page belongs to the tab it was opened from', () {
+    expect(AppPath.sectionOf(AppPath.inventory), NavSection.inventory);
+    expect(AppPath.sectionOf(AppPath.product('p2')), NavSection.inventory);
+    expect(AppPath.sectionOf(AppPath.editProduct('p2')), NavSection.inventory);
+    expect(AppPath.sectionOf(AppPath.bill('s1')), NavSection.sales);
+    expect(AppPath.sectionOf(AppPath.restock), NavSection.dashboard);
+    // A sibling path is not the tab: `/inventory-report` is not Inventory.
+    expect(AppPath.sectionOf('/inventory-report'), isNot(NavSection.inventory));
+  });
+
+  test('back goes up one address, unless the opener says otherwise', () {
+    expect(AppPath.parentOf(AppPath.newProduct), AppPath.inventory);
+    expect(AppPath.parentOf(AppPath.labels), AppPath.inventory);
+    expect(AppPath.parentOf(AppPath.product('p2')), AppPath.inventory);
+    expect(AppPath.parentOf(AppPath.editProduct('p2')), AppPath.product('p2'));
+    expect(AppPath.parentOf(AppPath.productStock('p2')), AppPath.product('p2'));
+    expect(AppPath.parentOf(AppPath.bill('s1')), AppPath.salesHistory);
+    expect(AppPath.parentOf(AppPath.restock), AppPath.dashboard);
+    expect(AppPath.parentOf(AppPath.inventory), AppPath.dashboard);
+
+    // The till opened the bill, so back returns there rather than to a history
+    // the cashier never saw.
+    expect(
+      AppPath.backTarget(AppPath.bill('s1'), AppPath.sales),
+      AppPath.sales,
+    );
+    // A refresh drops the hint, and the address alone still has an answer.
+    expect(AppPath.backTarget(AppPath.bill('s1'), null), AppPath.salesHistory);
+    // A hint has to be an address, not whatever was in `extra`.
+    expect(AppPath.backTarget(AppPath.newProduct, 42), AppPath.inventory);
+  });
+}

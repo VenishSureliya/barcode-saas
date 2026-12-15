@@ -1,24 +1,23 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_dialog.dart';
-import '../ui/app_page_route.dart';
 import '../ui/app_panel.dart';
 import '../ui/app_surface.dart';
 import '../ui/app_toast.dart';
 import '../ui/async_content.dart';
 import '../ui/button_label.dart';
 import '../ui/page_scaffold.dart';
-import 'product_form.dart';
 import 'product_movements.dart';
 import 'stock_breakdown.dart';
-import 'stock_movement_form.dart';
 
 /// Everything about one product, on its own page.
 ///
@@ -60,17 +59,13 @@ class ProductDetailPage extends ConsumerWidget {
               ShadButton.outline(
                 height: 48,
                 leading: const Icon(LucideIcons.packagePlus, size: 15),
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(appPageRoute<void>(StockMovementPage(product: current))),
+                onPressed: () => context.go(AppPath.productStock(current.id)),
                 child: const ButtonLabel('Stock'),
               ),
               ShadButton.outline(
                 height: 48,
                 leading: const Icon(LucideIcons.pencil, size: 15),
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(appPageRoute<void>(ProductFormPage(product: current))),
+                onPressed: () => context.go(AppPath.editProduct(current.id)),
                 child: const ButtonLabel('Edit'),
               ),
               ShadButton.destructive(
@@ -173,7 +168,8 @@ class ProductDetailPage extends ConsumerWidget {
             ? '${product.name} is no longer sold. Its history stays.'
             : 'An owner will decide whether to remove ${product.name}.',
       );
-      Navigator.of(context).pop(true);
+      // The product is gone, so the page that described it goes too.
+      context.go(AppPath.inventory);
     } on TenancyFailure catch (failure) {
       if (!context.mounted) return;
       showAppToast(

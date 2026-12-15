@@ -1,22 +1,17 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
-import '../widgets/inventory/product_detail_page.dart';
-import '../widgets/inventory/product_form.dart';
-import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/page_scaffold.dart';
-import 'import_screen.dart';
-import 'labels_screen.dart';
-import 'prices_screen.dart';
-import 'stock_ledger_screen.dart';
 
 /// The catalogue and the stock behind it.
 ///
@@ -67,33 +62,25 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ShadButton.ghost(
             height: 48,
             leading: const Icon(LucideIcons.fileUp, size: 15),
-            onPressed: () =>
-                Navigator.of(context)
-                    .push(appPageRoute<void>(const ImportScreen())),
+            onPressed: () => context.go(AppPath.catalogueImport),
             child: const ButtonLabel('Import'),
           ),
         ShadButton.ghost(
           height: 48,
           leading: const Icon(LucideIcons.tag, size: 15),
-          onPressed: () =>
-              Navigator.of(context)
-                  .push(appPageRoute<void>(const LabelsScreen())),
+          onPressed: () => context.go(AppPath.labels),
           child: const ButtonLabel('Labels'),
         ),
         ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.indianRupee, size: 15),
-          onPressed: () =>
-              Navigator.of(context)
-                  .push(appPageRoute<void>(const PricesScreen())),
+          onPressed: () => context.go(AppPath.prices),
           child: const ButtonLabel('Prices'),
         ),
         ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.clipboardList, size: 15),
-          onPressed: () =>
-              Navigator.of(context)
-                  .push(appPageRoute<void>(const StockLedgerScreen())),
+          onPressed: () => context.go(AppPath.stockLedger),
           child: const ButtonLabel('Stock ledger'),
         ),
         ShadButton(
@@ -135,16 +122,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   /// Adding and editing are pages, not overlays: a form with a stock section
   /// does not fit in a dialog on a phone, and a page is what the back gesture
   /// and the browser history expect.
-  Future<void> _openForm(BuildContext context) {
-    return Navigator.of(context)
-        .push(appPageRoute<void>(const ProductFormPage()));
-  }
+  void _openForm(BuildContext context) => context.go(AppPath.newProduct);
 
   /// A row opens the product's own page, where its stock and history live.
-  Future<void> _openProduct(BuildContext context, Product product) {
-    return Navigator.of(context)
-        .push(appPageRoute<void>(ProductDetailPage(product: product)));
-  }
+  void _openProduct(BuildContext context, Product product) =>
+      context.go(AppPath.product(product.id));
 }
 
 class _ProductTable extends StatelessWidget {
