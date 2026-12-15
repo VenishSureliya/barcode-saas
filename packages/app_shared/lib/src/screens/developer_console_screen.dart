@@ -512,7 +512,10 @@ class _DirectoryPage extends ConsumerWidget {
                 children: <Widget>[
                   for (int i = 0; i < all.length; i++) ...<Widget>[
                     if (i > 0)
-                      Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                      Container(
+                        height: 1,
+                        color: ShadTheme.of(context).colorScheme.border,
+                      ),
                     _BusinessRow(entry: all[i]),
                   ],
                 ],
@@ -650,7 +653,10 @@ class _LeavePage extends ConsumerWidget {
                 children: <Widget>[
                   for (int i = 0; i < all.length; i++) ...<Widget>[
                     if (i > 0)
-                      Container(height: 1, color: ShadTheme.of(context).colorScheme.border),
+                      Container(
+                        height: 1,
+                        color: ShadTheme.of(context).colorScheme.border,
+                      ),
                     _LeaveRow(request: all[i], onDecide: onDecide),
                   ],
                 ],

@@ -58,10 +58,7 @@ class Sidebar extends StatelessWidget {
                 Text('Workspace', style: theme.eyebrow),
                 const SizedBox(width: Space.sm),
                 Expanded(
-                  child: Container(
-                    height: 1,
-                    color: theme.colorScheme.border,
-                  ),
+                  child: Container(height: 1, color: theme.colorScheme.border),
                 ),
               ],
             ),
@@ -158,12 +155,8 @@ class _RailItem extends StatelessWidget {
                 width: 3,
                 height: active ? 18 : 10,
                 decoration: ShapeDecoration(
-                  color: active
-                      ? scheme.primary
-                      : const Color(0x00000000),
-                  shape: AppTheme.squircle(
-                    radius: BorderRadius.circular(999),
-                  ),
+                  color: active ? scheme.primary : const Color(0x00000000),
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
               const SizedBox(width: Space.sm + 1),

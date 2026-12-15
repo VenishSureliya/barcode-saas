@@ -565,9 +565,8 @@ class _RecentSalesPanel extends ConsumerWidget {
       trailing: ShadButton.ghost(
         height: 48,
         leading: const Icon(LucideIcons.history, size: 15),
-        onPressed: () => Navigator.of(
-          context,
-        ).push(appPageRoute<void>(const BillsScreen())),
+        onPressed: () =>
+            Navigator.of(context).push(appPageRoute<void>(const BillsScreen())),
         child: const ButtonLabel('All sales'),
       ),
       child: AsyncContent<List<Map<String, dynamic>>>(

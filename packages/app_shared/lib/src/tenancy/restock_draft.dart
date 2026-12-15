@@ -71,14 +71,14 @@ class RestockDraft extends AsyncNotifier<Map<String, double>> {
     final String? businessId = ref.read(businessIdProvider);
     state = const AsyncData(<String, double>{});
     if (businessId != null) {
-      await ref.read(restockDraftStoreProvider).write(
-        businessId,
-        const <String, double>{},
-      );
+      await ref
+          .read(restockDraftStoreProvider)
+          .write(businessId, const <String, double>{});
     }
   }
 }
 
 final AsyncNotifierProvider<RestockDraft, Map<String, double>>
-restockDraftProvider =
-    AsyncNotifierProvider<RestockDraft, Map<String, double>>(RestockDraft.new);
+restockDraftProvider = AsyncNotifierProvider<RestockDraft, Map<String, double>>(
+  RestockDraft.new,
+);

@@ -8,15 +8,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-Widget _app(
-  Widget home, {
-  Session? session,
-  List<BillSummary>? bills,
-}) => signedInApp(
-  ShadApp(theme: AppTheme.light(), home: home),
-  session: session ?? demoSession,
-  bills: bills ?? demoBillHistory,
-);
+Widget _app(Widget home, {Session? session, List<BillSummary>? bills}) =>
+    signedInApp(
+      ShadApp(theme: AppTheme.light(), home: home),
+      session: session ?? demoSession,
+      bills: bills ?? demoBillHistory,
+    );
 
 const Session _employeeSession = Session(
   account: demoAccount,
@@ -99,9 +96,7 @@ void main() {
   ) async {
     _sized(tester, const Size(1100, 1400));
 
-    await tester.pumpWidget(
-      _app(const BillScreen(saleId: 'sale-0002')),
-    );
+    await tester.pumpWidget(_app(const BillScreen(saleId: 'sale-0002')));
     await tester.pumpAndSettle();
 
     // The lines come to ₹3,000; the customer paid ₹2,750.
@@ -131,10 +126,7 @@ void main() {
     _sized(tester, const Size(1100, 1400));
 
     await tester.pumpWidget(
-      _app(
-        const BillsScreen(),
-        bills: const <BillSummary>[],
-      ),
+      _app(const BillsScreen(), bills: const <BillSummary>[]),
     );
     await tester.pumpAndSettle();
 
@@ -154,10 +146,7 @@ void main() {
     // left a phone-sized bill floating in the middle of the panel.
     final double nameX = tester.getTopLeft(find.text('Main Road')).dx;
     expect(nameX, lessThan(60));
-    expect(
-      tester.getTopLeft(find.text('₹13,000')).dx,
-      closeTo(nameX, 0.5),
-    );
+    expect(tester.getTopLeft(find.text('₹13,000')).dx, closeTo(nameX, 0.5));
 
     await tester.ensureVisible(find.text('Main Road'));
     await tester.pumpAndSettle();

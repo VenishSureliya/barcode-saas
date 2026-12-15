@@ -82,24 +82,21 @@ void main() {
     const Size(390, 844),
     const Size(844, 390),
   ]) {
-    testWidgets(
-      'the scanner survives 200 % text at ${size.width.toInt()}x'
-      '${size.height.toInt()}',
-      (WidgetTester tester) async {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1;
-        tester.platformDispatcher.textScaleFactorTestValue = 2;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    testWidgets('the scanner survives 200 % text at ${size.width.toInt()}x'
+        '${size.height.toInt()}', (WidgetTester tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-        await tester.pumpWidget(_app());
-        await _open(tester);
+      await tester.pumpWidget(_app());
+      await _open(tester);
 
-        expect(tester.takeException(), isNull);
-        expect(find.text('Scan a barcode'), findsOneWidget);
-        expect(find.text('Type it instead'), findsOneWidget);
-      },
-    );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Scan a barcode'), findsOneWidget);
+      expect(find.text('Type it instead'), findsOneWidget);
+    });
   }
 }

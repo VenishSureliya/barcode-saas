@@ -15,10 +15,7 @@ BillLine _line({
   unitCostPaise: unitCostPaise,
 );
 
-Bill _bill({
-  int totalPaise = 300000,
-  List<BillLine>? lines,
-}) => Bill(
+Bill _bill({int totalPaise = 300000, List<BillLine>? lines}) => Bill(
   id: 'sale-0001',
   outletName: 'Main Road',
   soldAt: DateTime(2026, 12, 8, 10, 30),
@@ -47,25 +44,22 @@ void main() {
   group('Bill', () {
     test('items adds fractional quantities across lines', () {
       final Bill bill = _bill(
-        lines: <BillLine>[
-          _line(qty: 1.5),
-          _line(qty: 0.5),
-        ],
+        lines: <BillLine>[_line(qty: 1.5), _line(qty: 0.5)],
       );
 
       expect(bill.items, 2);
     });
 
-    test('the stored total is the bill, even when it differs from the lines', () {
-      // A discount was given at the till: the sale row is what was charged.
-      final Bill bill = _bill(
-        totalPaise: 250000,
-        lines: <BillLine>[_line()],
-      );
+    test(
+      'the stored total is the bill, even when it differs from the lines',
+      () {
+        // A discount was given at the till: the sale row is what was charged.
+        final Bill bill = _bill(totalPaise: 250000, lines: <BillLine>[_line()]);
 
-      expect(bill.linesTotalPaise, 300000);
-      expect(bill.totalPaise, 250000);
-    });
+        expect(bill.linesTotalPaise, 300000);
+        expect(bill.totalPaise, 250000);
+      },
+    );
 
     test('margin is measured against the stored total', () {
       final Bill bill = _bill(

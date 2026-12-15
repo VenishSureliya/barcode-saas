@@ -30,23 +30,25 @@ StockLedgerEntry _entry({
   actorName: actor,
 );
 
-Widget _app(List<StockLedgerEntry> ledger, {Widget home = const StockLedgerScreen()}) =>
-    ProviderScope(
-      overrides: [
-        businessIdProvider.overrideWithValue(demoBusinessId),
-        roleProvider.overrideWithValue(BusinessRole.owner),
-        accountProvider.overrideWith(
-          (Ref ref) => Stream<Account?>.value(demoAccount),
-        ),
-        sessionProvider.overrideWith((Ref ref) async => demoSession),
-        outletsProvider.overrideWith((Ref ref) async => demoOutlets),
-        outletComparisonProvider.overrideWith(
-          (Ref ref) async => demoOutletSnapshots,
-        ),
-        stockLedgerProvider.overrideWith((Ref ref) async => ledger),
-      ],
-      child: ShadApp(theme: AppTheme.light(), home: home),
-    );
+Widget _app(
+  List<StockLedgerEntry> ledger, {
+  Widget home = const StockLedgerScreen(),
+}) => ProviderScope(
+  overrides: [
+    businessIdProvider.overrideWithValue(demoBusinessId),
+    roleProvider.overrideWithValue(BusinessRole.owner),
+    accountProvider.overrideWith(
+      (Ref ref) => Stream<Account?>.value(demoAccount),
+    ),
+    sessionProvider.overrideWith((Ref ref) async => demoSession),
+    outletsProvider.overrideWith((Ref ref) async => demoOutlets),
+    outletComparisonProvider.overrideWith(
+      (Ref ref) async => demoOutletSnapshots,
+    ),
+    stockLedgerProvider.overrideWith((Ref ref) async => ledger),
+  ],
+  child: ShadApp(theme: AppTheme.light(), home: home),
+);
 
 void _sized(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -69,7 +71,12 @@ void main() {
     await tester.pumpWidget(
       _app(<StockLedgerEntry>[
         _entry(id: 'a', at: today),
-        _entry(id: 'b', kind: 'sale', qty: -2, at: today.add(const Duration(hours: 1))),
+        _entry(
+          id: 'b',
+          kind: 'sale',
+          qty: -2,
+          at: today.add(const Duration(hours: 1)),
+        ),
         _entry(id: 'c', qty: 5, at: yesterday),
       ]),
     );
@@ -170,10 +177,7 @@ void main() {
     await tester.pumpWidget(_app(const <StockLedgerEntry>[]));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Nothing moved in last 7 days'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Nothing moved in last 7 days'), findsOneWidget);
   });
 
   testWidgets('a phone at 200 % text keeps the ledger readable', (
@@ -209,18 +213,13 @@ void main() {
   testWidgets('Reports opens the ledger', (WidgetTester tester) async {
     _sized(tester, const Size(1000, 1600));
 
-    await tester.pumpWidget(
-      _app(demoLedger, home: const ReportsScreen()),
-    );
+    await tester.pumpWidget(_app(demoLedger, home: const ReportsScreen()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Stock ledger'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Every change to stock'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Every change to stock'), findsOneWidget);
     // The demo ledger is dated 1 December 2026, so its heading is a date.
     expect(find.text('Tue 1 Dec'), findsOneWidget);
     expect(find.text('Mon 30 Nov'), findsOneWidget);

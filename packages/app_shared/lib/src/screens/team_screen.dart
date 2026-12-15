@@ -232,10 +232,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
-                          Container(
-                            height: 1,
-                            color: theme.colorScheme.border,
-                          ),
+                          Container(height: 1, color: theme.colorScheme.border),
                         _JoinRow(
                           request: pending[i],
                           onDecide: (bool approve) =>
@@ -272,10 +269,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
-                          Container(
-                            height: 1,
-                            color: theme.colorScheme.border,
-                          ),
+                          Container(height: 1, color: theme.colorScheme.border),
                         _ChangeRow(
                           request: pending[i],
                           onDecide: (bool approve) =>
@@ -333,10 +327,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     children: <Widget>[
                       for (int i = 0; i < open.length; i++) ...<Widget>[
                         if (i > 0)
-                          Container(
-                            height: 1,
-                            color: theme.colorScheme.border,
-                          ),
+                          Container(height: 1, color: theme.colorScheme.border),
                         _KeyRow(
                           businessKey: open[i],
                           onRevoke: () => _revoke(open[i].id),
@@ -370,10 +361,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                 children: <Widget>[
                   for (int i = 0; i < all.length; i++) ...<Widget>[
                     if (i > 0)
-                      Container(
-                        height: 1,
-                        color: theme.colorScheme.border,
-                      ),
+                      Container(height: 1, color: theme.colorScheme.border),
                     _MemberRow(
                       member: all[i],
                       onActiveChanged: (bool active) =>

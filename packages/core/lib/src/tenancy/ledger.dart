@@ -88,7 +88,8 @@ class StockLedgerDay {
 /// A ledger is read top-down, so this must never sort: the caller has already
 /// ordered by time, and grouping is only a heading.
 List<StockLedgerDay> groupLedgerByDay(Iterable<StockLedgerEntry> entries) {
-  final Map<DateTime, List<StockLedgerEntry>> byDay = <DateTime, List<StockLedgerEntry>>{};
+  final Map<DateTime, List<StockLedgerEntry>> byDay =
+      <DateTime, List<StockLedgerEntry>>{};
   final List<DateTime> order = <DateTime>[];
 
   for (final StockLedgerEntry entry in entries) {

@@ -16,7 +16,10 @@ import 'invariants.dart';
 /// one unit: a product sitting exactly on the line still needs something
 /// ordered, otherwise it would stay on the list forever. A product that is not
 /// low, or has no reorder point, needs nothing.
-double suggestedOrderQty({required double onHand, required double reorderPoint}) {
+double suggestedOrderQty({
+  required double onHand,
+  required double reorderPoint,
+}) {
   if (!isLowStock(onHand: onHand, reorderPoint: reorderPoint)) return 0;
   final double shortfall = reorderPoint - onHand;
   return shortfall < 1 ? 1 : shortfall;
@@ -42,9 +45,8 @@ class RestockLine {
       RestockLine(product: product, onHand: onHand, orderQty: qty);
 
   /// What this line adds to the order, at the cost the product is bought at.
-  int get costPaise => orderQty <= 0
-      ? 0
-      : (orderQty * product.costPaise).round();
+  int get costPaise =>
+      orderQty <= 0 ? 0 : (orderQty * product.costPaise).round();
 }
 
 /// A purchase list, and what it adds up to.
@@ -74,10 +76,11 @@ class RestockPlan {
   /// A copy of the plan with one line's quantity changed. Every other line is
   /// left exactly as it was, so an edit cannot reorder the list under the
   /// reader's finger.
-  RestockPlan withOrder(String productId, double qty) => RestockPlan(<RestockLine>[
-    for (final RestockLine line in lines)
-      line.product.id == productId ? line.withOrder(qty) : line,
-  ]);
+  RestockPlan withOrder(String productId, double qty) =>
+      RestockPlan(<RestockLine>[
+        for (final RestockLine line in lines)
+          line.product.id == productId ? line.withOrder(qty) : line,
+      ]);
 
   /// The list as plain text, for a supplier message or a note.
   String asText() {
@@ -92,8 +95,8 @@ class RestockPlan {
       header,
       for (final RestockLine line in ordered)
         '${line.product.name} — ${formatQty(line.orderQty)} '
-        '${line.product.unit} (${formatQty(line.onHand)} on hand, '
-        'reorder at ${formatQty(line.product.reorderPoint)})',
+            '${line.product.unit} (${formatQty(line.onHand)} on hand, '
+            'reorder at ${formatQty(line.product.reorderPoint)})',
     ].join('\n');
   }
 }
@@ -107,25 +110,28 @@ RestockPlan planRestock({
   required List<Product> products,
   required Map<String, double> onHand,
 }) {
-  final List<RestockLine> lines = <RestockLine>[
-    for (final Product product in products)
-      if (product.active &&
-          isLowStock(
-            onHand: onHand[product.id] ?? 0,
-            reorderPoint: product.reorderPoint,
-          ))
-        RestockLine(
-          product: product,
-          onHand: onHand[product.id] ?? 0,
-          orderQty: suggestedOrderQty(
-            onHand: onHand[product.id] ?? 0,
-            reorderPoint: product.reorderPoint,
-          ),
-        ),
-  ]..sort((RestockLine a, RestockLine b) {
-      final int byCover = a.onHand.compareTo(b.onHand);
-      return byCover != 0 ? byCover : a.product.name.compareTo(b.product.name);
-    });
+  final List<RestockLine> lines =
+      <RestockLine>[
+        for (final Product product in products)
+          if (product.active &&
+              isLowStock(
+                onHand: onHand[product.id] ?? 0,
+                reorderPoint: product.reorderPoint,
+              ))
+            RestockLine(
+              product: product,
+              onHand: onHand[product.id] ?? 0,
+              orderQty: suggestedOrderQty(
+                onHand: onHand[product.id] ?? 0,
+                reorderPoint: product.reorderPoint,
+              ),
+            ),
+      ]..sort((RestockLine a, RestockLine b) {
+        final int byCover = a.onHand.compareTo(b.onHand);
+        return byCover != 0
+            ? byCover
+            : a.product.name.compareTo(b.product.name);
+      });
 
   return RestockPlan(lines);
 }

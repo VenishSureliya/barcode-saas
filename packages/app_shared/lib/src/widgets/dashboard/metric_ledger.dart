@@ -40,8 +40,7 @@ class MetricLedger extends StatelessWidget {
     return Column(
       children: <Widget>[
         for (int i = 0; i < entries.length; i++) ...<Widget>[
-          if (i > 0)
-            Container(height: 1, color: theme.colorScheme.border),
+          if (i > 0) Container(height: 1, color: theme.colorScheme.border),
           _LedgerRow(entry: entries[i]),
         ],
       ],

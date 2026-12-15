@@ -65,7 +65,10 @@ class OnboardingScreen extends ConsumerWidget {
                           ),
                           const SizedBox(width: Space.sm),
                           Flexible(
-                            child: Text('No business yet', style: theme.eyebrow),
+                            child: Text(
+                              'No business yet',
+                              style: theme.eyebrow,
+                            ),
                           ),
                         ],
                       ),
@@ -107,9 +110,7 @@ class OnboardingScreen extends ConsumerWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           border: Border(
-                            bottom: BorderSide(
-                              color: theme.colorScheme.border,
-                            ),
+                            bottom: BorderSide(color: theme.colorScheme.border),
                           ),
                         ),
                       ),
@@ -128,34 +129,33 @@ class OnboardingScreen extends ConsumerWidget {
                     Reveal(
                       order: 5,
                       child: LayoutBuilder(
-                        builder: (
-                          BuildContext context,
-                          BoxConstraints constraints,
-                        ) {
-                          final bool wide = constraints.maxWidth >= 620;
-                          final Widget create = _CreateBusinessCard(
-                            session: session,
-                          );
-                          final Widget join = _JoinCard(session: session);
-                          if (!wide) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                create,
-                                const SizedBox(height: Space.md),
-                                join,
-                              ],
-                            );
-                          }
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(child: create),
-                              const SizedBox(width: Space.md),
-                              Expanded(child: join),
-                            ],
-                          );
-                        },
+                        builder:
+                            (BuildContext context, BoxConstraints constraints) {
+                              final bool wide = constraints.maxWidth >= 620;
+                              final Widget create = _CreateBusinessCard(
+                                session: session,
+                              );
+                              final Widget join = _JoinCard(session: session);
+                              if (!wide) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    create,
+                                    const SizedBox(height: Space.md),
+                                    join,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Expanded(child: create),
+                                  const SizedBox(width: Space.md),
+                                  Expanded(child: join),
+                                ],
+                              );
+                            },
                       ),
                     ),
                     const SizedBox(height: Space.md),

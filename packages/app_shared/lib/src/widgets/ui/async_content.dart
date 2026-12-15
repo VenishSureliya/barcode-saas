@@ -51,10 +51,7 @@ class AsyncContent<T> extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  _Plate(
-                    icon: LucideIcons.cloudOff,
-                    color: theme.dangerText,
-                  ),
+                  _Plate(icon: LucideIcons.cloudOff, color: theme.dangerText),
                   const SizedBox(height: Space.md),
                   Semantics(
                     liveRegion: true,
@@ -108,10 +105,7 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              _Plate(
-                icon: icon,
-                color: theme.colorScheme.mutedForeground,
-              ),
+              _Plate(icon: icon, color: theme.colorScheme.mutedForeground),
               const SizedBox(height: Space.md),
               Text(
                 title,

@@ -228,10 +228,7 @@ class _Cover extends StatelessWidget {
               child: SizedBox(width: 220, child: BrandMark(size: 38)),
             ),
             const Spacer(),
-            Reveal(
-              order: 1,
-              child: Text(eyebrow, style: theme.eyebrow),
-            ),
+            Reveal(order: 1, child: Text(eyebrow, style: theme.eyebrow)),
             const SizedBox(height: Space.md),
             Reveal(
               order: 2,
@@ -258,9 +255,12 @@ class _Cover extends StatelessWidget {
               order: 4,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
-                child: Text(body, style: theme.lead.copyWith(
-                  color: theme.colorScheme.mutedForeground,
-                )),
+                child: Text(
+                  body,
+                  style: theme.lead.copyWith(
+                    color: theme.colorScheme.mutedForeground,
+                  ),
+                ),
               ),
             ),
             const Spacer(),

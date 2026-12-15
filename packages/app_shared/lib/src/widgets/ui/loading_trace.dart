@@ -119,19 +119,13 @@ class _Trace extends StatelessWidget {
       height: 2,
       child: Stack(
         children: <Widget>[
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: _shape(track),
-            ),
-          ),
+          Positioned.fill(child: DecoratedBox(decoration: _shape(track))),
           if (Motion.reduced(context))
             Align(
               alignment: Alignment.centerLeft,
               child: FractionallySizedBox(
                 widthFactor: 0.32,
-                child: DecoratedBox(
-                  decoration: _shape(accent),
-                ),
+                child: DecoratedBox(decoration: _shape(accent)),
               ),
             )
           else
@@ -143,15 +137,10 @@ class _Trace extends StatelessWidget {
                 final double centre = -1.3 + 2.6 * animation.value;
                 return Align(
                   alignment: Alignment(centre, 0),
-                  child: FractionallySizedBox(
-                    widthFactor: 0.3,
-                    child: child,
-                  ),
+                  child: FractionallySizedBox(widthFactor: 0.3, child: child),
                 );
               },
-              child: DecoratedBox(
-                decoration: _shape(accent),
-              ),
+              child: DecoratedBox(decoration: _shape(accent)),
             ),
         ],
       ),

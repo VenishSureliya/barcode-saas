@@ -31,10 +31,7 @@ void main() {
       RestockDraftStore.keyFor(demoBusinessId): '{not json',
     });
 
-    expect(
-      await RestockDraftStore().read(demoBusinessId),
-      isEmpty,
-    );
+    expect(await RestockDraftStore().read(demoBusinessId), isEmpty);
   });
 
   testWidgets('the plan turns two low lines into quantities and a cost', (

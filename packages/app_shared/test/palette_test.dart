@@ -43,9 +43,7 @@ const List<Color> _accent = <Color>[
         final int cg = (c.g * 255).round();
         final int cb = (c.b * 255).round();
         final double d =
-            ((r - cr) * (r - cr) +
-                    (g - cg) * (g - cg) +
-                    (b - cb) * (b - cb))
+            ((r - cr) * (r - cr) + (g - cg) * (g - cg) + (b - cb) * (b - cb))
                 .toDouble();
         if (d < best) best = d;
       }
@@ -66,11 +64,7 @@ const List<Color> _accent = <Color>[
   }
 
   final int total = paper + card + accent;
-  return (
-    paper: paper / total,
-    card: card / total,
-    accent: accent / total,
-  );
+  return (paper: paper / total, card: card / total, accent: accent / total);
 }
 
 Widget _app(GlobalKey boundary) => ShadApp(

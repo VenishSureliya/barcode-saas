@@ -157,10 +157,7 @@ class _SalesChartState extends State<SalesChart>
                         Expanded(
                           child: LayoutBuilder(
                             builder:
-                                (
-                                  BuildContext context,
-                                  BoxConstraints box,
-                                ) {
+                                (BuildContext context, BoxConstraints box) {
                                   final double plotWidth = box.maxWidth;
                                   final int? hovered =
                                       _hovered != null &&
@@ -169,7 +166,8 @@ class _SalesChartState extends State<SalesChart>
                                       : null;
                                   final double? hoverX = hovered == null
                                       ? null
-                                      : plotWidth * (hovered + .5) /
+                                      : plotWidth *
+                                            (hovered + .5) /
                                             values.length;
 
                                   return MouseRegion(
@@ -325,12 +323,13 @@ class _SalesChartState extends State<SalesChart>
                                                       formatPaise(
                                                         values[hovered],
                                                       ),
-                                                      style: theme.tiny.copyWith(
-                                                        color: scheme
-                                                            .foreground,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
+                                                      style: theme.tiny
+                                                          .copyWith(
+                                                            color: scheme
+                                                                .foreground,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
                                                     ),
                                                   ],
                                                 ),
@@ -374,16 +373,15 @@ class _SalesChartState extends State<SalesChart>
                             // The row is exactly one line tall at whatever
                             // text scale is active, measured rather than
                             // guessed so 200 % text does not clip.
-                            final TextPainter ruler =
-                                TextPainter(
-                                  text: TextSpan(
-                                    text: labels.first,
-                                    style: axisStyle,
-                                  ),
-                                  textDirection: TextDirection.ltr,
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  maxLines: 1,
-                                )..layout();
+                            final TextPainter ruler = TextPainter(
+                              text: TextSpan(
+                                text: labels.first,
+                                style: axisStyle,
+                              ),
+                              textDirection: TextDirection.ltr,
+                              textScaler: MediaQuery.textScalerOf(context),
+                              maxLines: 1,
+                            )..layout();
                             final double labelHeight = ruler.height;
                             ruler.dispose();
 
@@ -407,9 +405,9 @@ class _SalesChartState extends State<SalesChart>
                                         child: Text(
                                           showMonth
                                               ? labels[i]
-                                              : DateFormat('d/M').format(
-                                                  points[i].weekStart,
-                                                ),
+                                              : DateFormat(
+                                                  'd/M',
+                                                ).format(points[i].weekStart),
                                           textAlign: TextAlign.center,
                                           maxLines: 1,
                                           softWrap: false,

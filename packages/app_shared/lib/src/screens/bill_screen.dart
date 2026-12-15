@@ -134,7 +134,9 @@ class _BillBody extends ConsumerWidget {
               LedgerEntry(
                 label: 'Items',
                 value: formatQty(bill.items),
-                memo: bill.items == 1 ? 'unit on this bill' : 'units on this bill',
+                memo: bill.items == 1
+                    ? 'unit on this bill'
+                    : 'units on this bill',
               ),
               if (owner) ...<LedgerEntry>[
                 LedgerEntry(
@@ -167,10 +169,7 @@ class _BillBody extends ConsumerWidget {
             children: <Widget>[
               for (int i = 0; i < bill.lines.length; i++) ...<Widget>[
                 if (i > 0)
-                  Container(
-                    height: 1,
-                    color: theme.colorScheme.border,
-                  ),
+                  Container(height: 1, color: theme.colorScheme.border),
                 _BillLineRow(line: bill.lines[i]),
               ],
             ],

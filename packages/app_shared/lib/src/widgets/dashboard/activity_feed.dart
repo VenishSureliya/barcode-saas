@@ -31,8 +31,7 @@ class ActivityFeed extends StatelessWidget {
     return Column(
       children: <Widget>[
         for (int i = 0; i < shown.length; i++) ...<Widget>[
-          if (i > 0)
-            Container(height: 1, color: theme.colorScheme.border),
+          if (i > 0) Container(height: 1, color: theme.colorScheme.border),
           _ActivityRow(event: shown[i]),
         ],
       ],

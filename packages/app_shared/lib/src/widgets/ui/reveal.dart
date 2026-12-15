@@ -50,9 +50,8 @@ class _RevealScope extends InheritedWidget {
 
   final Animation<double> animation;
 
-  static Animation<double>? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_RevealScope>()
-      ?.animation;
+  static Animation<double>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RevealScope>()?.animation;
 
   @override
   bool updateShouldNotify(_RevealScope oldWidget) =>

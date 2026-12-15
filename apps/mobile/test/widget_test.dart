@@ -64,7 +64,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // The loader collapsed and the page returned to its own place.
-    expect(tester.getTopLeft(hero).dy, moreOrLessEquals(restingY, epsilon: 0.5));
+    expect(
+      tester.getTopLeft(hero).dy,
+      moreOrLessEquals(restingY, epsilon: 0.5),
+    );
     expect(find.text('Release to refresh'), findsNothing);
   });
 }

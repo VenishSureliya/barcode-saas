@@ -55,16 +55,13 @@ class RestockScreen extends ConsumerWidget {
           ShadButton.ghost(
             height: 48,
             leading: const Icon(LucideIcons.rotateCcw, size: 15),
-            onPressed: () =>
-                ref.read(restockDraftProvider.notifier).clear(),
+            onPressed: () => ref.read(restockDraftProvider.notifier).clear(),
             child: const ButtonLabel('Use suggestions'),
           ),
         ShadButton(
           height: 48,
           leading: const Icon(LucideIcons.clipboardCopy, size: 15),
-          onPressed: order.items == 0
-              ? null
-              : () => _copy(context, order),
+          onPressed: order.items == 0 ? null : () => _copy(context, order),
           child: const ButtonLabel('Copy list'),
         ),
       ],

@@ -525,22 +525,18 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
   void _settle() => refreshBusiness(ref);
 
   void _openProduct(Product product) {
-    Navigator.of(
-      context,
-    ).push(appPageRoute<void>(ProductDetailPage(product: product)));
+    Navigator.of(context)
+        .push(appPageRoute<void>(ProductDetailPage(product: product)));
   }
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final AsyncValue<List<JoinRequest>> joins = ref.watch(
-      joinRequestsProvider,
-    );
+    final AsyncValue<List<JoinRequest>> joins = ref.watch(joinRequestsProvider);
     final AsyncValue<List<ChangeRequest>> changes = ref.watch(
       changeRequestsProvider,
     );
-    final List<JoinRequest> pendingJoins =
-        joins.value ?? const <JoinRequest>[];
+    final List<JoinRequest> pendingJoins = joins.value ?? const <JoinRequest>[];
     final List<ChangeRequest> pendingChanges =
         changes.value ?? const <ChangeRequest>[];
     final int loaded = pendingJoins.length + pendingChanges.length;
@@ -613,19 +609,13 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       if (reading && loaded == 0) ...<Widget>[
-                        Container(
-                          height: 1,
-                          color: theme.colorScheme.border,
-                        ),
+                        Container(height: 1, color: theme.colorScheme.border),
                         const LoadingTrace(
                           label: 'Reading the requests',
                           minHeight: 84,
                         ),
                       ] else if (loaded == 0) ...<Widget>[
-                        Container(
-                          height: 1,
-                          color: theme.colorScheme.border,
-                        ),
+                        Container(height: 1, color: theme.colorScheme.border),
                         Padding(
                           padding: const EdgeInsets.all(Space.lg),
                           child: Text(
@@ -784,7 +774,9 @@ class _ApprovalRow extends StatelessWidget {
             color: state.hovered
                 ? theme.colorScheme.accent
                 : const Color(0x00000000),
-            shape: AppTheme.squircle(radius: const BorderRadius.all(Radius.circular(8))),
+            shape: AppTheme.squircle(
+              radius: const BorderRadius.all(Radius.circular(8)),
+            ),
           ),
           child: details,
         );
@@ -1066,9 +1058,9 @@ class _RestockPanel extends StatelessWidget {
             child: ShadButton.outline(
               height: 48,
               leading: const Icon(LucideIcons.clipboardList, size: 15),
-              onPressed: () => Navigator.of(
-                context,
-              ).push(appPageRoute<void>(const RestockScreen())),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(appPageRoute<void>(const RestockScreen())),
               child: const ButtonLabel('Plan a restock'),
             ),
           ),

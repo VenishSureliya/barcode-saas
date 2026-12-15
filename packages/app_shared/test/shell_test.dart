@@ -11,10 +11,8 @@ Widget _app() => ShadApp(theme: AppTheme.light(), home: const AuthGate());
 /// A destination, not just a word. The dashboard can mention outlets in a
 /// sentence without that becoming a navigation item, so the finder stays inside
 /// the tab bar.
-Finder _destination(String label) => find.descendant(
-  of: find.byType(BottomBar),
-  matching: find.text(label),
-);
+Finder _destination(String label) =>
+    find.descendant(of: find.byType(BottomBar), matching: find.text(label));
 
 /// The phone frame is the tightest navigation there is, so it is the one that
 /// proves the list really is shaped by the role rather than drawn once.

@@ -58,23 +58,19 @@ void main() {
           _product(id: 'd', name: 'Retired Mug', active: false),
           _product(id: 'e', name: 'No Threshold', reorderPoint: 0),
         ],
-        onHand: <String, double>{
-          'a': 9,
-          'b': 0,
-          'c': 8,
-          'd': 0,
-          'e': 0,
-        },
+        onHand: <String, double>{'a': 9, 'b': 0, 'c': 8, 'd': 0, 'e': 0},
       );
 
-      expect(
-        plan.lines.map((RestockLine line) => line.product.id),
-        <String>['b', 'c', 'a'],
-      );
-      expect(
-        plan.lines.map((RestockLine line) => line.orderQty),
-        <double>[20, 1, 1],
-      );
+      expect(plan.lines.map((RestockLine line) => line.product.id), <String>[
+        'b',
+        'c',
+        'a',
+      ]);
+      expect(plan.lines.map((RestockLine line) => line.orderQty), <double>[
+        20,
+        1,
+        1,
+      ]);
     });
 
     test('a product with no stock row counts as empty', () {
@@ -143,14 +139,8 @@ void main() {
       final String text = plan.asText();
 
       expect(text, contains('2 items · 19 units · ₹16,200 at cost'));
-      expect(
-        text,
-        contains('Lamp — 17 pc (3 on hand, reorder at 20)'),
-      );
-      expect(
-        text,
-        contains('Coffee Beans — 2 kg (8 on hand, reorder at 10)'),
-      );
+      expect(text, contains('Lamp — 17 pc (3 on hand, reorder at 20)'));
+      expect(text, contains('Coffee Beans — 2 kg (8 on hand, reorder at 10)'));
     });
 
     test('an empty plan says so in one line', () {

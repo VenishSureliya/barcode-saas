@@ -131,10 +131,7 @@ void main() {
   ) async {
     _tall(tester);
     await tester.pumpWidget(
-      signedInApp(
-        _app(),
-        changes: <ChangeRequest>[_proposal(productId: 'p2')],
-      ),
+      signedInApp(_app(), changes: <ChangeRequest>[_proposal(productId: 'p2')]),
     );
     await tester.pumpAndSettle();
 

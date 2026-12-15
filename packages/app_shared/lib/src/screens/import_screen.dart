@@ -440,10 +440,7 @@ class _LineRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(line.name, style: theme.bodyStrong),
-              Text(
-                '$money$stock',
-                style: theme.tiny,
-              ),
+              Text('$money$stock', style: theme.tiny),
             ],
           ),
         ),

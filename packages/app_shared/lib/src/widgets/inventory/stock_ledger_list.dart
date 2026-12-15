@@ -23,9 +23,11 @@ class LedgerDayGroup extends StatelessWidget {
     final DateTime date = day.day;
     if (date == DateTime(today.year, today.month, today.day)) return 'Today';
     if (date ==
-        DateTime(today.year, today.month, today.day).subtract(
-          const Duration(days: 1),
-        )) {
+        DateTime(
+          today.year,
+          today.month,
+          today.day,
+        ).subtract(const Duration(days: 1))) {
       return 'Yesterday';
     }
     return DateFormat('EEE d MMM').format(date);
@@ -118,7 +120,9 @@ class LedgerRow extends StatelessWidget {
                 borderColor: const Color(0x00000000),
                 radius: BorderRadius.circular(10),
                 child: Icon(
-                  entry.isIn ? LucideIcons.arrowDownLeft : LucideIcons.arrowUpRight,
+                  entry.isIn
+                      ? LucideIcons.arrowDownLeft
+                      : LucideIcons.arrowUpRight,
                   size: 14,
                   color: theme.colorScheme.mutedForeground,
                 ),
