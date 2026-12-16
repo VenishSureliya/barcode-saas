@@ -27,11 +27,10 @@ const List<String> commonUnits = <String>[
 /// Case is ignored when deciding whether two spellings are the same unit, and
 /// the catalogue's own spelling wins, because that is what its stock lines and
 /// prices already say.
-List<String> unitChoices(Iterable<Product> products) =>
-    _merge(<String>[
-      for (final Product product in products) product.unit,
-      ...commonUnits,
-    ]);
+List<String> unitChoices(Iterable<Product> products) => _merge(<String>[
+  for (final Product product in products) product.unit,
+  ...commonUnits,
+]);
 
 /// Every category the catalogue uses, sorted, ignoring case when comparing.
 ///
@@ -52,8 +51,6 @@ List<String> _merge(Iterable<String> words) {
   }
 
   final List<String> sorted = byLower.values.toList()
-    ..sort(
-      (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
-    );
+    ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
   return List<String>.unmodifiable(sorted);
 }

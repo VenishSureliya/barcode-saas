@@ -38,7 +38,10 @@ void main() {
       _product(id: 'p3', unit: 'BOX'),
     ]);
 
-    expect(units.where((String unit) => unit.toLowerCase() == 'box'), hasLength(1));
+    expect(
+      units.where((String unit) => unit.toLowerCase() == 'box'),
+      hasLength(1),
+    );
     // The first spelling the catalogue used is the one kept.
     expect(units, contains('Box'));
   });
@@ -56,9 +59,6 @@ void main() {
   });
 
   test('a catalogue with no categories offers none', () {
-    expect(
-      categoryChoices(<Product>[_product(id: 'p1', unit: 'pc')]),
-      isEmpty,
-    );
+    expect(categoryChoices(<Product>[_product(id: 'p1', unit: 'pc')]), isEmpty);
   });
 }
