@@ -24,6 +24,8 @@ class AppRowButton extends StatelessWidget {
       vertical: Space.sm,
     ),
     this.label,
+    this.hoverColor,
+    this.selectedColor,
     this.excludeSemantics = false,
     super.key,
   });
@@ -41,6 +43,13 @@ class AppRowButton extends StatelessWidget {
   /// Screen-reader label. Omit when the child already reads well.
   final String? label;
 
+  /// The fill under the pointer. Defaults to the theme's muted neutral, which
+  /// is enough on a card; a menu drawn on the paper wants a step that shows.
+  final Color? hoverColor;
+
+  /// The fill of the current choice. Defaults to the theme's accent neutral.
+  final Color? selectedColor;
+
   /// True when [label] fully replaces the child's text for screen readers.
   final bool excludeSemantics;
 
@@ -56,11 +65,12 @@ class AppRowButton extends StatelessWidget {
       excludeSemantics: excludeSemantics,
       selected: selected,
       builder: (BuildContext context, PressableState state) {
+        final Color hover = hoverColor ?? scheme.muted;
         final Color fill = selected
-            ? scheme.accent
+            ? (selectedColor ?? scheme.accent)
             : state.hovered
-            ? scheme.muted
-            : AppTheme.hidden(scheme.muted);
+            ? hover
+            : AppTheme.hidden(hover);
 
         return AnimatedContainer(
           duration: Motion.of(context, Motion.fast),

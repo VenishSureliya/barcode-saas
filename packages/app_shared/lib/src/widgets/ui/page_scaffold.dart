@@ -22,6 +22,7 @@ class PageScaffold extends StatelessWidget {
     this.leading,
     this.actions = const <Widget>[],
     this.onRefresh,
+    this.gutter = Space.huge,
     super.key,
   });
 
@@ -30,6 +31,12 @@ class PageScaffold extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
   final List<Widget> children;
+
+  /// Space between the page's content and the edge of the window, on a desk.
+  ///
+  /// Most pages keep the wider default. A form that is left-aligned can pull
+  /// its fields closer to the rail, where a person's eye begins.
+  final double gutter;
 
   /// Reloads what this page shows when it is pulled down.
   ///
@@ -106,13 +113,13 @@ class PageScaffold extends StatelessWidget {
                 )
               : null,
           padding: EdgeInsets.fromLTRB(
-            wide ? 48 : 20,
+            wide ? gutter : 20,
             wide ? 28 : 16,
-            wide ? 48 : 20,
+            wide ? gutter : 20,
             56,
           ),
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: Alignment.topLeft,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: maxWidth),
               child: RevealGroup(

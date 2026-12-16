@@ -37,10 +37,9 @@ class Sidebar extends StatelessWidget {
 
     return Container(
       width: width,
-      decoration: BoxDecoration(
-        color: theme.quiet,
-        border: Border(right: BorderSide(color: theme.colorScheme.border)),
-      ),
+      // The rail is a column of words on the same paper as the page: no stroke
+      // between them. The gap and the alignment are what hold them apart.
+      color: theme.colorScheme.background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -86,7 +85,8 @@ class Sidebar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Space.md),
-          Container(height: 1, color: theme.colorScheme.border),
+          // No rule above the account: the rail's spacing is what separates the
+          // list from the person, not a line.
           Padding(
             padding: const EdgeInsets.all(Space.lg),
             child: _AccountRow(session: session, member: member),
@@ -135,11 +135,13 @@ class _RailItem extends StatelessWidget {
             vertical: 8,
           ),
           decoration: ShapeDecoration(
+            // The rail sits on the paper now, so the hover step is the hairline
+            // tone rather than a tinier tint nobody would notice.
             color: active
                 ? scheme.card
                 : state.hovered
-                ? scheme.accent
-                : AppTheme.hidden(scheme.accent),
+                ? scheme.border
+                : AppTheme.hidden(scheme.border),
             shape: AppTheme.squircle(
               radius: AppTheme.radius,
               color: active
@@ -218,7 +220,9 @@ class _AccountRow extends StatelessWidget {
             vertical: Space.xs,
           ),
           decoration: ShapeDecoration(
-            color: state.hovered ? scheme.card : AppTheme.hidden(scheme.card),
+            color: state.hovered
+                ? scheme.border
+                : AppTheme.hidden(scheme.border),
             shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,

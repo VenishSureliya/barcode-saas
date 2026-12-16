@@ -67,6 +67,11 @@ class _AppPressableState extends State<AppPressable> {
   bool _focused = false;
   bool _pressed = false;
 
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
+  }
+
   void _setPressed(bool value) {
     if (_pressed == value) return;
     setState(() => _pressed = value);
@@ -79,7 +84,6 @@ class _AppPressableState extends State<AppPressable> {
     return FocusableActionDetector(
       enabled: widget.enabled,
       focusNode: widget.focusNode,
-      onShowHoverHighlight: (bool value) => setState(() => _hovered = value),
       onShowFocusHighlight: (bool value) => setState(() => _focused = value),
       shortcuts: const <ShortcutActivator, Intent>{
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -104,6 +108,12 @@ class _AppPressableState extends State<AppPressable> {
         excludeSemantics: widget.excludeSemantics,
         child: MouseRegion(
           cursor: widget.enabled ? widget.cursor : SystemMouseCursors.basic,
+          // Hover is tracked here rather than left to the focus highlight,
+          // which stays off until the app has seen a keyboard or a mouse
+          // press. A row under the pointer has to answer on the way in, or a
+          // menu reads as dead.
+          onEnter: (PointerEnterEvent _) => _setHovered(true),
+          onExit: (PointerExitEvent _) => _setHovered(false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: widget.enabled ? (_) => _setPressed(true) : null,

@@ -49,12 +49,9 @@ class TopBar extends ConsumerWidget {
     void toggleTheme() => ref.read(darkModeProvider.notifier).toggle();
 
     return Container(
-      decoration: BoxDecoration(
-        color: scheme.background,
-        border: Border(bottom: BorderSide(color: scheme.border)),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.lg,
+      color: scheme.background,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 20 : Space.xl,
         vertical: Space.sm,
       ),
       constraints: const BoxConstraints(minHeight: 64),

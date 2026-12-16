@@ -2,11 +2,13 @@ import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
 import 'package:app_shared/src/screens/team_screen.dart';
+import 'package:app_shared/src/widgets/inventory/product_form.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// One recorded movement, in the order the form sent it.
@@ -172,20 +174,34 @@ Future<void> _addProduct(WidgetTester tester) async {
   await tester.tap(find.text('Add product'));
   await tester.pumpAndSettle();
 
+  await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
+  await tester.enterText(find.byKey(productSellingPriceKey), '120');
+  await tester.enterText(find.byKey(productPurchaseCostKey), '70');
+  // One line per shop: the count goes beside the shop it belongs to.
   await tester.enterText(
-    find.widgetWithText(ShadInput, 'Product name'),
-    'Paper Cups',
+    find.byKey(productOpeningStockKey(demoSecondOutletId)),
+    '4',
   );
-  await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
-  await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
-  await tester.enterText(find.widgetWithText(ShadInput, 'Opening stock'), '4');
+}
 
-  // Two outlets: the opening count has to say where the goods are.
-  await tester.tap(find.text('Station Road'));
+/// Saves a product, settling the barcode question the form now asks.
+Future<void> _saveProduct(WidgetTester tester) async {
+  final Finder save = find.text('Save');
+  await tester.ensureVisible(save);
   await tester.pumpAndSettle();
+  await tester.tap(save);
+  await tester.pumpAndSettle();
+  if (find.text('Create a barcode').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Create a barcode'));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('a movement needs an outlet before it can be saved', (
     WidgetTester tester,
   ) async {
@@ -289,8 +305,7 @@ void main() {
     // SKU is the database's business now, not the shopkeeper's.
     expect(find.widgetWithText(ShadInput, 'SKU'), findsNothing);
 
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await _saveProduct(tester);
 
     expect(repo.created, <String>['Paper Cups']);
     expect(repo.movements, hasLength(1));
@@ -298,6 +313,39 @@ void main() {
     expect(repo.movements.single.qty, 4);
     expect(repo.movements.single.outlet, demoSecondOutletId);
     expect(repo.movements.single.note, 'Opening stock');
+  });
+
+  testWidgets('opening stock can land in two shops at once', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1600));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_inventoryApp(repo, at: AppPath.inventory));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add product'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
+    await tester.enterText(find.byKey(productSellingPriceKey), '120');
+    await tester.enterText(find.byKey(productPurchaseCostKey), '70');
+    await tester.enterText(
+      find.byKey(productOpeningStockKey(demoOutletId)),
+      '6',
+    );
+    await tester.enterText(
+      find.byKey(productOpeningStockKey(demoSecondOutletId)),
+      '4',
+    );
+
+    await _saveProduct(tester);
+
+    // Two shelves, two movements, no second trip to the stock screen.
+    expect(repo.movements, hasLength(2));
+    expect(
+      repo.movements.map((_Movement m) => (m.outlet, m.qty)).toList(),
+      <(String, double)>[(demoOutletId, 6), (demoSecondOutletId, 4)],
+    );
   });
 
   testWidgets('an employee proposal carries the opening stock', (
@@ -314,20 +362,22 @@ void main() {
     await tester.tap(find.text('Propose product'));
     await tester.pumpAndSettle();
 
+    await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
+    await tester.enterText(find.byKey(productSellingPriceKey), '120');
+    await tester.enterText(find.byKey(productPurchaseCostKey), '70');
     await tester.enterText(
-      find.widgetWithText(ShadInput, 'Product name'),
-      'Paper Cups',
-    );
-    await tester.enterText(find.widgetWithText(ShadInput, 'Price ₹'), '120');
-    await tester.enterText(find.widgetWithText(ShadInput, 'Cost ₹'), '70');
-    await tester.enterText(
-      find.widgetWithText(ShadInput, 'Opening stock'),
+      find.byKey(productOpeningStockKey(demoSecondOutletId)),
       '4',
     );
-    await tester.tap(find.text('Station Road'));
+    await tester.ensureVisible(find.text('Send for approval'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send for approval'));
     await tester.pumpAndSettle();
+    // The employee side asks the same barcode question before it sends.
+    if (find.text('Create a barcode').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Create a barcode'));
+      await tester.pumpAndSettle();
+    }
 
     // Nothing is written before an owner decides; the stock rides in the
     // request so one approval applies both.
@@ -351,16 +401,14 @@ void main() {
 
     await _addProduct(tester);
 
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await _saveProduct(tester);
 
     // The product exists; saying so and saving again must not add it twice.
     expect(
       find.textContaining('The product is saved, but its stock was not'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await _saveProduct(tester);
 
     expect(repo.created, <String>['Paper Cups']);
     expect(repo.movements, hasLength(1));

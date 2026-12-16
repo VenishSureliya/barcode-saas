@@ -30,7 +30,7 @@ reading our own screens and SQL, not from the report.
 |---|---|---|---|
 | Auth, joining | email + password, forgot-password link, no verification | password, invite keys, owner approval, leave flow | no self-service password reset in the app |
 | Catalogue | table with per-place counts, sortable, remembered filters | search, per-outlet stock, approval queue | no sorting, filters live and die with the widget |
-| Product form | unit decides whole vs fractional, margin shown, per-place counts, own low line | name, barcode (camera), category, unit, price, cost, reorder point, one opening count | no per-outlet counts on edit, no margin in the form |
+| Product form | unit decides whole vs fractional, margin shown, per-place counts, own low line | name, barcode (camera), category, unit, price, cost, reorder point, opening count per shop | no per-outlet counts on edit, no margin in the form |
 | Sales counter | scan to add, typed-in line, stock refusal, per-line place | basket, typed quantity, per-sale outlet, receipt | no scan-to-add, no ad-hoc line, no stock guard (UI warns, SQL does not) |
 | Bill history | list by day, delete restores stock | history, detail, receipt, A5 PDF | void (I3b); deletion stays impossible on purpose |
 | Movements ledger | direction/staff/place/period, grouped by day | the same, with actor | — |
@@ -351,6 +351,71 @@ in-memory shop behind the same `TenancyRepository`, so a preview save really
 lands — the product appears, the sale shows in its history, and the
 confirmation is the truth. Five tests in `preview_store_test.dart` hold it to
 that, and three in `feedback_test.dart` cover the tones.
+
+### The product form, answered · `feat/product-form`
+
+The owner's nine points, in the order the form asks them:
+
+- **It is a form, not a card.** The `AppSurface` box and the rules between groups
+  are gone. The page is one left-aligned column with a hairline's worth of gap
+  between groups, which is what "free floating" means: the field is the shape,
+  not a box inside a box.
+- **Name and category share a line.** `_columns` lays a row out and stacks it
+  under 620 px; the name takes three parts of the line and the category two.
+  Prices, cost and unit sit on the next line, then the per-shop counts, then the
+  reorder point. `PageScaffold.gutter` takes the page's side margin, and the form
+  asks for 24 px rather than the default 48: the content starts near the rail and
+  runs right, the way a video site does, instead of floating in the middle of a
+  wide screen.
+- **Words a parent would use.** Labels are `bodyStrong` — not the 10.5 px
+  eyebrow — because the people filling this in are often 50 or 60. "Selling
+  price" and "purchase cost" say which is which, and every field carries one line
+  of plain explanation under it.
+- **Category and unit are chosen from the shop's own words.** `categoryChoices`
+  and `unitChoices` (core) read the catalogue and lift the distinct categories
+  and units out of it, with a short `commonUnits` list for a new shop; the
+  catalogue's spelling wins over a differently-cased duplicate. Each menu ends
+  with "Add a category" / "Add a custom unit", one dialog, name only — deeper
+  unit configuration is the part the owner deferred.
+- **Counts step, one line per shop.** `QtyStepper` puts a 48 px minus and plus
+  beside the number, clamps at zero, and rebuilds off the controller so two quick
+  taps count twice. Opening stock is `StockByOutlet`: a row per outlet, name on
+  the left and the stepper beside it, because a delivery can reach the front shop
+  and the back room on the same afternoon. Two shops is two rows and no second
+  trip to the stock screen; only the rows above zero become movements, and a
+  retry after a half-finished save records only the shelves it had not reached.
+  An employee's approval carries one location, so the form says so rather than
+  quietly dropping the other.
+- **A barcode is not optional on create.** Leaving the box empty opens
+  `showMissingBarcodePrompt`: generate a code, scan the packet, and a checkbox
+  that stops it asking. The preference lives in `ProductPrefs` on
+  `SharedPreferences` and tolerates a read/write failure, so a locked-down
+  browser still saves. Generated codes are real EAN-13 in the `20` GS1 store
+  range with a computed check digit (`barcodes.dart`) and skip codes the
+  catalogue already holds. An edit never blocks, so imported products without
+  codes stay editable.
+- **The menus were finished, not just opened.** `ChoiceField`'s popover is capped
+  at 340 px instead of stretching to a 600 px field, rows are 48 px with 2 px of
+  padding, the text starts at the left (shadcn centres a popover by default), and
+  a hovered row steps to the hairline tone — `muted` on a 340 px panel was not a
+  hover anyone could see. `AppPressable` now tracks the pointer with its own
+  `MouseRegion` instead of the focus highlight, which stays off until the app has
+  seen a mouse press: that is why a row could look dead on the way in. The
+  surface is the page's own paper rather than a white card, the separator above
+  "Add a category" is a gap, and the current choice is tinted `wash` with a tick.
+  `choice_field_test.dart` fails if a row stops lighting up under the pointer,
+  and it does so with a plain mouse, not a forced highlight mode.
+- **The frame is one surface.** The rail is the paper, not a tinted column with a
+  stroke beside it, and the top bar keeps no rule either: spacing alone separates
+  the navigation from the page, the way a video site's menu does. The account row
+  lost the line above it too.
+
+`AppField`, `AppTextField`, `AppCheckRow` and `QtyStepper` are primitives now,
+and the next form gets the same labels, hints and focus rings by using them.
+`product_form_test.dart`, `form_fields_test.dart`, `barcode_prompt_test.dart`,
+`name_prompt_test.dart`, `product_prefs_test.dart` and the core
+`barcodes_test.dart` / `catalogue_test.dart` cover the behaviour; the inventory
+flow tests in `stock_test.dart` now drive the form by its keys.
 
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
