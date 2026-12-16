@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
@@ -40,8 +41,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           .createKey(businessId, role);
       refreshBusiness(ref);
       if (mounted) setState(() => _newKey = code);
-    } on TenancyFailure catch (failure) {
-      _toast('The key was not created', failure.message);
+    } on Object catch (error) {
+      _toast(
+        'The key was not created',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -49,9 +54,17 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     try {
       await ref.read(tenancyRepositoryProvider).revokeKey(keyId);
       refreshBusiness(ref);
-      _toast('Key revoked', 'Nobody can redeem it now.');
-    } on TenancyFailure catch (failure) {
-      _toast('The key was not revoked', failure.message);
+      _toast(
+        'Key revoked',
+        'Nobody can redeem it now.',
+        tone: AppToastTone.success,
+      );
+    } on Object catch (error) {
+      _toast(
+        'The key was not revoked',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -68,9 +81,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         approve
             ? '${request.memberName} can now work in this business.'
             : '${request.memberName} was not added.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
-      _toast('The decision was not saved', failure.message);
+    } on Object catch (error) {
+      _toast(
+        'The decision was not saved',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -85,9 +103,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         approve
             ? 'The catalogue is updated for every outlet.'
             : 'The catalogue was left as it was.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
-      _toast('The decision was not saved', failure.message);
+    } on Object catch (error) {
+      _toast(
+        'The decision was not saved',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -102,9 +125,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         active
             ? '${member.fullName} can work again.'
             : '${member.fullName} can no longer sell or see stock.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
-      _toast('That did not work', failure.message);
+    } on Object catch (error) {
+      _toast(
+        'That did not work',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -127,9 +155,17 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       try {
         await ref.read(tenancyRepositoryProvider).deleteBusiness(businessId);
         ref.invalidate(sessionProvider);
-        _toast('Business deleted', 'It is archived; its history is kept.');
-      } on TenancyFailure catch (failure) {
-        _toast('The business was not deleted', failure.message);
+        _toast(
+          'Business deleted',
+          'It is archived; its history is kept.',
+          tone: AppToastTone.success,
+        );
+      } on Object catch (error) {
+        _toast(
+          'The business was not deleted',
+          failureMessage(error),
+          tone: AppToastTone.error,
+        );
       }
       return;
     }
@@ -147,9 +183,17 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     try {
       await ref.read(tenancyRepositoryProvider).requestLeave(businessId);
       if (mounted) setState(() => _leaveRequested = true);
-      _toast('Request sent', 'The developer will decide.');
-    } on TenancyFailure catch (failure) {
-      _toast('The request was not sent', failure.message);
+      _toast(
+        'Request sent',
+        'The developer will decide.',
+        tone: AppToastTone.success,
+      );
+    } on Object catch (error) {
+      _toast(
+        'The request was not sent',
+        failureMessage(error),
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -180,9 +224,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     );
   }
 
-  void _toast(String title, String message) {
+  void _toast(
+    String title,
+    String message, {
+    AppToastTone tone = AppToastTone.info,
+  }) {
     if (!mounted) return;
-    showAppToast(context, title: title, description: message);
+    showAppToast(context, title: title, description: message, tone: tone);
   }
 
   @override
@@ -207,10 +255,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         () => ref.read(changeRequestsProvider.future),
         () => ref.read(businessKeysProvider.future),
       ]),
-      title: 'Team',
-      subtitle:
-          'Owners are equal and can do everything. Employees sell and propose '
-          'catalogue changes.',
       children: <Widget>[
         AsyncContent<List<JoinRequest>>(
           value: joins,

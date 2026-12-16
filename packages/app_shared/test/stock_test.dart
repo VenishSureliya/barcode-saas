@@ -398,7 +398,7 @@ void main() {
     await tester.tap(find.text('Stock'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Stock for Solstice Desk Lamp'), findsOneWidget);
+    expect(find.text('Solstice Desk Lamp'), findsOneWidget);
     expect(find.text('What happened'), findsOneWidget);
   });
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
@@ -58,8 +59,6 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     if (!owner) {
       return const PageScaffold(
         leading: AppBackButton(label: 'Inventory'),
-        title: 'Import catalogue',
-        subtitle: 'Bring a spreadsheet in as products and opening stock.',
         children: <Widget>[
           EmptyState(
             title: 'An owner does the import',
@@ -74,10 +73,6 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
-      title: 'Import catalogue',
-      subtitle:
-          'Paste a CSV file or open one. Nothing is written until you review '
-          'it and apply.',
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
@@ -232,7 +227,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         context,
         title: 'Could not open the file',
         description: '$error',
-        destructive: true,
+        tone: AppToastTone.error,
       );
     }
   }
@@ -274,6 +269,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         description:
             '${outcome.created} new, ${outcome.updated} updated, '
             '${outcome.movements} opening movements.',
+        tone: AppToastTone.success,
       );
       context.go(AppPath.inventory);
     } on Object catch (error) {
@@ -281,8 +277,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       showAppToast(
         context,
         title: 'The import was not applied',
-        description: '$error',
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);

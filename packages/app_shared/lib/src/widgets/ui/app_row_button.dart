@@ -60,7 +60,7 @@ class AppRowButton extends StatelessWidget {
             ? scheme.accent
             : state.hovered
             ? scheme.muted
-            : const Color(0x00000000);
+            : AppTheme.hidden(scheme.muted);
 
         return AnimatedContainer(
           duration: Motion.of(context, Motion.fast),
@@ -70,7 +70,7 @@ class AppRowButton extends StatelessWidget {
           decoration: ShapeDecoration(
             color: fill,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
             ),
           ),
           child: child,

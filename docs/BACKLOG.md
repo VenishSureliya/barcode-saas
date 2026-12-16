@@ -319,6 +319,39 @@ counter is about to tap. No schema change. Six tests in `sales_test.dart` cover
 the gun, the increment, the refusal, the typed code, the search that is not a
 barcode, and the unknown code's way into the catalogue.
 
+### Review pass — chrome and confirmation · `polish/feedback-and-chrome`
+
+Findings from walking the preview as a shopkeeper. Four changes, all UI:
+
+- **The hover blink.** Every hover and press fade started from `Color(0x00000000)`.
+  That is transparent *black*, so `Color.lerp` walked through dark grey frames on
+  the way in and out, and a light page showed a flicker. `AppTheme.hidden(color)`
+  returns the same hue at zero alpha, so the fade never leaves its own colour;
+  every animated transparent now uses it, and `fade_test.dart` fails if a bare
+  transparent black comes back.
+- **The page name moved to the bar.** The rail says who you are (the business,
+  under the wordmark) and the top bar says where you are (Dashboard, Inventory,
+  Sales…), from `AppPath.titleOf`. The business is no longer printed twice, and
+  the name is still on screen when a page scrolls.
+- **The heading block is gone.** `PageScaffold` used to open every page with a
+  large title, an eyebrow and two lines of prose — space a shopkeeper reads once
+  and then scrolls past forever. The frame now starts with the page's own
+  controls; a record's name (a product, a bill) sits inside its card, where it
+  belongs. Actions move to the top right of the frame.
+- **Every action answers.** A toast carries a tone: blue for a note, a tick for
+  a success, the red rule plus the warning icon for a refusal. Successes speak in
+  the shopkeeper's terms ("Sale recorded · ₹1,300 at Main Road"); a failure
+  nobody wrote a sentence for still says "Something went wrong. Nothing was
+  saved. Try again." instead of vanishing. Forms that own an inline error keep
+  it, and now get the toast too.
+
+The local preview was the reason the last one looked missing: it has no backend,
+so every save threw and nothing was said. `DemoStore` in `testing.dart` is an
+in-memory shop behind the same `TenancyRepository`, so a preview save really
+lands — the product appears, the sale shows in its history, and the
+confirmation is the truth. Five tests in `preview_store_test.dart` hold it to
+that, and three in `feedback_test.dart` cover the tones.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

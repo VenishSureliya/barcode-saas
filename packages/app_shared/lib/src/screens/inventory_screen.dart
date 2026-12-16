@@ -51,12 +51,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         () => ref.read(changeRequestsProvider.future),
         () => ref.read(myChangeRequestsProvider.future),
       ]),
-      title: 'Inventory',
-      subtitle:
-          'One price for every outlet. Stock is counted outlet by outlet.',
-      eyebrow: owner
-          ? 'Owner · edits apply immediately'
-          : 'Employee · changes wait for an owner',
       actions: <Widget>[
         if (owner)
           ShadButton.ghost(

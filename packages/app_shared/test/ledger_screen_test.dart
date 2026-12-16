@@ -234,7 +234,6 @@ void main() {
     await tester.tap(find.text('Stock ledger'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Every change to stock'), findsOneWidget);
     // The demo ledger is dated 1 December 2026, so its heading is a date.
     expect(find.text('Tue 1 Dec'), findsOneWidget);
     expect(find.text('Mon 30 Nov'), findsOneWidget);

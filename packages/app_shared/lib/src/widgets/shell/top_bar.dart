@@ -11,13 +11,16 @@ import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
 import '../ui/initials_avatar.dart';
-import 'business_switcher.dart';
 
-/// The app bar. It carries the two pieces of context that are true for every
-/// screen - which business, and who you are - plus the approvals counter.
+/// The app bar. It names the page you are on, and carries the two controls that
+/// are true everywhere: the theme, and you.
+///
+/// The business is not repeated here. It lives under the wordmark in the rail,
+/// where it is also the control that switches between businesses.
 class TopBar extends ConsumerWidget {
   const TopBar({
     this.compact = false,
+    required this.title,
     required this.session,
     required this.member,
     required this.onOpenApprovals,
@@ -25,6 +28,9 @@ class TopBar extends ConsumerWidget {
   });
 
   final bool compact;
+
+  /// The name of the page in the body, read from its address.
+  final String title;
   final Session session;
   final Membership member;
 
@@ -59,9 +65,14 @@ class TopBar extends ConsumerWidget {
             const SizedBox(width: Space.sm),
           ],
           Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: BusinessSwitcher(session: session, current: member),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.cardTitle.copyWith(fontSize: 17, height: 1.2),
+              ),
             ),
           ),
           _IconAction(
@@ -95,7 +106,7 @@ class TopBar extends ConsumerWidget {
                     radius: BorderRadius.circular(999),
                     color: state.focused
                         ? scheme.ring
-                        : const Color(0x00000000),
+                        : AppTheme.hidden(scheme.ring),
                     width: 2,
                   ),
                   color: state.hovered ? scheme.accent : null,
@@ -173,10 +184,12 @@ class _IconAction extends StatelessWidget {
           height: 48,
           alignment: Alignment.center,
           decoration: ShapeDecoration(
-            color: state.hovered ? scheme.accent : const Color(0x00000000),
+            color: state.hovered
+                ? scheme.accent
+                : AppTheme.hidden(scheme.accent),
             shape: AppTheme.squircle(
               radius: BorderRadius.circular(999),
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),

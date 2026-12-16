@@ -78,11 +78,6 @@ class _StockLedgerScreenState extends ConsumerState<StockLedgerScreen> {
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(stockLedgerProvider.future),
       ]),
-      title: 'Stock ledger',
-      subtitle:
-          'Every change to stock, newest first. Counts are the sum of these '
-          'rows, never a number kept on its own.',
-      eyebrow: period.label,
       actions: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,

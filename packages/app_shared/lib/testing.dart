@@ -506,6 +506,7 @@ Widget signedInApp(
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
   TenancyRepository? repository,
+  DemoStore? store,
   List<BillSummary>? bills,
   List<Product>? products,
   Set<String>? stockedIds,
@@ -525,6 +526,7 @@ Widget signedInApp(
   joins: joins,
   changes: changes,
   repository: repository,
+  store: store,
   bills: bills,
   products: products,
   stockedIds: stockedIds,
@@ -552,6 +554,7 @@ Widget routedApp(
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
   TenancyRepository? repository,
+  DemoStore? store,
   List<BillSummary>? bills,
   List<Product>? products,
   Set<String>? stockedIds,
@@ -577,6 +580,7 @@ Widget routedApp(
   joins: joins,
   changes: changes,
   repository: repository,
+  store: store,
   bills: bills,
   products: products,
   stockedIds: stockedIds,
@@ -598,6 +602,7 @@ Widget _signedInScope(
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
   TenancyRepository? repository,
+  DemoStore? store,
   List<BillSummary>? bills,
   List<Product>? products,
   Set<String>? stockedIds,
@@ -634,13 +639,15 @@ Widget _signedInScope(
       deadStock: deadStock,
       movements: movements,
       priceChanges: priceChanges,
+      store: store,
     ),
     billHistoryProvider.overrideWith(
-      (Ref ref) async => bills ?? demoBillHistory,
+      (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
     ),
-    billProvider.overrideWith(
-      (Ref ref, String saleId) async => demoBills[saleId]!,
-    ),
+    billProvider.overrideWith((Ref ref, String saleId) async {
+      if (store != null) return store.bill(saleId);
+      return demoBills[saleId]!;
+    }),
   ],
   child: body,
 );
@@ -711,6 +718,8 @@ final List<Override> _noPermissionAsk = <Override>[
 /// They answer immediately with the smallest honest value, so a test never
 /// waits on a network call that will not happen. A test that needs an approval
 /// queue passes the same shape the providers return.
+/// [store] replaces the fixed catalogue with the rows a preview has actually
+/// written. A widget test leaves it out and reads the constants above.
 List<Override> _emptyReads({
   List<JoinRequest> joins = const <JoinRequest>[],
   List<ChangeRequest> changes = const <ChangeRequest>[],
@@ -719,25 +728,42 @@ List<Override> _emptyReads({
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
+  DemoStore? store,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
-  outletsProvider.overrideWith((Ref ref) async => demoOutlets),
-  teamProvider.overrideWith((Ref ref) async => demoTeam),
-  productsProvider.overrideWith((Ref ref) async => products ?? demoProducts),
+  outletsProvider.overrideWith(
+    (Ref ref) async => store?.outletList ?? demoOutlets,
+  ),
+  teamProvider.overrideWith((Ref ref) async => store?.teamList ?? demoTeam),
+  productsProvider.overrideWith(
+    (Ref ref) async => store?.catalogue ?? products ?? demoProducts,
+  ),
   stockedProductIdsProvider.overrideWith(
-    (Ref ref, String? outletId) async => stockedIds ?? demoStockedProductIds,
+    (Ref ref, String? outletId) async =>
+        store?.stockedIdSet ?? stockedIds ?? demoStockedProductIds,
   ),
-  stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
+  stockLevelsProvider.overrideWith(
+    (Ref ref) async => store?.stockList ?? demoStock,
+  ),
   stockMovementsProvider.overrideWith(
-    (Ref ref, String productId) async => const <StockMovement>[],
+    (Ref ref, String productId) async =>
+        store?.movementsOf(productId) ?? const <StockMovement>[],
   ),
-  stockLedgerProvider.overrideWith((Ref ref) async => demoLedger),
-  joinRequestsProvider.overrideWith((Ref ref) async => joins),
-  changeRequestsProvider.overrideWith((Ref ref) async => changes),
+  stockLedgerProvider.overrideWith(
+    (Ref ref) async => store?.ledgerList ?? demoLedger,
+  ),
+  joinRequestsProvider.overrideWith(
+    (Ref ref) async => store?.pendingJoins ?? joins,
+  ),
+  changeRequestsProvider.overrideWith(
+    (Ref ref) async => store?.pendingChanges ?? changes,
+  ),
   myChangeRequestsProvider.overrideWith(
     (Ref ref) async => const <ChangeRequest>[],
   ),
-  businessKeysProvider.overrideWith((Ref ref) async => const <BusinessKey>[]),
+  businessKeysProvider.overrideWith(
+    (Ref ref) async => store?.keyList ?? const <BusinessKey>[],
+  ),
   outletComparisonProvider.overrideWith((Ref ref) async => demoOutletSnapshots),
   lastSoldProvider.overrideWith((Ref ref) async => demoLastSold),
   movementSummaryProvider.overrideWith(
@@ -745,7 +771,8 @@ List<Override> _emptyReads({
   ),
   deadStockProvider.overrideWith((Ref ref) async => deadStock ?? demoDeadStock),
   priceChangesProvider.overrideWith(
-    (Ref ref) async => priceChanges ?? demoPriceChanges,
+    (Ref ref) async =>
+        store?.priceChangeList ?? priceChanges ?? demoPriceChanges,
   ),
   mySalesProvider.overrideWith(
     (Ref ref) async => const <Map<String, dynamic>>[],
@@ -757,3 +784,765 @@ List<Override> _emptyReads({
     (Ref ref) async => const <LeaveRequest>[],
   ),
 ];
+
+/// A shop that lives in memory, for the local preview build.
+///
+/// The shipped app writes through Supabase. The preview has no backend at all,
+/// so without a stand-in every save would end in the failure toast and the
+/// reviewer would never see a confirmation. Here the writes land in lists: a
+/// saved product appears, a recorded sale turns up in its history, and each
+/// success toast is telling the truth about the row that was added.
+///
+/// The dashboard keeps the fixed [demoDashboard]: a summary snapshot is the one
+/// thing that does not need recalculating after every tap.
+class DemoStore extends TenancyRepository {
+  DemoStore({
+    List<JoinRequest> joins = const <JoinRequest>[],
+    List<ChangeRequest> changes = const <ChangeRequest>[],
+  }) : super.memory() {
+    _joins.addAll(joins);
+    _changes.addAll(changes);
+  }
+
+  final List<Product> _catalogue = <Product>[...demoProducts];
+  final List<Outlet> _outlets = <Outlet>[...demoOutlets];
+  final List<StockLevel> _stock = <StockLevel>[...demoStock];
+  final List<StockMovement> _movements = <StockMovement>[];
+  final List<StockLedgerEntry> _ledger = <StockLedgerEntry>[...demoLedger];
+  final Map<String, Bill> _bills = <String, Bill>{...demoBills};
+  final List<Member> _team = <Member>[...demoTeam];
+  final List<JoinRequest> _joins = <JoinRequest>[];
+  final List<ChangeRequest> _changes = <ChangeRequest>[];
+  final List<BusinessKey> _keys = <BusinessKey>[];
+  final List<PriceChange> _priceChanges = <PriceChange>[...demoPriceChanges];
+  final Map<String, DateTime> _lastSold = <String, DateTime>{...demoLastSold};
+  final Set<String> _stocked = <String>{...demoStockedProductIds};
+  int _next = 1;
+
+  // --- what the preview's provider overrides read ---------------------------
+
+  List<Product> get catalogue =>
+      List<Product>.unmodifiable(_catalogue..sort(_byProductName));
+
+  List<Outlet> get outletList =>
+      List<Outlet>.unmodifiable(_outlets..sort(_byOutletName));
+
+  List<StockLevel> get stockList => List<StockLevel>.unmodifiable(_stock);
+
+  Set<String> get stockedIdSet => <String>{..._stocked};
+
+  List<StockMovement> movementsOf(String productId) =>
+      _movements
+          .where((StockMovement movement) => movement.productId == productId)
+          .toList()
+        ..sort(
+          (StockMovement a, StockMovement b) =>
+              b.createdAt.compareTo(a.createdAt),
+        );
+
+  List<StockLedgerEntry> get ledgerList => List<StockLedgerEntry>.unmodifiable(
+    _ledger..sort(
+      (StockLedgerEntry a, StockLedgerEntry b) =>
+          b.createdAt.compareTo(a.createdAt),
+    ),
+  );
+
+  List<BillSummary> get billList => <BillSummary>[
+    for (final Bill bill in _bills.values)
+      BillSummary(
+        id: bill.id,
+        outletName: bill.outletName,
+        soldAt: bill.soldAt,
+        totalPaise: bill.totalPaise,
+        items: bill.lines.fold<double>(
+          0,
+          (double sum, BillLine line) => sum + line.qty,
+        ),
+        paymentMethod: bill.paymentMethod,
+      ),
+  ]..sort((BillSummary a, BillSummary b) => b.soldAt.compareTo(a.soldAt));
+
+  List<Member> get teamList => List<Member>.unmodifiable(_team);
+
+  List<JoinRequest> get pendingJoins => _joins
+      .where((JoinRequest join) => join.status == RequestStatus.pending)
+      .toList();
+
+  List<ChangeRequest> get pendingChanges => _changes
+      .where((ChangeRequest change) => change.status == RequestStatus.pending)
+      .toList();
+
+  List<BusinessKey> get keyList =>
+      _keys.where((BusinessKey key) => !key.revoked).toList();
+
+  List<PriceChange> get priceChangeList => List<PriceChange>.unmodifiable(
+    _priceChanges..sort(
+      (PriceChange a, PriceChange b) => b.changedAt.compareTo(a.changedAt),
+    ),
+  );
+
+  // --- reads ----------------------------------------------------------------
+
+  @override
+  Future<List<Product>> products(String businessId) async => catalogue;
+
+  @override
+  Future<List<Outlet>> outlets(String businessId) async => outletList;
+
+  @override
+  Future<List<StockLevel>> stockLevels(String businessId) async => stockList;
+
+  @override
+  Future<List<StockMovement>> stockMovements(String productId) async =>
+      movementsOf(productId);
+
+  @override
+  Future<Set<String>> stockedProductIds({
+    required String businessId,
+    String? outletId,
+  }) async => stockedIdSet;
+
+  @override
+  Future<List<StockLedgerEntry>> stockLedger({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+  }) async => ledgerList
+      .where(
+        (StockLedgerEntry entry) =>
+            !entry.createdAt.isBefore(since) && entry.createdAt.isBefore(until),
+      )
+      .toList();
+
+  @override
+  Future<List<Member>> team(String businessId) async => teamList;
+
+  @override
+  Future<List<JoinRequest>> joinRequests(String businessId) async =>
+      pendingJoins;
+
+  @override
+  Future<List<JoinRequest>> myJoinRequests() async => const <JoinRequest>[];
+
+  @override
+  Future<List<ChangeRequest>> changeRequests(
+    String businessId, {
+    String? requestedBy,
+  }) async => requestedBy == null
+      ? pendingChanges
+      : _changes
+            .where((ChangeRequest change) => change.requestedBy == requestedBy)
+            .toList();
+
+  @override
+  Future<List<BusinessKey>> businessKeys(String businessId) async => keyList;
+
+  @override
+  Future<List<LeaveRequest>> leaveRequests(String businessId) async =>
+      const <LeaveRequest>[];
+
+  @override
+  Future<List<BillSummary>> billHistory({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+    int limit = 100,
+  }) async => billList
+      .where(
+        (BillSummary bill) =>
+            !bill.soldAt.isBefore(since) && bill.soldAt.isBefore(until),
+      )
+      .take(limit)
+      .toList();
+
+  @override
+  Future<Bill> bill(String saleId) async =>
+      _bills[saleId] ??
+      (throw const TenancyFailure('That sale is not in this shop.'));
+
+  @override
+  Future<List<PriceChange>> priceChanges({
+    required String businessId,
+    required DateTime since,
+    required DateTime until,
+  }) async => priceChangeList
+      .where(
+        (PriceChange change) =>
+            !change.changedAt.isBefore(since) &&
+            change.changedAt.isBefore(until),
+      )
+      .toList();
+
+  @override
+  Future<Map<String, DateTime>> lastSold(String businessId) async =>
+      <String, DateTime>{..._lastSold};
+
+  @override
+  Future<bool> amIPlatformAdmin() async => false;
+
+  // --- catalogue ------------------------------------------------------------
+
+  @override
+  Future<String> createProduct({
+    required String businessId,
+    required ProductDraft draft,
+  }) async {
+    final Product product = Product(
+      id: 'p-${_next++}',
+      businessId: businessId,
+      name: draft.name,
+      barcode: draft.barcode,
+      category: draft.category,
+      unit: draft.unit,
+      costPaise: draft.costPaise,
+      pricePaise: draft.pricePaise,
+      reorderPoint: draft.reorderPoint,
+      active: true,
+      createdAt: DateTime.now(),
+    );
+    _catalogue.add(product);
+    return product.id;
+  }
+
+  @override
+  Future<void> updateProduct(String productId, ProductDraft draft) async {
+    final int index = _indexOf(productId);
+    _catalogue[index] = Product(
+      id: productId,
+      businessId: _catalogue[index].businessId,
+      name: draft.name,
+      barcode: draft.barcode,
+      category: draft.category,
+      unit: draft.unit,
+      costPaise: draft.costPaise,
+      pricePaise: draft.pricePaise,
+      reorderPoint: draft.reorderPoint,
+      active: _catalogue[index].active,
+      createdAt: _catalogue[index].createdAt,
+    );
+  }
+
+  @override
+  Future<void> deactivateProduct(String productId) async {
+    final int index = _indexOf(productId);
+    final Product old = _catalogue[index];
+    _catalogue[index] = Product(
+      id: old.id,
+      businessId: old.businessId,
+      name: old.name,
+      barcode: old.barcode,
+      category: old.category,
+      unit: old.unit,
+      costPaise: old.costPaise,
+      pricePaise: old.pricePaise,
+      reorderPoint: old.reorderPoint,
+      active: false,
+      createdAt: old.createdAt,
+    );
+  }
+
+  @override
+  Future<int> bulkUpdatePrices({
+    required String businessId,
+    required int percent,
+    int roundToPaise = 100,
+    String? category,
+  }) async {
+    int moved = 0;
+    final DateTime now = DateTime.now();
+    for (int index = 0; index < _catalogue.length; index++) {
+      final Product product = _catalogue[index];
+      if (!product.active) continue;
+      if (category != null && product.category != category) continue;
+      final int raw = (product.pricePaise * (100 + percent) / 100).round();
+      final int price = roundToPaise <= 1
+          ? raw
+          : (raw / roundToPaise).round() * roundToPaise;
+      if (price == product.pricePaise) continue;
+      _catalogue[index] = Product(
+        id: product.id,
+        businessId: product.businessId,
+        name: product.name,
+        barcode: product.barcode,
+        category: product.category,
+        unit: product.unit,
+        costPaise: product.costPaise,
+        pricePaise: price,
+        reorderPoint: product.reorderPoint,
+        active: product.active,
+        createdAt: product.createdAt,
+      );
+      _priceChanges.insert(
+        0,
+        PriceChange(
+          id: 'pc-${_next++}',
+          productName: product.name,
+          oldPricePaise: product.pricePaise,
+          newPricePaise: price,
+          oldCostPaise: product.costPaise,
+          newCostPaise: product.costPaise,
+          changedAt: now,
+          actorName: demoSession.fullName,
+        ),
+      );
+      moved++;
+    }
+    return moved;
+  }
+
+  @override
+  Future<String> requestProductChange({
+    required String businessId,
+    required ChangeKind kind,
+    String? productId,
+    ProductDraft? draft,
+    OpeningStock? openingStock,
+  }) async {
+    final String id = 'cr-${_next++}';
+    _changes.add(
+      ChangeRequest(
+        id: id,
+        businessId: businessId,
+        productId: productId,
+        kind: kind,
+        payload: <String, Object?>{
+          ...?draft?.toRow(),
+          ...?openingStock?.toRow(),
+        },
+        requestedBy: demoSession.account.id,
+        requesterName: demoSession.fullName,
+        status: RequestStatus.pending,
+        requestedAt: DateTime.now(),
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> decideChange(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) async {
+    final int index = _changes.indexWhere(
+      (ChangeRequest change) => change.id == requestId,
+    );
+    if (index < 0) return;
+    final ChangeRequest request = _changes[index];
+    if (approve) _applyChange(request);
+    _changes[index] = ChangeRequest(
+      id: request.id,
+      businessId: request.businessId,
+      productId: request.productId,
+      kind: request.kind,
+      payload: request.payload,
+      requestedBy: request.requestedBy,
+      requesterName: request.requesterName,
+      status: RequestStatus.fromDecision(approve: approve),
+      requestedAt: request.requestedAt,
+      note: note ?? request.note,
+    );
+  }
+
+  @override
+  Future<ImportOutcome> importCatalogue({
+    required String businessId,
+    required List<Map<String, Object?>> rows,
+  }) async {
+    int created = 0;
+    int updated = 0;
+    int movements = 0;
+    final DateTime now = DateTime.now();
+    for (final Map<String, Object?> row in rows) {
+      final String name = (row['name'] as String? ?? '').trim();
+      if (name.isEmpty) continue;
+      final String? productId = row['product_id'] as String?;
+      final int index = productId == null
+          ? -1
+          : _catalogue.indexWhere((Product p) => p.id == productId);
+      final Product product = Product(
+        id: index < 0 ? 'p-${_next++}' : _catalogue[index].id,
+        businessId: businessId,
+        name: name,
+        barcode: row['barcode'] as String?,
+        category: row['category'] as String?,
+        unit: row['unit'] as String? ?? 'pc',
+        costPaise: _paise(row['cost_paise']),
+        pricePaise: _paise(row['price_paise']),
+        reorderPoint: _decimal(row['reorder_point']),
+        active: true,
+        createdAt: index < 0 ? now : _catalogue[index].createdAt,
+      );
+      if (index < 0) {
+        _catalogue.add(product);
+        created++;
+      } else {
+        _catalogue[index] = product;
+        updated++;
+      }
+      final double opening = _decimal(row['opening_qty']);
+      final String? outletId = row['outlet_id'] as String?;
+      if (opening > 0 && outletId != null) {
+        _move(
+          product: product,
+          outletId: outletId,
+          kind: 'purchase',
+          qty: opening,
+          at: now,
+          note: 'Opening stock from a file',
+        );
+        movements++;
+      }
+    }
+    return ImportOutcome(
+      created: created,
+      updated: updated,
+      movements: movements,
+    );
+  }
+
+  // --- outlets and stock ----------------------------------------------------
+
+  @override
+  Future<void> addOutlet({
+    required String businessId,
+    required String name,
+    String? address,
+  }) async {
+    _outlets.add(
+      Outlet(
+        id: 'o-${_next++}',
+        businessId: businessId,
+        name: name,
+        address: address,
+        active: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> updateOutlet(
+    String outletId, {
+    required String name,
+    String? address,
+    required bool active,
+  }) async {
+    final int index = _outlets.indexWhere((Outlet o) => o.id == outletId);
+    if (index < 0) return;
+    _outlets[index] = Outlet(
+      id: outletId,
+      businessId: _outlets[index].businessId,
+      name: name,
+      address: address,
+      active: active,
+    );
+  }
+
+  @override
+  Future<void> transferStock({
+    required String productId,
+    required String fromOutlet,
+    required String toOutlet,
+    required double qty,
+    String? note,
+  }) async {
+    final DateTime now = DateTime.now();
+    _move(
+      product: _productById(productId),
+      outletId: fromOutlet,
+      kind: 'transfer_out',
+      qty: -qty,
+      at: now,
+      note: note,
+    );
+    _move(
+      product: _productById(productId),
+      outletId: toOutlet,
+      kind: 'transfer_in',
+      qty: qty,
+      at: now,
+      note: note,
+    );
+  }
+
+  @override
+  Future<void> recordStock({
+    required String businessId,
+    required String outletId,
+    required String productId,
+    required String kind,
+    required double qty,
+    int? costPaise,
+    String? note,
+  }) async {
+    _move(
+      product: _productById(productId),
+      outletId: outletId,
+      kind: kind,
+      qty: qty,
+      at: DateTime.now(),
+      note: note,
+    );
+  }
+
+  @override
+  Future<void> recordSale({
+    required String businessId,
+    required String outletId,
+    required List<SaleLineDraft> lines,
+    String? paymentMethod,
+  }) async {
+    final DateTime now = DateTime.now();
+    final List<BillLine> billLines = <BillLine>[];
+    int total = 0;
+    for (final SaleLineDraft line in lines) {
+      final Product product = _productById(line.productId);
+      billLines.add(
+        BillLine(
+          productName: product.name,
+          unit: product.unit,
+          qty: line.qty,
+          unitPricePaise: line.unitPricePaise,
+          unitCostPaise: product.costPaise,
+        ),
+      );
+      total += (line.unitPricePaise * line.qty).round();
+      _move(
+        product: product,
+        outletId: outletId,
+        kind: 'sale',
+        qty: -line.qty,
+        at: now,
+      );
+    }
+    final String id = 'sale-${1000 + _next++}';
+    _bills[id] = Bill(
+      id: id,
+      outletId: outletId,
+      outletName: _outletById(outletId).name,
+      soldAt: now,
+      totalPaise: total,
+      paymentMethod: paymentMethod,
+      lines: billLines,
+    );
+  }
+
+  // --- people and membership ------------------------------------------------
+
+  @override
+  Future<String> createKey(String businessId, BusinessRole role) async {
+    final DateTime now = DateTime.now();
+    final String code = 'GS-${role.name.toUpperCase()}-${100 + _next++}';
+    _keys.insert(
+      0,
+      BusinessKey(
+        id: 'k-${_next++}',
+        code: code,
+        role: role,
+        createdAt: now,
+        expiresAt: now.add(const Duration(days: 7)),
+        revoked: false,
+      ),
+    );
+    return code;
+  }
+
+  @override
+  Future<void> revokeKey(String keyId) async {
+    final int index = _keys.indexWhere((BusinessKey key) => key.id == keyId);
+    if (index < 0) return;
+    final BusinessKey key = _keys[index];
+    _keys[index] = BusinessKey(
+      id: key.id,
+      code: key.code,
+      role: key.role,
+      createdAt: key.createdAt,
+      expiresAt: key.expiresAt,
+      revoked: true,
+    );
+  }
+
+  @override
+  Future<void> decideJoin(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) async {
+    final int index = _joins.indexWhere(
+      (JoinRequest join) => join.id == requestId,
+    );
+    if (index < 0) return;
+    final JoinRequest request = _joins.removeAt(index);
+    if (!approve) return;
+    _team.add(
+      Member(
+        membershipId: 'm-${_next++}',
+        userId: request.userId,
+        fullName: request.memberName,
+        role: request.role,
+        active: true,
+        joinedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> setMemberActive(String membershipId, bool active) async {
+    final int index = _team.indexWhere(
+      (Member member) => member.membershipId == membershipId,
+    );
+    if (index < 0) return;
+    final Member member = _team[index];
+    _team[index] = Member(
+      membershipId: member.membershipId,
+      userId: member.userId,
+      fullName: member.fullName,
+      role: member.role,
+      active: active,
+      joinedAt: member.joinedAt,
+    );
+  }
+
+  @override
+  Future<void> requestLeave(String businessId) async {}
+
+  @override
+  Future<void> deleteBusiness(String businessId) async {}
+
+  @override
+  Future<void> decideLeave(
+    String requestId, {
+    required bool approve,
+    String? note,
+  }) async {}
+
+  // --- internals ------------------------------------------------------------
+
+  /// Applies an approved change to the catalogue.
+  void _applyChange(ChangeRequest request) {
+    switch (request.kind) {
+      case ChangeKind.add:
+        final Map<String, Object?> payload = request.payload;
+        final String name = (payload['name'] as String? ?? '').trim();
+        if (name.isEmpty) return;
+        _catalogue.add(
+          Product(
+            id: 'p-${_next++}',
+            businessId: request.businessId,
+            name: name,
+            unit: payload['unit'] as String? ?? 'pc',
+            costPaise: _paise(payload['cost_paise']),
+            pricePaise: _paise(payload['price_paise']),
+            reorderPoint: _decimal(payload['reorder_point']),
+            active: true,
+            createdAt: DateTime.now(),
+          ),
+        );
+      case ChangeKind.edit:
+        final String? productId = request.productId;
+        if (productId == null) return;
+        final int index = _catalogue.indexWhere(
+          (Product product) => product.id == productId,
+        );
+        if (index < 0) return;
+        final Map<String, Object?> payload = request.payload;
+        final Product old = _catalogue[index];
+        _catalogue[index] = Product(
+          id: old.id,
+          businessId: old.businessId,
+          name: payload['name'] as String? ?? old.name,
+          barcode: payload['barcode'] as String? ?? old.barcode,
+          category: payload['category'] as String? ?? old.category,
+          unit: payload['unit'] as String? ?? old.unit,
+          costPaise: _paise(payload['cost_paise'], old.costPaise),
+          pricePaise: _paise(payload['price_paise'], old.pricePaise),
+          reorderPoint: _decimal(payload['reorder_point'], old.reorderPoint),
+          active: old.active,
+          createdAt: old.createdAt,
+        );
+      case ChangeKind.delete:
+        final String? productId = request.productId;
+        if (productId != null) deactivateProduct(productId);
+    }
+  }
+
+  /// Writes one signed movement, which is the only thing stock is made of.
+  void _move({
+    required Product product,
+    required String outletId,
+    required String kind,
+    required double qty,
+    required DateTime at,
+    String? note,
+  }) {
+    final double before = _onHand(product.id, outletId);
+    _movements.add(
+      StockMovement(
+        id: 'mv-${_next++}',
+        productId: product.id,
+        outletId: outletId,
+        kind: kind,
+        qty: qty,
+        createdAt: at,
+        note: note,
+      ),
+    );
+    _stock.removeWhere(
+      (StockLevel level) =>
+          level.productId == product.id && level.outletId == outletId,
+    );
+    _stock.add(
+      StockLevel(productId: product.id, outletId: outletId, qty: before + qty),
+    );
+    _ledger.add(
+      StockLedgerEntry(
+        id: 'l-${_next++}',
+        productName: product.name,
+        unit: product.unit,
+        outletId: outletId,
+        outletName: _outletById(outletId).name,
+        kind: kind,
+        qty: qty,
+        createdAt: at,
+        actorName: demoSession.fullName,
+        note: note,
+      ),
+    );
+    _stocked.add(product.id);
+  }
+
+  double _onHand(String productId, String outletId) => _stock
+      .where(
+        (StockLevel level) =>
+            level.productId == productId && level.outletId == outletId,
+      )
+      .fold<double>(0, (double sum, StockLevel level) => sum + level.qty);
+
+  int _indexOf(String productId) {
+    final int index = _catalogue.indexWhere(
+      (Product product) => product.id == productId,
+    );
+    if (index < 0) {
+      throw const TenancyFailure('That product is not in this shop.');
+    }
+    return index;
+  }
+
+  Product _productById(String productId) => _catalogue[_indexOf(productId)];
+
+  Outlet _outletById(String outletId) => _outlets.firstWhere(
+    (Outlet outlet) => outlet.id == outletId,
+    orElse: () =>
+        throw const TenancyFailure('That outlet is not in this shop.'),
+  );
+
+  static int _byProductName(Product a, Product b) => a.name.compareTo(b.name);
+
+  static int _byOutletName(Outlet a, Outlet b) => a.name.compareTo(b.name);
+
+  static double _decimal(Object? raw, [double fallback = 0]) =>
+      raw is num ? raw.toDouble() : fallback;
+
+  static int _paise(Object? raw, [int fallback = 0]) =>
+      raw is num ? raw.round() : fallback;
+}

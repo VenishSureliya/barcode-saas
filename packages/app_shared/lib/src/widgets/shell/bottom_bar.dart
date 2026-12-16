@@ -78,7 +78,7 @@ class _Tab extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),

@@ -115,6 +115,7 @@ class AppChrome extends StatelessWidget {
     final List<NavDestination> destinations = destinationsFor(role);
     final GoRouterState state = GoRouterState.of(context);
     final NavSection selected = AppPath.sectionOf(state.uri.path);
+    final String title = AppPath.titleOf(state.uri.path);
 
     void select(NavSection section) {
       context.go(AppPath.roots[section] ?? AppPath.dashboard);
@@ -149,6 +150,7 @@ class AppChrome extends StatelessWidget {
                       child: Column(
                         children: <Widget>[
                           TopBar(
+                            title: title,
                             session: session,
                             member: member,
                             onOpenApprovals: () => select(NavSection.team),
@@ -165,6 +167,7 @@ class AppChrome extends StatelessWidget {
                 children: <Widget>[
                   TopBar(
                     compact: true,
+                    title: title,
                     session: session,
                     member: member,
                     onOpenApprovals: () => select(NavSection.team),

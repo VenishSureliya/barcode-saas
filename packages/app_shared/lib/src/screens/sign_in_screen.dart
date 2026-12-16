@@ -7,6 +7,7 @@ import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../auth/linked_accounts.dart';
 import '../auth/session.dart';
+import '../feedback.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_surface.dart';
@@ -88,8 +89,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (_adding && mounted) {
         ref.read(addAccountProvider.notifier).cancel();
       }
-    } on AuthFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

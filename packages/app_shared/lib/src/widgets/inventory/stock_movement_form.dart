@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../feedback.dart';
 import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
-import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_surface.dart';
@@ -27,10 +27,6 @@ class StockMovementPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageScaffold(
       leading: const AppBackButton(),
-      title: 'Stock for ${product.name}',
-      subtitle:
-          'Stock is counted outlet by outlet. Every change is kept in the '
-          'history.',
       children: <Widget>[StockMovementForm(product: product)],
     );
   }
@@ -135,10 +131,11 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
         description:
             '${_movement.label} ${formatQty(qty)} ${widget.product.unit} of '
             '${widget.product.name}.',
+        tone: AppToastTone.success,
       );
       context.go(AppPath.product(widget.product.id));
-    } on TenancyFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -182,6 +179,16 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Text(
+            widget.product.name,
+            style: theme.cardTitle.copyWith(fontSize: 18),
+          ),
+          Text(
+            'Stock is counted outlet by outlet. Every change is kept in the '
+            'history.',
+            style: theme.tiny,
+          ),
+          const SizedBox(height: Space.lg),
           OutletChoice(
             outlets: outlets,
             selectedId: outletId,

@@ -17,48 +17,55 @@ void main() {
   trimIconFonts();
   // The link that was opened, read before the app starts (see `main.dart`).
   final String startupLocation = Uri.base.path;
+  // The preview has no backend: this shop answers every call in memory, so a
+  // save really lands and its confirmation is telling the truth.
+  final DemoStore store = DemoStore(
+    joins: <JoinRequest>[
+      JoinRequest(
+        id: 'j1',
+        businessId: demoBusinessId,
+        userId: '00000000-0000-0000-0000-0000000000e1',
+        memberName: 'Rohan Mehta',
+        role: BusinessRole.employee,
+        status: RequestStatus.pending,
+        requestedAt: DateTime(2026, 12, 7, 9, 20),
+      ),
+    ],
+    changes: <ChangeRequest>[
+      ChangeRequest(
+        id: 'r1',
+        businessId: demoBusinessId,
+        kind: ChangeKind.add,
+        payload: const <String, Object?>{
+          'name': 'Paper Cups',
+          'unit': 'kg',
+          'opening_qty': 4,
+          'opening_outlet': demoSecondOutletId,
+        },
+        requestedBy: '00000000-0000-0000-0000-0000000000e1',
+        requesterName: 'Asha Patel',
+        status: RequestStatus.pending,
+        requestedAt: DateTime(2026, 12, 7, 10, 5),
+      ),
+      ChangeRequest(
+        id: 'r2',
+        businessId: demoBusinessId,
+        kind: ChangeKind.edit,
+        payload: const <String, Object?>{'name': 'Solstice Desk Lamp'},
+        requestedBy: '00000000-0000-0000-0000-0000000000e1',
+        requesterName: 'Asha Patel',
+        status: RequestStatus.pending,
+        requestedAt: DateTime(2026, 12, 7, 10, 40),
+        productId: 'p2',
+      ),
+    ],
+  );
+
   runApp(
     signedInApp(
       _Preview(startupLocation: startupLocation),
-      joins: <JoinRequest>[
-        JoinRequest(
-          id: 'j1',
-          businessId: demoBusinessId,
-          userId: '00000000-0000-0000-0000-0000000000e1',
-          memberName: 'Rohan Mehta',
-          role: BusinessRole.employee,
-          status: RequestStatus.pending,
-          requestedAt: DateTime(2026, 12, 7, 9, 20),
-        ),
-      ],
-      changes: <ChangeRequest>[
-        ChangeRequest(
-          id: 'r1',
-          businessId: demoBusinessId,
-          kind: ChangeKind.add,
-          payload: const <String, Object?>{
-            'name': 'Paper Cups',
-            'unit': 'kg',
-            'opening_qty': 4,
-            'opening_outlet': demoSecondOutletId,
-          },
-          requestedBy: '00000000-0000-0000-0000-0000000000e1',
-          requesterName: 'Asha Patel',
-          status: RequestStatus.pending,
-          requestedAt: DateTime(2026, 12, 7, 10, 5),
-        ),
-        ChangeRequest(
-          id: 'r2',
-          businessId: demoBusinessId,
-          kind: ChangeKind.edit,
-          payload: const <String, Object?>{'name': 'Solstice Desk Lamp'},
-          requestedBy: '00000000-0000-0000-0000-0000000000e1',
-          requesterName: 'Asha Patel',
-          status: RequestStatus.pending,
-          requestedAt: DateTime(2026, 12, 7, 10, 40),
-          productId: 'p2',
-        ),
-      ],
+      store: store,
+      repository: store,
     ),
   );
 }

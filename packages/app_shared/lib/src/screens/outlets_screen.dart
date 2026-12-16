@@ -4,12 +4,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
+import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
@@ -36,11 +38,6 @@ class OutletsScreen extends ConsumerWidget {
         () => ref.read(outletsProvider.future),
         () => ref.read(stockLevelsProvider.future),
       ]),
-      title: 'Outlets',
-      subtitle:
-          'Each outlet holds its own stock and takes its own sales. Prices are '
-          'business-wide.',
-      eyebrow: owner ? 'Owner' : 'Read only',
       actions: <Widget>[
         if (owner)
           ShadButton(
@@ -387,9 +384,18 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
       }
 
       refreshBusiness(ref);
-      if (mounted) Navigator.of(context).pop();
-    } on TenancyFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: widget.outlet == null ? 'Outlet added' : 'Outlet saved',
+        description: widget.outlet == null
+            ? '$name is ready for stock and sales.'
+            : '$name is updated.',
+        tone: AppToastTone.success,
+      );
+      Navigator.of(context).pop();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -540,9 +546,18 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
             note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           );
       refreshBusiness(ref);
-      if (mounted) Navigator.of(context).pop();
-    } on TenancyFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'Stock moved',
+        description:
+            '${formatQty(qty)} ${_product!.unit} of ${_product!.name} went to '
+            'the other outlet.',
+        tone: AppToastTone.success,
+      );
+      Navigator.of(context).pop();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

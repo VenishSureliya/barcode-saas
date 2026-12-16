@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../labels/label_sheet_preview.dart';
 import '../labels/label_sheets.dart';
 import '../tenancy/tenancy_providers.dart';
@@ -59,10 +60,6 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
 
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
-      title: 'Barcode labels',
-      subtitle:
-          'An A4 sheet you can print or save. Products that never reached a '
-          'shelf are left out.',
       actions: <Widget>[
         ShadButton(
           height: 48,
@@ -181,8 +178,8 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
       showAppToast(
         context,
         title: 'The sheet was not exported',
-        description: '$error',
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);

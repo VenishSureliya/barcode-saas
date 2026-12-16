@@ -4,20 +4,38 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme/app_theme.dart';
 import 'app_surface.dart';
 
+/// What a toast is telling the person.
+///
+/// The tone is not decoration: it says whether the thing they asked for
+/// happened. Blue is the app's voice, the same blue used for a live control;
+/// red is reserved for a refusal, and never used to celebrate anything.
+enum AppToastTone { info, success, error }
+
 /// Shows a toast in the app's squircle surface.
 ///
 /// [ShadToast] paints its own [BoxDecoration], so its background is made
 /// transparent here and the surface is painted by [AppSurface] inside it. The
 /// message, the close control and the padding come from one place, so every
 /// toast in the app is the same shape.
+///
+/// A confirmation is only useful if the person is looking when it appears, so
+/// a refusal stays a little longer than a success and both stay longer than a
+/// passing note.
 void showAppToast(
   BuildContext context, {
   required String title,
   String? description,
-  bool destructive = false,
+  AppToastTone tone = AppToastTone.info,
 }) {
+  final bool error = tone == AppToastTone.error;
+  final double width = MediaQuery.sizeOf(context).width;
+
   ShadToaster.of(context).show(
     ShadToast(
+      // A phone reads the bottom edge; a desktop keeps the corner out of the
+      // way of the page.
+      alignment: width < 640 ? Alignment.bottomCenter : Alignment.bottomRight,
+      duration: error ? const Duration(seconds: 7) : const Duration(seconds: 4),
       // The wrapper paints the surface, so the toast's own chrome steps aside.
       padding: EdgeInsets.zero,
       backgroundColor: const Color(0x00000000),
@@ -25,11 +43,7 @@ void showAppToast(
       radius: BorderRadius.zero,
       shadows: const <BoxShadow>[],
       closeIcon: const SizedBox.shrink(),
-      title: _ToastSurface(
-        title: title,
-        description: description,
-        destructive: destructive,
-      ),
+      title: _ToastSurface(title: title, description: description, tone: tone),
     ),
   );
 }
@@ -38,61 +52,89 @@ class _ToastSurface extends StatelessWidget {
   const _ToastSurface({
     required this.title,
     this.description,
-    required this.destructive,
+    required this.tone,
   });
 
   final String title;
   final String? description;
-  final bool destructive;
+  final AppToastTone tone;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Color surface = destructive
-        ? theme.colorScheme.destructive
-        : theme.colorScheme.card;
-    final Color foreground = destructive
-        ? theme.colorScheme.destructiveForeground
-        : theme.fg;
+    final ShadColorScheme scheme = theme.colorScheme;
+    final bool error = tone == AppToastTone.error;
 
-    return AppSurface(
-      color: surface,
-      borderColor: destructive
-          ? foreground.withValues(alpha: .25)
-          : theme.colorScheme.border,
-      padding: const EdgeInsets.fromLTRB(
-        Space.xl,
-        Space.lg,
-        Space.sm,
-        Space.lg,
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: theme.bodyStrong.copyWith(color: foreground),
-                ),
-                if (description case final String text)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: Text(
-                      text,
-                      style: theme.tiny.copyWith(
-                        color: foreground.withValues(alpha: .9),
-                      ),
-                    ),
+    final Color accent = error ? scheme.destructive : scheme.primary;
+    final Color foreground = error ? scheme.destructiveForeground : theme.fg;
+
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: AppSurface(
+        color: error ? scheme.destructive : scheme.card,
+        borderColor: error ? foreground.withValues(alpha: .25) : scheme.border,
+        clip: true,
+        padding: EdgeInsets.zero,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // The tone's one mark: a rule down the edge, the same stroke the
+              // rest of the app uses to lead a block.
+              Container(width: 3, color: accent),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.lg,
+                    Space.md,
+                    Space.sm,
+                    Space.md,
                   ),
-              ],
-            ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        switch (tone) {
+                          AppToastTone.success => LucideIcons.circleCheck,
+                          AppToastTone.error => LucideIcons.circleAlert,
+                          AppToastTone.info => LucideIcons.circleHelp,
+                        },
+                        size: 17,
+                        color: accent,
+                      ),
+                      const SizedBox(width: Space.sm),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              title,
+                              style: theme.bodyStrong.copyWith(
+                                color: foreground,
+                              ),
+                            ),
+                            if (description case final String text)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  text,
+                                  style: theme.tiny.copyWith(
+                                    color: foreground.withValues(alpha: .9),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      _ToastClose(foreground: foreground),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: Space.xs),
-          _ToastClose(foreground: foreground),
-        ],
+        ),
       ),
     );
   }
@@ -109,8 +151,8 @@ class _ToastClose extends StatelessWidget {
       child: Semantics(
         label: 'Dismiss',
         child: ShadIconButton.ghost(
-          width: 48,
-          height: 48,
+          width: 40,
+          height: 40,
           icon: Icon(LucideIcons.x, size: 16, color: foreground),
           onPressed: () => ShadToaster.of(context).hide(),
         ),

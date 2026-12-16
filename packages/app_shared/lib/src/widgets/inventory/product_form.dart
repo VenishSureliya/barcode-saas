@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../feedback.dart';
 import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
@@ -27,14 +28,8 @@ class ProductFormPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool creating = product == null;
-
     return PageScaffold(
       leading: const AppBackButton(),
-      title: creating ? 'Add a product' : 'Edit product',
-      subtitle:
-          'One price for every outlet. Stock is counted outlet by outlet, so '
-          'the opening count asks where the goods are.',
       children: <Widget>[ProductForm(product: product)],
     );
   }
@@ -213,6 +208,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
                   ? '$name is in the catalogue.'
                   : '$name is updated.'
             : 'An owner will decide on $name.',
+        tone: AppToastTone.success,
       );
       // A new product has no page of its own yet, so saving returns to the
       // catalogue; an edit returns to the product it changed.
@@ -221,13 +217,14 @@ class _ProductFormState extends ConsumerState<ProductForm> {
             ? AppPath.inventory
             : AppPath.product(widget.product!.id),
       );
-    } on TenancyFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
+      final String message = failureMessage(error);
       setState(
         () => _error = _createdProductId == null
-            ? failure.message
+            ? message
             : 'The product is saved, but its stock was not recorded: '
-                  '${failure.message} Save again to retry the stock.',
+                  '$message Save again to retry the stock.',
       );
     } finally {
       if (mounted) setState(() => _busy = false);

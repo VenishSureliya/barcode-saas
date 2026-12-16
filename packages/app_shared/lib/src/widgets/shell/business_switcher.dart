@@ -9,14 +9,14 @@ import '../../theme/motion.dart';
 import '../ui/app_dialog.dart';
 import '../ui/app_pressable.dart';
 
-/// The business in view, and the list of the others.
+/// The business in view, as a control.
 ///
-/// One login may hold a place in several businesses, so the name here is a
-/// control rather than a subtitle: a single tap swaps the tenant the whole app
-/// is reading from. With one business it is still drawn, because it tells the
-/// person which business they are in.
-class BusinessSwitcher extends ConsumerWidget {
-  const BusinessSwitcher({
+/// One login may hold a place in several businesses, so the name under the
+/// wordmark is the place a tenant is chosen: a tap opens the list, and choosing
+/// one swaps what the whole app is reading from. It sits in the rail rather than
+/// in the top bar, which now carries the page's name instead.
+class BusinessNameButton extends ConsumerWidget {
+  const BusinessNameButton({
     required this.session,
     required this.current,
     super.key,
@@ -29,11 +29,11 @@ class BusinessSwitcher extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final bool multiple = session.memberships.length > 1;
 
     return AppPressable(
-      onTap: () => _open(context, ref),
-      label: multiple
+      onTap: () =>
+          showBusinessDialog(context, session: session, current: current),
+      label: session.memberships.length > 1
           ? 'Business, ${current.businessName}. Switch business'
           : 'Business, ${current.businessName}',
       excludeSemantics: true,
@@ -41,66 +41,67 @@ class BusinessSwitcher extends ConsumerWidget {
         return AnimatedContainer(
           duration: Motion.of(context, Motion.fast),
           curve: Motion.standard,
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.sm,
-            vertical: Space.xs,
-          ),
+          constraints: const BoxConstraints(minHeight: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
-              width: 2,
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(LucideIcons.store, size: 15, color: scheme.mutedForeground),
-              const SizedBox(width: Space.sm),
               Flexible(
                 child: Text(
                   current.businessName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.bodyStrong,
+                  style: theme.tiny.copyWith(
+                    color: state.hovered ? scheme.foreground : null,
+                  ),
                 ),
               ),
-              if (multiple) ...<Widget>[
-                const SizedBox(width: Space.xs),
-                Icon(
-                  LucideIcons.chevronsUpDown,
-                  size: 15,
-                  color: scheme.mutedForeground,
-                ),
-              ],
+              const SizedBox(width: Space.xs),
+              Icon(
+                LucideIcons.chevronsUpDown,
+                size: 13,
+                color: state.hovered
+                    ? scheme.foreground
+                    : scheme.mutedForeground,
+              ),
             ],
           ),
         );
       },
     );
   }
+}
 
-  Future<void> _open(BuildContext context, WidgetRef ref) {
-    return showShadDialog<void>(
-      context: context,
-      builder: (BuildContext context) => AppDialog(
-        title: Semantics(header: true, child: const Text('Your businesses')),
-        description: const Text('Choose where you want to work.'),
-        maxWidth: 420,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (final Membership membership in session.memberships)
-              _BusinessRow(
-                membership: membership,
-                selected: membership.businessId == current.businessId,
-              ),
-          ],
-        ),
+/// The list of businesses this login can work in.
+Future<void> showBusinessDialog(
+  BuildContext context, {
+  required Session session,
+  required Membership current,
+}) {
+  return showShadDialog<void>(
+    context: context,
+    builder: (BuildContext context) => AppDialog(
+      title: Semantics(header: true, child: const Text('Your businesses')),
+      description: const Text('Choose where you want to work.'),
+      maxWidth: 420,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final Membership membership in session.memberships)
+            _BusinessRow(
+              membership: membership,
+              selected: membership.businessId == current.businessId,
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _BusinessRow extends ConsumerWidget {

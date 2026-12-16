@@ -2,11 +2,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../update/update_dialog.dart';
+import '../widgets/shell/business_switcher.dart';
 import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_toast.dart';
@@ -44,13 +46,13 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
     try {
       await ref.read(linkedAccountsProvider.notifier).activate(account);
       if (mounted) Navigator.of(context).pop();
-    } on AccountSwitchFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
       showAppToast(
         context,
         title: 'Not switched',
-        description: failure.message,
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -69,7 +71,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
         context,
         title: 'Still signed in',
         description: 'The device could not forget this account. Try again.',
-        destructive: true,
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -145,6 +147,18 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     : () => _switch(account),
               ),
           const SizedBox(height: Space.xs),
+          if (member != null && session.memberships.length > 1)
+            _ActionTile(
+              icon: LucideIcons.arrowRightLeft,
+              label: 'Switch business',
+              onTap: _busy
+                  ? null
+                  : () => showBusinessDialog(
+                      context,
+                      session: session,
+                      current: member,
+                    ),
+            ),
           _ActionTile(
             icon: LucideIcons.plus,
             label: 'Add another account',
@@ -257,7 +271,7 @@ class _AccountTile extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),
@@ -299,7 +313,7 @@ class _ActionTile extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),

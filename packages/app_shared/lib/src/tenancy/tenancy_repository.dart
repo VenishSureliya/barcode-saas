@@ -49,9 +49,18 @@ class DashboardData {
 /// Screens never build a Postgrest query. Each method either returns a domain
 /// object or a [TenancyFailure] whose message a person can act on.
 class TenancyRepository {
-  TenancyRepository(this._client);
+  TenancyRepository(SupabaseClient client) : _connection = client;
 
-  final SupabaseClient _client;
+  /// A stand-in that owns its own rows, for the local preview build.
+  ///
+  /// Nothing here opens a socket. A subclass overrides the calls it answers;
+  /// anything it forgets fails loudly instead of reaching for a connection
+  /// that does not exist.
+  TenancyRepository.memory() : _connection = null;
+
+  final SupabaseClient? _connection;
+
+  SupabaseClient get _client => _connection!;
 
   // --- reads -----------------------------------------------------------------
 

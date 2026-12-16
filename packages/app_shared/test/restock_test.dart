@@ -132,8 +132,13 @@ void main() {
     await tester.pumpWidget(_routed(AppPath.dashboard));
     await tester.pumpAndSettle();
 
-    // The panel is far down a long page.
-    await tester.scrollUntilVisible(find.text('Plan a restock'), 400);
+    // The panel is far down a long page. The page itself is the outer scroll
+    // view; a panel may hold one of its own.
+    await tester.scrollUntilVisible(
+      find.text('Plan a restock'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Plan a restock'));
     await tester.pumpAndSettle();
 

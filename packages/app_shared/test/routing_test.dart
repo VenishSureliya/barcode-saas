@@ -300,4 +300,26 @@ void main() {
     // A hint has to be an address, not whatever was in `extra`.
     expect(AppPath.backTarget(AppPath.newProduct, 42), AppPath.inventory);
   });
+
+  test('every page names itself in the bar', () {
+    // A tab says its own name.
+    expect(AppPath.titleOf(AppPath.dashboard), 'Dashboard');
+    expect(AppPath.titleOf(AppPath.sales), 'Sales');
+    expect(AppPath.titleOf(AppPath.inventory), 'Inventory');
+    expect(AppPath.titleOf(AppPath.reports), 'Reports');
+    expect(AppPath.titleOf(AppPath.team), 'Team');
+    expect(AppPath.titleOf(AppPath.outlets), 'Outlets');
+
+    // A page inside a tab says the kind of page it is; the record it shows is
+    // printed on the page itself.
+    expect(AppPath.titleOf(AppPath.product('p2')), 'Product');
+    expect(AppPath.titleOf(AppPath.editProduct('p2')), 'Edit product');
+    expect(AppPath.titleOf(AppPath.productStock('p2')), 'Stock');
+    expect(AppPath.titleOf(AppPath.bill('s1')), 'Bill');
+    expect(AppPath.titleOf(AppPath.salesHistory), 'Sales history');
+    expect(AppPath.titleOf(AppPath.newProduct), 'Add a product');
+
+    // An address nobody planned for still says something true.
+    expect(AppPath.titleOf('/no-such-page'), 'GStock');
+  });
 }

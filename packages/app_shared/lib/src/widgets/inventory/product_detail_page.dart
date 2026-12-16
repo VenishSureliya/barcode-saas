@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../feedback.dart';
 import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
-import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_dialog.dart';
@@ -47,13 +47,8 @@ class ProductDetailPage extends ConsumerWidget {
       stockMovementsProvider(current.id),
     );
 
-    final String subtitle = _subtitle(current);
-
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
-      title: current.name,
-      subtitle: subtitle,
-      eyebrow: current.active ? null : 'No longer sold',
       actions: current.active
           ? <Widget>[
               ShadButton.outline(
@@ -98,12 +93,6 @@ class ProductDetailPage extends ConsumerWidget {
         ),
       ],
     );
-  }
-
-  static String _subtitle(Product product) {
-    final String? category = product.category;
-    if (category != null && category.trim().isNotEmpty) return category;
-    return 'Price, stock and history in one place.';
   }
 
   Future<void> _remove(
@@ -167,15 +156,17 @@ class ProductDetailPage extends ConsumerWidget {
         description: owner
             ? '${product.name} is no longer sold. Its history stays.'
             : 'An owner will decide whether to remove ${product.name}.',
+        tone: AppToastTone.success,
       );
       // The product is gone, so the page that described it goes too.
       context.go(AppPath.inventory);
-    } on TenancyFailure catch (failure) {
+    } on Object catch (error) {
       if (!context.mounted) return;
       showAppToast(
         context,
         title: 'That did not work',
-        description: failure.message,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     }
   }
@@ -190,12 +181,34 @@ class _ProductSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final int margin = product.pricePaise - product.costPaise;
+    final String? category = product.category?.trim();
 
     return AppSurface(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      product.name,
+                      style: theme.cardTitle.copyWith(fontSize: 19),
+                    ),
+                    if (category != null && category.isNotEmpty)
+                      Text(category, style: theme.tiny),
+                  ],
+                ),
+              ),
+              if (!product.active) _InactiveChip(),
+            ],
+          ),
+          const SizedBox(height: Space.md),
           Wrap(
             spacing: Space.xl,
             runSpacing: Space.lg,
@@ -240,6 +253,24 @@ class _ProductSummary extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InactiveChip extends StatelessWidget {
+  const _InactiveChip();
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 3),
+      decoration: ShapeDecoration(
+        color: theme.colorScheme.muted,
+        shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+      ),
+      child: Text('No longer sold', style: theme.tiny),
     );
   }
 }

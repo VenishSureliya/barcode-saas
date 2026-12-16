@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/session.dart';
-import '../greeting.dart';
+import '../feedback.dart';
 import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
@@ -41,28 +41,16 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Session? session = ref.watch(sessionProvider).value;
     final Membership? member = ref.watch(currentMembershipProvider);
     final AsyncValue<DashboardData> data = ref.watch(dashboardProvider);
     final AsyncValue<StockAtList> atList = ref.watch(
       expectedStockRevenueProvider,
     );
-    final DateTime now = DateTime.now();
-    final String firstName = session == null
-        ? ''
-        : session.fullName.trim().split(RegExp(r'\s+')).first;
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(dashboardProvider.future),
       ]),
-      eyebrow: DateFormat('EEEE, d MMMM').format(now),
-      title: firstName.isEmpty
-          ? greetingFor(now)
-          : '${greetingFor(now)}, $firstName',
-      subtitle: member == null
-          ? null
-          : "Here's what's moving at ${member.businessName}.",
       children: <Widget>[
         AsyncContent<DashboardData>(
           value: data,
@@ -104,7 +92,7 @@ class _Content extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool wide = constraints.maxWidth >= 1000;
-        final double gap = wide ? Space.lg + 4 : Space.md;
+        final double gap = wide ? Space.xl : Space.lg;
 
         final Widget trend = _RevenuePanel(data: data, wide: wide);
         final Widget side = owner
@@ -478,14 +466,15 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
         description: approve
             ? '${request.memberName} can now work in this business.'
             : '${request.memberName} was not added.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
       showAppToast(
         context,
         title: 'The decision was not saved',
-        description: failure.message,
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy.remove(request.id));
@@ -507,14 +496,15 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
         description: approve
             ? 'The catalogue is updated for every outlet.'
             : 'The catalogue was left as it was.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
       showAppToast(
         context,
         title: 'The decision was not saved',
-        description: failure.message,
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy.remove(request.id));
@@ -560,7 +550,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
                 curve: Motion.standard,
                 color: state.hovered
                     ? theme.colorScheme.accent
-                    : const Color(0x00000000),
+                    : AppTheme.hidden(theme.colorScheme.accent),
                 padding: const EdgeInsets.symmetric(
                   horizontal: Space.lg,
                   vertical: Space.md,
@@ -773,7 +763,7 @@ class _ApprovalRow extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered
                 ? theme.colorScheme.accent
-                : const Color(0x00000000),
+                : AppTheme.hidden(theme.colorScheme.accent),
             shape: AppTheme.squircle(
               radius: const BorderRadius.all(Radius.circular(8)),
             ),

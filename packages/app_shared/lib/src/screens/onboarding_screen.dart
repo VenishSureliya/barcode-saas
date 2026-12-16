@@ -8,6 +8,7 @@ import '../auth/account_dialog.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../auth/session.dart';
+import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
@@ -309,8 +310,8 @@ class _CreateBusinessCardState extends ConsumerState<_CreateBusinessCard> {
                 : _outlet.text.trim(),
           );
       ref.invalidate(sessionProvider);
-    } on AuthFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -415,8 +416,8 @@ class _JoinCardState extends ConsumerState<_JoinCard> {
               'approve you.',
         );
       }
-    } on AuthFailure catch (failure) {
-      if (mounted) setState(() => _error = failure.message);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = failureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

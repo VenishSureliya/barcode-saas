@@ -14,7 +14,7 @@ void main() {
     await tester.tap(find.text('Inventory').last);
     await tester.pumpAndSettle();
     expect(find.text('Inventory'), findsWidgets);
-    expect(find.text('Owner · edits apply immediately'), findsOneWidget);
+    expect(find.text('Add product'), findsOneWidget);
 
     await tester.tap(find.text('Dashboard').last);
     await tester.pumpAndSettle();

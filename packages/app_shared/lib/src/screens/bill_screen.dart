@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/session.dart';
+import '../feedback.dart';
 import '../receipts/receipt_pdf.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
@@ -40,10 +41,6 @@ class _BillScreenState extends ConsumerState<BillScreen> {
 
     return PageScaffold(
       leading: const AppBackButton(label: 'Sales history'),
-      title: bill == null ? 'Sale' : 'Sale ${shortSaleId(bill.id)}',
-      subtitle:
-          'The prices, cost and total stored with the sale, not today’s '
-          'catalogue.',
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
@@ -92,8 +89,8 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         showAppToast(
           context,
           title: 'Could not open the receipt',
-          description: '$error',
-          destructive: true,
+          description: failureMessage(error),
+          tone: AppToastTone.error,
         );
       }
     } finally {

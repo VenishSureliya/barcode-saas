@@ -5,9 +5,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/account_dialog.dart';
 import '../auth/session.dart';
+import '../feedback.dart';
 import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
-import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/brand_mark.dart';
@@ -58,14 +58,15 @@ class _DeveloperConsoleScreenState
         description: approve
             ? '${request.memberName} left ${request.businessName}.'
             : '${request.memberName} stays in ${request.businessName}.',
+        tone: AppToastTone.success,
       );
-    } on TenancyFailure catch (failure) {
+    } on Object catch (error) {
       if (!mounted) return;
       showAppToast(
         context,
         title: 'The decision was not saved',
-        description: failure.message,
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     }
   }
@@ -234,7 +235,7 @@ class _HeaderButton extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),
@@ -269,7 +270,7 @@ class _ConsoleRail extends StatelessWidget {
         children: <Widget>[
           const Padding(
             padding: EdgeInsets.all(Space.lg),
-            child: BrandMark(subtitle: 'Developer console'),
+            child: BrandMark(subtitle: Text('Developer console')),
           ),
           _RailButton(
             label: 'Businesses',
@@ -341,7 +342,7 @@ class _ConsoleAccountRow extends StatelessWidget {
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),
@@ -430,7 +431,7 @@ class _RailButton extends StatelessWidget {
                 ? scheme.accent
                 : null,
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),
@@ -442,7 +443,9 @@ class _RailButton extends StatelessWidget {
                 width: 3,
                 height: 16,
                 decoration: ShapeDecoration(
-                  color: selected ? scheme.primary : const Color(0x00000000),
+                  color: selected
+                      ? scheme.primary
+                      : AppTheme.hidden(scheme.primary),
                   shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
@@ -478,10 +481,6 @@ class _DirectoryPage extends ConsumerWidget {
     );
 
     return PageScaffold(
-      eyebrow: 'Every business on the platform',
-      title: 'Directory',
-      subtitle:
-          'Read-only. Opening this page is recorded against your account.',
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
@@ -578,7 +577,7 @@ class _BusinessRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text('$people · $outlets', style: theme.tiny),
+                    Text('$people Ã‚Â· $outlets', style: theme.tiny),
                     Text(
                       'Owners: ${entry.ownerNames}',
                       maxLines: 2,
@@ -620,11 +619,6 @@ class _LeavePage extends ConsumerWidget {
     );
 
     return PageScaffold(
-      eyebrow: 'The only decision owners cannot make',
-      title: 'Leave requests',
-      subtitle:
-          'With two or more owners nobody may leave alone. Refusing keeps the '
-          'business as it is; approving removes that one owner.',
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
@@ -686,7 +680,7 @@ class _LeaveRow extends StatelessWidget {
         children: <Widget>[
           Text(request.memberName, style: theme.bodyStrong),
           Text(
-            'from ${request.businessName} · asked '
+            'from ${request.businessName} Ã‚Â· asked '
             '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
             style: theme.tiny,
           ),

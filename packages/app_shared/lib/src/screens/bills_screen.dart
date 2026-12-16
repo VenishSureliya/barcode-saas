@@ -33,10 +33,6 @@ class BillsScreen extends ConsumerWidget {
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(billHistoryProvider.future),
       ]),
-      title: 'Sales history',
-      subtitle:
-          'Open any sale to see its lines or print the receipt again. '
-          'What you can see here follows your place in the business.',
       actions: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,

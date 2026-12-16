@@ -8,8 +8,9 @@ import 'ui/app_surface.dart';
 class BrandMark extends StatelessWidget {
   const BrandMark({this.subtitle, this.footer, this.size = 34, super.key});
 
-  /// Second line, usually the shop name. Omitted on narrow screens.
-  final String? subtitle;
+  /// Second line. The rail puts the business switcher here, so this is a widget
+  /// rather than a string: the shop's name is a control, not a caption.
+  final Widget? subtitle;
 
   /// Under the subtitle, e.g. the build number or an update chip.
   final Widget? footer;
@@ -50,13 +51,8 @@ class BrandMark extends StatelessWidget {
                   letterSpacing: -0.3,
                 ),
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: theme.tiny,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              if (subtitle case final Widget widget)
+                DefaultTextStyle.merge(style: theme.tiny, child: widget),
               if (footer != null)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),

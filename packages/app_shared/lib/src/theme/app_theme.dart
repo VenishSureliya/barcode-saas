@@ -76,6 +76,15 @@ abstract final class AppTheme {
     Radius.circular(dialogCorner),
   );
 
+  /// The same colour, invisible.
+  ///
+  /// A fade has to start from the colour it is fading *to*. Starting from
+  /// `Colors.transparent` — which is transparent **black** — makes
+  /// [Color.lerp] walk the red, green and blue channels as well as the alpha,
+  /// so every hover on the light paper passed through a dark grey frame before
+  /// settling: a blink with no reason for one.
+  static Color hidden(Color color) => color.withValues(alpha: 0);
+
   /// A squircle outline, optionally stroked.
   ///
   /// Pills and circles pass a radius at or above half the short side; the

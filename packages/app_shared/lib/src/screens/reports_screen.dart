@@ -44,10 +44,6 @@ class ReportsScreen extends ConsumerWidget {
         () => ref.read(deadStockProvider.future),
         () => ref.read(movementSummaryProvider.future),
       ]),
-      title: 'Reports',
-      subtitle:
-          'Revenue, gross margin and stock, outlet by outlet. Everyone in the '
-          'business sees these totals.',
       actions: <Widget>[
         ShadButton.outline(
           height: 48,

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../tenancy/restock_draft.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
@@ -45,11 +46,6 @@ class RestockScreen extends ConsumerWidget {
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(restockPlanProvider.future),
       ]),
-      title: 'Restock',
-      subtitle:
-          'One purchase list from every outlet. The suggestion is the '
-          'shortfall back to the reorder point; change it to what the supplier '
-          'sells.',
       actions: <Widget>[
         if (draft.isNotEmpty)
           ShadButton.ghost(
@@ -133,13 +129,24 @@ class RestockScreen extends ConsumerWidget {
   }
 
   Future<void> _copy(BuildContext context, RestockPlan order) async {
-    await Clipboard.setData(ClipboardData(text: order.asText()));
-    if (!context.mounted) return;
-    showAppToast(
-      context,
-      title: 'Copied the list',
-      description: 'Paste it into a message to your supplier.',
-    );
+    try {
+      await Clipboard.setData(ClipboardData(text: order.asText()));
+      if (!context.mounted) return;
+      showAppToast(
+        context,
+        title: 'Copied the list',
+        description: 'Paste it into a message to your supplier.',
+        tone: AppToastTone.success,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      showAppToast(
+        context,
+        title: 'The list was not copied',
+        description: failureMessage(error),
+        tone: AppToastTone.error,
+      );
+    }
   }
 }
 

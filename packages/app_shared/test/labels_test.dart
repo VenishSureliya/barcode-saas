@@ -65,7 +65,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Barcode labels'), findsOneWidget);
+    expect(find.text('Choose'), findsOneWidget);
     expect(find.text('Desk'), findsOneWidget);
     expect(find.text('never moved at this outlet'), findsOneWidget);
     expect(find.text('nothing a scanner could read'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Barcode labels'), findsOneWidget);
+    expect(find.text('Choose'), findsOneWidget);
     expect(find.text('All outlets'), findsOneWidget);
   });
 }

@@ -24,12 +24,8 @@ void main() {
     await tester.tap(find.text('Inventory').last);
     await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'One price for every outlet. Stock is counted outlet by outlet.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Add product'), findsOneWidget);
+    expect(find.text('Search name or barcode'), findsOneWidget);
   });
 
   testWidgets('wide layout renders the rail and the business name', (

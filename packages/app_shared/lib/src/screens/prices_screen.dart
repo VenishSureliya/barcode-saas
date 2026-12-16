@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
@@ -93,11 +94,6 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
         () => ref.read(priceChangesProvider.future),
         () => ref.read(productsProvider.future),
       ]),
-      title: 'Prices',
-      subtitle:
-          'This screen only moves list prices. Cost prices keep their own '
-          'history, and a sale keeps the price it was charged at.',
-      eyebrow: period.label,
       actions: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,
@@ -281,6 +277,7 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
         context,
         title: 'Moved $moved ${moved == 1 ? 'price' : 'prices'}',
         description: 'Every change is in the history below, with your name.',
+        tone: AppToastTone.success,
       );
       setState(() {});
     } on Object catch (error) {
@@ -288,8 +285,8 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
       showAppToast(
         context,
         title: 'No price was changed',
-        description: '$error',
-        destructive: true,
+        description: failureMessage(error),
+        tone: AppToastTone.error,
       );
     } finally {
       if (mounted) setState(() => _busy = false);

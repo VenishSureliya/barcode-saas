@@ -9,6 +9,7 @@ import '../../update/version_chip.dart';
 import '../brand_mark.dart';
 import '../ui/app_pressable.dart';
 import '../ui/initials_avatar.dart';
+import 'business_switcher.dart';
 import 'nav_destination.dart';
 
 /// Desktop navigation rail: brand, the destinations the role has, the account.
@@ -46,7 +47,10 @@ class Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
             child: BrandMark(
-              subtitle: member.businessName,
+              // The shop's name is the business switcher: the rail is where a
+              // person looks to see which shop they are working in, and it is
+              // one tap from the list of the others.
+              subtitle: BusinessNameButton(session: session, current: member),
               footer: const VersionChip(),
               size: 36,
             ),
@@ -135,14 +139,14 @@ class _RailItem extends StatelessWidget {
                 ? scheme.card
                 : state.hovered
                 ? scheme.accent
-                : const Color(0x00000000),
+                : AppTheme.hidden(scheme.accent),
             shape: AppTheme.squircle(
               radius: AppTheme.radius,
               color: active
                   ? scheme.border
                   : state.focused
                   ? scheme.ring
-                  : const Color(0x00000000),
+                  : AppTheme.hidden(scheme.ring),
             ),
           ),
           child: Row(
@@ -155,7 +159,9 @@ class _RailItem extends StatelessWidget {
                 width: 3,
                 height: active ? 18 : 10,
                 decoration: ShapeDecoration(
-                  color: active ? scheme.primary : const Color(0x00000000),
+                  color: active
+                      ? scheme.primary
+                      : AppTheme.hidden(scheme.primary),
                   shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
@@ -212,9 +218,9 @@ class _AccountRow extends StatelessWidget {
             vertical: Space.xs,
           ),
           decoration: ShapeDecoration(
-            color: state.hovered ? scheme.card : const Color(0x00000000),
+            color: state.hovered ? scheme.card : AppTheme.hidden(scheme.card),
             shape: AppTheme.squircle(
-              color: state.focused ? scheme.ring : const Color(0x00000000),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),

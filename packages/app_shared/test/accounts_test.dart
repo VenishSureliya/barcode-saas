@@ -150,7 +150,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Directory'), findsOneWidget);
+    expect(find.text('No businesses yet'), findsOneWidget);
 
     final SemanticsHandle handle = tester.ensureSemantics();
     final Size businesses = tester.getSize(

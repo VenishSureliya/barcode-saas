@@ -303,6 +303,6 @@ void main() {
     await tester.tap(find.text('Add it'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Add a product'), findsWidgets);
+    expect(find.text('Save'), findsWidgets);
   });
 }

@@ -27,6 +27,7 @@ import '../widgets/inventory/stock_movement_form.dart';
 import '../widgets/shell/nav_destination.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_page_route.dart';
+import '../widgets/ui/async_content.dart';
 import '../widgets/ui/page_scaffold.dart';
 import 'app_paths.dart';
 
@@ -341,11 +342,10 @@ class _LoadingPage extends StatelessWidget {
 
     return PageScaffold(
       leading: const AppBackButton(),
-      title: label,
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.xl),
-          child: Text('One moment, please.', style: theme.muted),
+          child: Text('$label…', style: theme.muted),
         ),
       ],
     );
@@ -360,16 +360,10 @@ class _MissingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
-      title: title,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.lg),
-          child: Text(detail, style: theme.muted),
-        ),
+        EmptyState(title: title, body: detail, icon: LucideIcons.searchX),
       ],
     );
   }

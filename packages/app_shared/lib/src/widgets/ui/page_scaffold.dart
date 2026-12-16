@@ -7,33 +7,26 @@ import 'pull_to_refresh.dart';
 import 'reveal.dart';
 
 /// The frame every screen page shares: one scroll view, one width cap, one
-/// heading, and any actions beside it.
+/// action row, and a hairline.
 ///
-/// The heading is drawn once here rather than in each screen, so the title
-/// scale, the gap under it and the page margin cannot drift between sections.
-/// The content always starts at the top of the window: a page that is short is
-/// a short page, not a page floating in the middle.
+/// The page's name is not drawn here. It lives in the top bar, which never
+/// scrolls away, so a page spends its first pixels on the thing the person came
+/// for instead of repeating the title above it. What stays is the row that
+/// holds the way back and the page's own actions.
 ///
 /// Every section gets a place in one staggered entrance, which is why a screen
 /// only has to list its widgets - the page owns the timing.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
-    required this.title,
     required this.children,
-    this.subtitle,
-    this.eyebrow,
     this.leading,
     this.actions = const <Widget>[],
     this.onRefresh,
     super.key,
   });
 
-  final String title;
-  final String? subtitle;
-  final String? eyebrow;
-
-  /// Sits above the heading. A product page uses it for its back control; a
-  /// tab screen leaves it empty.
+  /// Sits at the start of the action row. A detail page uses it for its back
+  /// control; a tab screen leaves it empty.
   final Widget? leading;
   final List<Widget> actions;
   final List<Widget> children;
@@ -59,69 +52,43 @@ class PageScaffold extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool wide = constraints.maxWidth >= _railBreakpoint;
 
-        final Widget heading = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            if (leading case final Widget widget) ...<Widget>[
-              widget,
-              const SizedBox(height: Space.md),
-            ],
-            if (eyebrow case final String text) ...<Widget>[
-              ExcludeSemantics(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    RuleReveal(
-                      width: 18,
-                      color: theme.colorScheme.primary,
-                      thickness: 2,
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Flexible(child: Text(text, style: theme.eyebrow)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Space.sm),
-            ],
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: theme.pageTitle.copyWith(
-                  fontSize: wide ? 38 : 31,
-                  height: 1.08,
-                ),
-              ),
-            ),
-            if (subtitle case final String text) ...<Widget>[
-              const SizedBox(height: Space.sm),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Text(text, style: theme.muted),
-              ),
-            ],
-          ],
+        final Widget actionsWrap = Wrap(
+          alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: actions,
         );
 
-        final Widget actionsRow = actions.isEmpty
-            ? const SizedBox.shrink()
-            : Wrap(
-                alignment: WrapAlignment.end,
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                children: actions,
-              );
-
-        // Under the heading on a phone the buttons are a left-aligned block.
-        // Ending a shorter second run at the right edge of the longest one (the
-        // Wrap's own width) leaves a stray indent when three actions wrap.
-        final Widget actionsStart = actions.isEmpty
-            ? const SizedBox.shrink()
-            : Wrap(
-                alignment: WrapAlignment.start,
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                children: actions,
+        // The way back on the left, the page's actions on the right. On a phone
+        // the two stack and both read from the left edge, because a wrapped
+        // right-aligned run leaves a stray indent.
+        //
+        // The actions get the whole remaining width and align themselves to its
+        // right edge. A `Spacer` beside a `Flexible` would split that width in
+        // half and wrap the buttons long before the page runs out of room.
+        final Widget? bar = actions.isEmpty && leading == null
+            ? null
+            : wide
+            ? Row(
+                children: <Widget>[
+                  if (leading case final Widget widget) widget,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: actionsWrap,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (leading case final Widget widget) widget,
+                  if (actions.isNotEmpty) ...<Widget>[
+                    if (leading != null) const SizedBox(height: Space.sm),
+                    actionsWrap,
+                  ],
+                ],
               );
 
         // The gesture exists only in the native app, so the web build keeps
@@ -139,9 +106,9 @@ class PageScaffold extends StatelessWidget {
                 )
               : null,
           padding: EdgeInsets.fromLTRB(
-            wide ? 40 : 20,
-            wide ? 36 : 20,
-            wide ? 40 : 20,
+            wide ? 48 : 20,
+            wide ? 28 : 16,
+            wide ? 48 : 20,
             56,
           ),
           child: Align(
@@ -152,54 +119,42 @@ class PageScaffold extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    if (wide && actions.isNotEmpty)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Expanded(child: heading),
-                          const SizedBox(width: Space.xl),
-                          Flexible(child: actionsRow),
-                        ],
-                      )
-                    else ...<Widget>[
-                      heading,
-                      if (actions.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: Space.lg),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: actionsStart,
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: Space.lg),
-                    // A hairline closes the heading, with a short blue segment
-                    // drawing across it: the one decorative mark on a page.
-                    SizedBox(
-                      height: 2,
-                      child: Stack(
-                        children: <Widget>[
-                          Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: theme.colorScheme.border,
+                    if (bar case final Widget widget) ...<Widget>[
+                      widget,
+                      // A hairline closes the action row, with a short blue
+                      // segment drawing across it: the one decorative mark on a
+                      // page.
+                      const SizedBox(height: Space.md),
+                      SizedBox(
+                        height: 2,
+                        child: Stack(
+                          children: <Widget>[
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: theme.colorScheme.border,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          RuleReveal(
-                            width: 64,
-                            color: theme.colorScheme.primary,
-                            order: 1,
-                          ),
-                        ],
+                            RuleReveal(
+                              width: 64,
+                              color: theme.colorScheme.primary,
+                              order: 1,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: Space.xxl),
+                      const SizedBox(height: Space.xl),
+                    ],
                     for (int i = 0; i < children.length; i++)
-                      Reveal(order: i + 2, child: children[i]),
+                      Reveal(
+                        order: i + (bar == null ? 1 : 2),
+                        child: children[i],
+                      ),
                   ],
                 ),
               ),

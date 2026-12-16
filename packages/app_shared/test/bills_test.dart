@@ -50,7 +50,7 @@ void main() {
     await tester.pumpWidget(_app(const BillsScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sales history'), findsOneWidget);
+    expect(find.text('Bills'), findsOneWidget);
     expect(find.text('Main Road'), findsOneWidget);
     expect(find.text('Station Road'), findsOneWidget);
     expect(find.text('₹13,000'), findsOneWidget);
@@ -70,7 +70,7 @@ void main() {
     await tester.tap(find.text('Main Road'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sale sale-000'), findsOneWidget);
+    expect(find.textContaining('Receipt sale-000'), findsOneWidget);
     expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
     expect(find.text('2 pc × ₹6,500'), findsOneWidget);
     expect(find.text('₹13,000'), findsWidgets);
@@ -124,7 +124,8 @@ void main() {
     await tester.tap(find.text('All sales'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sales history'), findsOneWidget);
+    // The history page is open: its period chips and its list are here.
+    expect(find.text('Last 7 days'), findsOneWidget);
     expect(find.text('Bills'), findsOneWidget);
   });
 

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../navigation/app_paths.dart';
 import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
@@ -93,8 +94,12 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     _search.clear();
   }
 
-  void _toast(String title, String message) {
-    showAppToast(context, title: title, description: message);
+  void _toast(
+    String title,
+    String message, {
+    AppToastTone tone = AppToastTone.info,
+  }) {
+    showAppToast(context, title: title, description: message, tone: tone);
   }
 
   /// The outlet this sale is being rung up at, or null before the list arrives.
@@ -132,6 +137,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
       _toast(
         'None at this outlet',
         '${product.name} has none here. Sell it from an outlet that holds it.',
+        tone: AppToastTone.error,
       );
       return;
     }
@@ -156,6 +162,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
         'Only ${formatQty(onShelf)} at this outlet',
         '${product.name} has ${formatQty(onShelf)} here, and all of it is in '
             'the basket.',
+        tone: AppToastTone.error,
       );
       return;
     }
@@ -245,11 +252,19 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
         _busy = false;
       });
       refreshBusiness(ref);
-      _toast('Sale recorded', '${formatPaise(total)} at ${outlet.name}.');
-    } on TenancyFailure catch (failure) {
+      _toast(
+        'Sale recorded',
+        '${formatPaise(total)} at ${outlet.name}.',
+        tone: AppToastTone.success,
+      );
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        _toast('The sale was not recorded', failure.message);
+        _toast(
+          'The sale was not recorded',
+          failureMessage(error),
+          tone: AppToastTone.error,
+        );
       }
     }
   }
@@ -267,10 +282,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
         () => ref.read(stockLevelsProvider.future),
         () => ref.read(mySalesProvider.future),
       ]),
-      title: 'Sales',
-      subtitle:
-          'Pick the outlet you are selling from. Prices are set by the '
-          'business.',
       children: <Widget>[
         AsyncContent<List<Outlet>>(
           value: outlets,

@@ -144,7 +144,7 @@ void main() {
       await tester.tap(find.text('Add product'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Add a product'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
       expect(_hasSquircle(tester), isTrue);
       expect(_roundedBoxes(tester), isEmpty);
     });

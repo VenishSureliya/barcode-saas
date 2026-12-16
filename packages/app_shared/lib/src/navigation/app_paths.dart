@@ -76,6 +76,35 @@ abstract final class AppPath {
   static String backTarget(String path, Object? hint) =>
       hint is String && hint.startsWith('/') ? hint : parentOf(path);
 
+  /// The page's own name, which the top bar carries.
+  ///
+  /// A page no longer spends its first hundred pixels announcing itself, so the
+  /// name has to live somewhere constant: the bar that never scrolls away. A
+  /// detail page names itself with its kind ("Product", "Bill") rather than its
+  /// record, because the record is on the page.
+  static String titleOf(String path) {
+    if (path == dashboard) return 'Dashboard';
+    if (path == restock) return 'Restock plan';
+    if (path == sales) return 'Sales';
+    if (path == salesHistory) return 'Sales history';
+    if (path.startsWith('$sales/bill/')) return 'Bill';
+    if (path == inventory) return 'Inventory';
+    if (path == newProduct) return 'Add a product';
+    if (path == catalogueImport) return 'Import catalogue';
+    if (path == labels) return 'Barcode labels';
+    if (path == prices) return 'Price changes';
+    if (path == stockLedger) return 'Stock ledger';
+    if (path.startsWith('$inventory/product/')) {
+      if (path.endsWith('/edit')) return 'Edit product';
+      if (path.endsWith('/stock')) return 'Stock';
+      return 'Product';
+    }
+    if (path == reports) return 'Reports';
+    if (path == team) return 'Team';
+    if (path == outlets) return 'Outlets';
+    return 'GStock';
+  }
+
   /// The tab a page belongs to, so the rail stays lit while a detail page is
   /// open: a product is still Inventory, a bill is still Sales.
   ///

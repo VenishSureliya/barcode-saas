@@ -19,7 +19,6 @@ void main() {
       ShadApp(
         theme: AppTheme.light(),
         home: PageScaffold(
-          title: 'Inventory',
           actions: <Widget>[
             _button('Import'),
             _button('Stock ledger'),
