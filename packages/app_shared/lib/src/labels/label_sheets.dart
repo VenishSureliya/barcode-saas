@@ -1,9 +1,10 @@
 /// A sheet of A4 labels, drawn on the device.
 ///
 /// The barcode is produced by the same encoder for the preview and the PDF, so
-/// what is checked on screen is what comes out of the printer. The file embeds
-/// the Geist face for the rupee sign, and every page is filled in reading
-/// order: three columns, eight rows, [labelsPerSheet] labels a sheet.
+/// what is checked on screen is what comes out of the printer. A label carries
+/// the name, the bars and the code: not the price, because a sticker that has to
+/// be reprinted every time a price moves is not a sticker. Every page is filled
+/// in reading order: three columns, eight rows, [labelsPerSheet] labels a sheet.
 library;
 
 import 'dart:typed_data';
@@ -115,11 +116,6 @@ pw.Widget _label(Product product, double width, double height) {
         maxLines: 2,
         overflow: pw.TextOverflow.clip,
         style: const pw.TextStyle(fontSize: 8, height: 1.1),
-      ),
-      pw.SizedBox(height: 1),
-      pw.Text(
-        formatPaise(product.pricePaise),
-        style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
       ),
       pw.Spacer(),
       pw.BarcodeWidget(

@@ -1,7 +1,7 @@
 /// A drawing of the A4 sheet, not a second implementation of the PDF.
 ///
 /// The preview shows the geometry that will print: three columns, eight rows,
-/// quiet label cells, the price, the code and its bars. Text in the drawing is
+/// quiet label cells, the name, the code and its bars. Text in the drawing is
 /// small on purpose, so the readable answer lives in the surrounding copy and
 /// the [Semantics] label; the picture is the shape, not the source of truth.
 library;
@@ -128,7 +128,6 @@ class _SheetPainter extends CustomPainter {
     final double scale = cell.width / 116;
     final Rect inner = cell.deflate(cell.width * 0.06);
     final double nameSize = math.max(4.6, 5.4 * scale);
-    final double priceSize = math.max(5.5, 6.6 * scale);
     final double codeSize = math.max(3.6, 4.2 * scale);
 
     double top = inner.top;
@@ -141,17 +140,7 @@ class _SheetPainter extends CustomPainter {
       text,
       maxLines: 2,
     );
-    top += nameHeight + inner.height * 0.02;
-    final double priceHeight = _line(
-      canvas,
-      formatPaise(product.pricePaise),
-      Offset(inner.left, top),
-      inner.width,
-      priceSize,
-      text,
-      bold: true,
-    );
-    top += priceHeight;
+    top += nameHeight;
 
     final String code = product.barcode!.trim();
     final double codeHeight = _line(
@@ -202,7 +191,6 @@ class _SheetPainter extends CustomPainter {
     double maxWidth,
     double fontSize,
     Color color, {
-    bool bold = false,
     TextAlign align = TextAlign.left,
     int maxLines = 1,
   }) {
@@ -212,7 +200,7 @@ class _SheetPainter extends CustomPainter {
         style: TextStyle(
           color: color,
           fontSize: fontSize,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+          fontWeight: FontWeight.w400,
           height: 1.15,
         ),
       ),
