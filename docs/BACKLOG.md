@@ -184,7 +184,9 @@ is the hard half, and it needs a real supplier file to design against.
   the PDF is shared or saved as one file.
 - Every product left out is counted by reason: not stocked, no barcode,
   inactive, so a short sheet is explained rather than mysterious.
-- A label prints the name, the price, the bars and the human-readable code.
+- A label prints the name, the bars and the human-readable code. The price was
+  dropped on the owner's call: a sticker that has to be reprinted whenever a
+  price moves is not a sticker, and the till knows the price anyway.
 
 Landing: `planLabels`, `LabelPlan`, `canPrintBarcode` in core with 6 tests;
 `stockedProductIds` read (the `product_stock.last_movement_at` column is the
@@ -416,6 +418,32 @@ and the next form gets the same labels, hints and focus rings by using them.
 `name_prompt_test.dart`, `product_prefs_test.dart` and the core
 `barcodes_test.dart` / `catalogue_test.dart` cover the behaviour; the inventory
 flow tests in `stock_test.dart` now drive the form by its keys.
+
+### The product page, answered · `polish/product-detail`
+
+The owner read the old page and said the details were not good, with the reports
+page as the example to follow. The page now uses that page's grammar instead of
+inventing a second one:
+
+- **The name leads.** The page opens on the product it is about: the category as
+  an eyebrow over the name in `pageTitle`, and a quiet chip instead of an action
+  row when the product is no longer sold. The four figures follow, not lead.
+- **Numbers next, in a strip.** `StatStrip` and `StatTile`: on hand (the lead
+  tile, red at or below the reorder point, which its memo names), selling price,
+  margin per unit with its share of the price, and stock value at cost. Four
+  tiles, because a fifth leaves a hole in the six-column grid at desktop width.
+- **Then panels, not one card of everything.** "Where it is", "What it is" and
+  "Stock history" are `AppPanel`s whose rows are separated by a hairline, the way
+  the reports page separates outlets and categories. Counts are right-aligned in
+  `figure`, so the eye compares them down a column.
+- **Where it is** keeps one line per outlet and adds its share ("75% of the
+  stock"), so two shelves read as a split rather than two unrelated numbers.
+- **What it is** is the specification list: unit, cost price, barcode in tabular
+  figures, and the date it was added. Category moved up to the eyebrow; the prices
+  live in the strip and the sold/not-sold state in the heading, so nothing is said
+  twice.
+- **Stock history** is unchanged in behaviour; it now sits under the same panel
+  grammar as the rest of the page.
 
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 

@@ -11,19 +11,21 @@ import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_dialog.dart';
 import '../ui/app_panel.dart';
-import '../ui/app_surface.dart';
 import '../ui/app_toast.dart';
 import '../ui/async_content.dart';
 import '../ui/button_label.dart';
 import '../ui/page_scaffold.dart';
+import '../ui/stat_tile.dart';
 import 'product_movements.dart';
 import 'stock_breakdown.dart';
 
 /// Everything about one product, on its own page.
 ///
-/// A row in the catalogue is a summary. This page is where the row's facts,
-/// the split across outlets and the ledger behind the count sit together, and
-/// where the three actions that change the product live.
+/// The page answers four questions in the order a shopkeeper asks them: how much
+/// is there, at what price, on which shelf, and what happened. The first answer
+/// is a strip of figures, the way the reports page opens; the rest are panels
+/// whose rows are separated by a hairline rather than boxed one by one, so a
+/// page with four sections still reads as one page.
 class ProductDetailPage extends ConsumerWidget {
   const ProductDetailPage({required this.product, super.key});
 
@@ -72,9 +74,31 @@ class ProductDetailPage extends ConsumerWidget {
             ]
           : const <Widget>[],
       children: <Widget>[
-        _ProductSummary(product: current),
+        _Heading(product: current),
         const SizedBox(height: Space.lg),
-        StockBreakdown(product: current, levels: levels, outlets: outlets),
+        _Numbers(product: current, levels: levels),
+        const SizedBox(height: Space.xxl),
+        AppPanel(
+          title: 'Where it is',
+          subtitle:
+              levels.any(
+                (StockLevel level) =>
+                    level.productId == current.id && level.qty > 0,
+              )
+              ? 'One shelf per outlet. The count above is these added up.'
+              : 'Nothing is on a shelf right now.',
+          child: StockBreakdown(
+            product: current,
+            levels: levels,
+            outlets: outlets,
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'What it is',
+          subtitle: 'What the label and the ledger use.',
+          child: _Details(product: current),
+        ),
         const SizedBox(height: Space.lg),
         AppPanel(
           title: 'Stock history',
@@ -172,87 +196,45 @@ class ProductDetailPage extends ConsumerWidget {
   }
 }
 
-class _ProductSummary extends StatelessWidget {
-  const _ProductSummary({required this.product});
+/// The page's subject: the name, and the word the catalogue files it under.
+class _Heading extends StatelessWidget {
+  const _Heading({required this.product});
 
   final Product product;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final int margin = product.pricePaise - product.costPaise;
     final String? category = product.category?.trim();
 
-    return AppSurface(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      product.name,
-                      style: theme.cardTitle.copyWith(fontSize: 19),
-                    ),
-                    if (category != null && category.isNotEmpty)
-                      Text(category, style: theme.tiny),
-                  ],
-                ),
-              ),
-              if (!product.active) _InactiveChip(),
-            ],
-          ),
-          const SizedBox(height: Space.md),
-          Wrap(
-            spacing: Space.xl,
-            runSpacing: Space.lg,
-            children: <Widget>[
-              _Fact(
-                label: 'Selling price',
-                value: formatPaise(product.pricePaise),
-              ),
-              _Fact(label: 'Cost price', value: formatPaise(product.costPaise)),
-              _Fact(
-                label: 'Margin per ${product.unit}',
-                value: formatPaise(margin),
-              ),
-              _Fact(
-                label: 'Reorder at',
-                value: product.reorderPoint <= 0
-                    ? 'Not set'
-                    : '${formatQty(product.reorderPoint)} ${product.unit}',
-              ),
-            ],
-          ),
-          const SizedBox(height: Space.md),
-          Row(
-            children: <Widget>[
-              Icon(
-                product.barcode == null
-                    ? LucideIcons.barcode
-                    : LucideIcons.scanBarcode,
-                size: 15,
-                color: theme.colorScheme.mutedForeground,
-              ),
-              const SizedBox(width: Space.sm),
-              Expanded(
+              if (category != null && category.isNotEmpty) ...<Widget>[
+                Text(category, style: theme.eyebrow),
+                const SizedBox(height: Space.xs),
+              ],
+              Semantics(
+                header: true,
                 child: Text(
-                  product.barcode == null
-                      ? 'No barcode linked. Edit the product to scan one.'
-                      : 'Barcode ${product.barcode}',
-                  style: theme.tiny,
+                  product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.pageTitle,
                 ),
               ),
             ],
           ),
+        ),
+        if (!product.active) ...<Widget>[
+          const SizedBox(width: Space.md),
+          const _InactiveChip(),
         ],
-      ),
+      ],
     );
   }
 }
@@ -265,6 +247,7 @@ class _InactiveChip extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
 
     return Container(
+      margin: const EdgeInsets.only(top: Space.xs),
       padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 3),
       decoration: ShapeDecoration(
         color: theme.colorScheme.muted,
@@ -275,24 +258,158 @@ class _InactiveChip extends StatelessWidget {
   }
 }
 
-class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value});
+/// The four numbers worth reading before any list.
+class _Numbers extends StatelessWidget {
+  const _Numbers({required this.product, required this.levels});
+
+  final Product product;
+  final List<StockLevel> levels;
+
+  @override
+  Widget build(BuildContext context) {
+    final double total = levels
+        .where((StockLevel level) => level.productId == product.id)
+        .fold<double>(0, (double sum, StockLevel level) => sum + level.qty);
+    final int margin = product.pricePaise - product.costPaise;
+    final bool belowReorder =
+        product.reorderPoint > 0 && total <= product.reorderPoint;
+    final int outlets = levels
+        .where(
+          (StockLevel level) => level.productId == product.id && level.qty > 0,
+        )
+        .length;
+    final String share = product.pricePaise <= 0
+        ? 'no selling price set'
+        : '${(margin * 100 / product.pricePaise).round()}% of the selling price';
+
+    return StatStrip(
+      tiles: <Widget>[
+        StatTile(
+          label: 'On hand',
+          value: '${formatQty(total)} ${product.unit}',
+          memo: belowReorder
+              ? 'at or below the reorder point of '
+                    '${formatQty(product.reorderPoint)} ${product.unit}'
+              : total <= 0
+              ? 'nothing is on a shelf'
+              : product.reorderPoint > 0
+              ? 'above the reorder point'
+              : outlets == 1
+              ? 'on one shelf'
+              : 'across $outlets outlets',
+          lead: true,
+          alert: belowReorder,
+        ),
+        StatTile(
+          label: 'Selling price',
+          value: formatPaise(product.pricePaise),
+          memo: 'per ${product.unit}',
+        ),
+        StatTile(
+          label: 'Margin per ${product.unit}',
+          value: formatPaise(margin),
+          memo: share,
+          alert: margin < 0,
+        ),
+        StatTile(
+          label: 'Stock value',
+          value: compactPaise((total * product.costPaise).round()),
+          memo: 'at cost, all outlets',
+        ),
+      ],
+    );
+  }
+}
+
+/// The facts that never change with the count: what the product is.
+class _Details extends StatelessWidget {
+  const _Details({required this.product});
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? barcode = product.barcode?.trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _FactRow(label: 'Unit', value: product.unit),
+        _FactRow(label: 'Cost price', value: formatPaise(product.costPaise)),
+        _FactRow(
+          label: 'Barcode',
+          value: barcode?.isNotEmpty == true ? barcode! : 'No barcode',
+          figures: barcode?.isNotEmpty == true,
+        ),
+        if (product.createdAt case final DateTime added)
+          _FactRow(
+            label: 'Added',
+            value: DateFormat('d MMM yyyy').format(added),
+          ),
+      ],
+    );
+  }
+}
+
+/// One line of the product's specification.
+class _FactRow extends StatelessWidget {
+  const _FactRow({
+    required this.label,
+    required this.value,
+    this.figures = false,
+  });
 
   final String label;
   final String value;
 
+  /// A code reads as a column of digits, not as prose.
+  final bool figures;
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(label, style: theme.eyebrow),
-        const SizedBox(height: Space.xs),
-        Text(value, style: theme.bodyStrong),
-      ],
+    final Widget name = Text(label, style: theme.body);
+    final Widget fact = Text(
+      value,
+      style: figures
+          ? theme.bodyStrong.copyWith(
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            )
+          : theme.bodyStrong,
+    );
+
+    return Semantics(
+      container: true,
+      label: '$label, $value',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: theme.colorScheme.border)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.md),
+            child: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      name,
+                      const SizedBox(height: Space.xs),
+                      fact,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SizedBox(width: 220, child: name),
+                      const SizedBox(width: Space.md),
+                      Expanded(child: fact),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

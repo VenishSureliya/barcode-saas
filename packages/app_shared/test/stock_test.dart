@@ -434,6 +434,15 @@ void main() {
     expect(find.text('Station Road'), findsOneWidget);
     expect(find.text('3 pc'), findsOneWidget);
     expect(find.text('9 pc'), findsOneWidget);
+    // The split is a split: each shelf says how much of the total it holds.
+    expect(find.text('Where it is'), findsOneWidget);
+    expect(find.text('What it is'), findsOneWidget);
+    expect(find.text('25% of the stock'), findsOneWidget);
+    expect(find.text('75% of the stock'), findsOneWidget);
+    // The heading names the product and the shelf it is filed under, and the
+    // lead figure says what its own red means instead of leaving it to a legend.
+    expect(find.text('Lighting'), findsOneWidget);
+    expect(find.text('at or below the reorder point of 20 pc'), findsOneWidget);
     expect(
       find.text(
         'No stock has moved yet. Use Stock to record what is on the shelf.',
