@@ -193,7 +193,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Receipt'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.printer), findsOneWidget);
     expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
   });
 }

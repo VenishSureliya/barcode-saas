@@ -9,8 +9,8 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// The catalogue and the stock behind it.
@@ -53,35 +53,31 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       ]),
       actions: <Widget>[
         if (owner)
-          ShadButton.outline(
-            height: 48,
-            leading: const Icon(LucideIcons.fileUp, size: 15),
+          PageAction(
+            label: 'Import',
+            icon: LucideIcons.fileUp,
             onPressed: () => context.go(AppPath.catalogueImport),
-            child: const ButtonLabel('Import'),
           ),
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.tag, size: 15),
+        PageAction(
+          label: 'Labels',
+          icon: LucideIcons.tag,
           onPressed: () => context.go(AppPath.labels),
-          child: const ButtonLabel('Labels'),
         ),
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.indianRupee, size: 15),
+        PageAction(
+          label: 'Prices',
+          icon: LucideIcons.indianRupee,
           onPressed: () => context.go(AppPath.prices),
-          child: const ButtonLabel('Prices'),
         ),
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.clipboardList, size: 15),
+        PageAction(
+          label: 'Stock ledger',
+          icon: LucideIcons.clipboardList,
           onPressed: () => context.go(AppPath.stockLedger),
-          child: const ButtonLabel('Stock ledger'),
         ),
-        ShadButton(
-          height: 48,
-          leading: const Icon(LucideIcons.plus, size: 15),
+        PageAction(
+          label: owner ? 'Add product' : 'Propose product',
+          icon: LucideIcons.plus,
+          primary: true,
           onPressed: () => _openForm(context),
-          child: ButtonLabel(owner ? 'Add product' : 'Propose product'),
         ),
       ],
       children: <Widget>[

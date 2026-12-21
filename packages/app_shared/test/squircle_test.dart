@@ -141,7 +141,7 @@ void main() {
       await tester.pumpWidget(routedApp(AppPath.inventory));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add product'));
+      await tester.tap(find.byIcon(LucideIcons.plus).first);
       await tester.pumpAndSettle();
 
       expect(find.text('Save'), findsOneWidget);

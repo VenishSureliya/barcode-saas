@@ -16,6 +16,7 @@ import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// Loading a catalogue from a CSV file.
@@ -74,22 +75,19 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
       actions: <Widget>[
-        ShadButton.outline(
-          height: 48,
+        PageAction(
+          label: 'Open file',
+          icon: LucideIcons.fileUp,
           enabled: !_busy,
-          leading: const Icon(LucideIcons.fileUp, size: 15),
-          onPressed: _busy ? null : _openFile,
-          child: const ButtonLabel('Open file'),
+          onPressed: _openFile,
         ),
-        ShadButton(
-          height: 48,
-          // `onPressed: null` alone still paints a filled button; `enabled`
-          // is what dims it, so Review cannot look ready on an empty form.
+        PageAction(
+          // `enabled: false` dims both the wide button and the compact icon.
+          label: 'Review',
+          icon: LucideIcons.check,
+          primary: true,
           enabled: !_busy && _text.text.trim().isNotEmpty,
-          onPressed: _busy || _text.text.trim().isEmpty
-              ? null
-              : () => _review(products, outlets),
-          child: const ButtonLabel('Review'),
+          onPressed: () => _review(products, outlets),
         ),
       ],
       children: <Widget>[

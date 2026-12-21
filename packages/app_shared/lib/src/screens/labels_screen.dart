@@ -13,8 +13,8 @@ import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// Printing shelf labels for the products that have actually reached a shelf.
@@ -61,14 +61,12 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
       actions: <Widget>[
-        ShadButton(
-          height: 48,
+        PageAction(
+          label: _busy ? 'Preparing?' : 'Export PDF',
+          icon: LucideIcons.download,
+          primary: true,
           enabled: ready && !plan.isEmpty && !_busy,
-          leading: const Icon(LucideIcons.download, size: 15),
-          onPressed: ready && !plan.isEmpty && !_busy
-              ? () => _export(plan)
-              : null,
-          child: ButtonLabel(_busy ? 'Preparing…' : 'Export PDF'),
+          onPressed: () => _export(plan),
         ),
       ],
       children: <Widget>[

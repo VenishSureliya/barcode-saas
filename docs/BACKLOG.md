@@ -557,6 +557,27 @@ A pass over four more screenshots, again fixing the shared component or theme:
 the shared height, action column, choice styles, phone key revocation and the
 comparison layout.
 
+### One compact action row on every page · `fix/compact-action-rows`
+
+Follow-up to the product-page actions: every `PageScaffold` action now uses the
+shared `PageAction`, which keeps its label on a desk but becomes a compact 48 px
+icon control on a phone. The phone action row stays on one line to the right of
+the back link instead of stacking full-width buttons.
+
+- **Inventory:** Import, Labels, Prices, Stock ledger and Add product are five
+  compact icons on one line, with Add product as the filled primary control and
+  the rest outlined. They fit a 320 px phone.
+- **All other page action bars:** Open file / Review, Use suggestions / Copy
+  list, Stock ledger plus period chips, Receipt, Export PDF, Refresh and Add
+  outlet use the same compact rendering. ChoiceChips period selectors stay
+  labelled chips because a period needs its words.
+- **Accessibility:** each compact action keeps its tooltip and screen-reader
+  label; disabled states dim both forms. At 200 % text, a back link and actions
+  separate rather than overflow.
+
+`page_scaffold_test.dart` covers the compact icon row, back link alignment, all
+five inventory icons at 320 px, and the wide labelled row.
+
 ### Compact detail actions and a quieter top bar · `polish/compact-product-actions`
 
 - **No logomark in the phone top bar.** The page name starts at the bar's own

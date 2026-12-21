@@ -16,6 +16,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// The shops in one business.
@@ -40,11 +41,11 @@ class OutletsScreen extends ConsumerWidget {
       ]),
       actions: <Widget>[
         if (owner)
-          ShadButton(
-            height: 48,
-            leading: const Icon(LucideIcons.plus, size: 15),
+          PageAction(
+            label: 'Add outlet',
+            icon: LucideIcons.plus,
+            primary: true,
             onPressed: () => _openOutletForm(context),
-            child: const ButtonLabel('Add outlet'),
           ),
       ],
       children: <Widget>[

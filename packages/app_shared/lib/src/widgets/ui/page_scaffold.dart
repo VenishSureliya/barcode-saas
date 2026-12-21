@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'page_action.dart';
 import 'pull_to_refresh.dart';
 import 'reveal.dart';
 
@@ -66,52 +67,48 @@ class PageScaffold extends StatelessWidget {
         final bool wide = constraints.maxWidth >= _railBreakpoint;
 
         final Widget actionsWrap = Wrap(
-          alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: Space.sm,
           runSpacing: Space.sm,
           children: actions,
         );
 
-        // On a phone or a narrow window the actions become one full-width
-        // column in the order the page declares them: same width, same height,
-        // same gap, no ragged lines of buttons with mixed edge alignment.
-        final Widget stackedActions = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.sm,
-          children: actions,
-        );
-
-        // The way back on the left, the page's actions on the right. On a phone
-        // the two stack and both read from the left edge, because a wrapped
-        // right-aligned run leaves a stray indent.
-        //
-        // The actions get the whole remaining width and align themselves to its
-        // right edge. A `Spacer` beside a `Flexible` would split that width in
-        // half and wrap the buttons long before the page runs out of room.
+        // The way back on the left, the page's actions on the right. On a
+        // phone the actions keep that place but shrink to compact icon
+        // controls, so a page never opens with a column of full-width buttons.
+        // At 200 % text a back label and two icons cannot share one phone line,
+        // so the actions move under the back link instead of overflowing.
+        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
         final Widget? bar = actions.isEmpty && leading == null
             ? null
-            : wide
-            ? Row(
-                children: <Widget>[
-                  if (leading case final Widget widget) widget,
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: actionsWrap,
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (leading case final Widget widget)
-                    Align(alignment: Alignment.centerLeft, child: widget),
-                  if (actions.isNotEmpty) ...<Widget>[
-                    if (leading != null) const SizedBox(height: Space.sm),
-                    stackedActions,
-                  ],
-                ],
+            : PageActionScope(
+                compact: !wide,
+                child:
+                    !wide && largeText && leading != null && actions.isNotEmpty
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          leading!,
+                          const SizedBox(height: Space.xs),
+                          actionsWrap,
+                        ],
+                      )
+                    : Row(
+                        children: <Widget>[
+                          if (leading case final Widget widget)
+                            Flexible(child: widget),
+                          if (leading != null && actions.isNotEmpty)
+                            const SizedBox(width: Space.sm),
+                          if (actions.isNotEmpty)
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: actionsWrap,
+                              ),
+                            ),
+                        ],
+                      ),
               );
 
         // The gesture exists only in the native app, so the web build keeps

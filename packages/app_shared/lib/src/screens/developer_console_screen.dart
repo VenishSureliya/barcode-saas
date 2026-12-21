@@ -17,6 +17,7 @@ import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/initials_avatar.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// The developer's own interface, separate from every business.
@@ -482,11 +483,10 @@ class _DirectoryPage extends ConsumerWidget {
 
     return PageScaffold(
       actions: <Widget>[
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.refreshCw, size: 15),
+        PageAction(
+          label: 'Refresh',
+          icon: LucideIcons.refreshCw,
           onPressed: () => ref.invalidate(developerDirectoryProvider),
-          child: const ButtonLabel('Refresh'),
         ),
       ],
       children: <Widget>[
@@ -620,11 +620,10 @@ class _LeavePage extends ConsumerWidget {
 
     return PageScaffold(
       actions: <Widget>[
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.refreshCw, size: 15),
+        PageAction(
+          label: 'Refresh',
+          icon: LucideIcons.refreshCw,
           onPressed: () => ref.invalidate(developerLeaveQueueProvider),
-          child: const ButtonLabel('Refresh'),
         ),
       ],
       children: <Widget>[

@@ -13,7 +13,7 @@ import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// The low-stock queue, turned into an order.
@@ -48,18 +48,17 @@ class RestockScreen extends ConsumerWidget {
       ]),
       actions: <Widget>[
         if (draft.isNotEmpty)
-          ShadButton.outline(
-            height: 48,
-            leading: const Icon(LucideIcons.rotateCcw, size: 15),
+          PageAction(
+            label: 'Use suggestions',
+            icon: LucideIcons.rotateCcw,
             onPressed: () => ref.read(restockDraftProvider.notifier).clear(),
-            child: const ButtonLabel('Use suggestions'),
           ),
-        ShadButton(
-          height: 48,
-          leading: const Icon(LucideIcons.clipboardCopy, size: 15),
+        PageAction(
+          label: 'Copy list',
+          icon: LucideIcons.clipboardCopy,
+          primary: true,
           enabled: order.items != 0,
-          onPressed: order.items == 0 ? null : () => _copy(context, order),
-          child: const ButtonLabel('Copy list'),
+          onPressed: () => _copy(context, order),
         ),
       ],
       children: <Widget>[

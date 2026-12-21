@@ -6,19 +6,24 @@ void main() {
   testWidgets('navigates from the dashboard to another section', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(signedInApp(const MobileApp()));
-    await tester.pumpAndSettle();
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(signedInApp(const MobileApp()));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Outlets this month'), findsOneWidget);
+      expect(find.text('Outlets this month'), findsOneWidget);
 
-    await tester.tap(find.text('Inventory').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Inventory'), findsWidgets);
-    expect(find.text('Add product'), findsOneWidget);
+      await tester.tap(find.text('Inventory').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Inventory'), findsWidgets);
+      expect(find.bySemanticsLabel('Add product'), findsOneWidget);
 
-    await tester.tap(find.text('Dashboard').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Outlets this month'), findsOneWidget);
+      await tester.tap(find.text('Dashboard').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Outlets this month'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('pulling down reloads the page', (WidgetTester tester) async {

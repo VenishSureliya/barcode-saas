@@ -15,8 +15,9 @@ class AppIconAction extends StatelessWidget {
     required this.onPressed,
     this.tooltip,
     this.destructive = false,
+    this.primary = false,
     super.key,
-  });
+  }) : assert(!(destructive && primary));
 
   /// The screen-reader name, for example "Edit Solstice Desk Lamp".
   final String label;
@@ -28,6 +29,9 @@ class AppIconAction extends StatelessWidget {
   final String? tooltip;
 
   final bool destructive;
+
+  /// The one primary action on a page, drawn as a filled blue control.
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -47,21 +51,30 @@ class AppIconAction extends StatelessWidget {
       label: label,
       onTap: onPressed,
       excludeSemantics: true,
-      child: ShadButton.outline(
-        width: AppTheme.controlHeight,
-        height: AppTheme.controlHeight,
-        padding: EdgeInsets.zero,
-        enabled: enabled,
-        foregroundColor: destructive ? theme.dangerText : null,
-        hoverForegroundColor: destructive ? theme.dangerText : null,
-        decoration: AppTheme.controlDecoration(
-          borderColor: borderColor,
-          focusColor: scheme.ring,
-          errorColor: scheme.destructive,
-        ),
-        onPressed: onPressed,
-        child: Icon(icon, size: 18),
-      ),
+      child: primary
+          ? ShadButton(
+              width: AppTheme.controlHeight,
+              height: AppTheme.controlHeight,
+              padding: EdgeInsets.zero,
+              enabled: enabled,
+              onPressed: onPressed,
+              child: Icon(icon, size: 18),
+            )
+          : ShadButton.outline(
+              width: AppTheme.controlHeight,
+              height: AppTheme.controlHeight,
+              padding: EdgeInsets.zero,
+              enabled: enabled,
+              foregroundColor: destructive ? theme.dangerText : null,
+              hoverForegroundColor: destructive ? theme.dangerText : null,
+              decoration: AppTheme.controlDecoration(
+                borderColor: borderColor,
+                focusColor: scheme.ring,
+                errorColor: scheme.destructive,
+              ),
+              onPressed: onPressed,
+              child: Icon(icon, size: 18),
+            ),
     );
 
     return ShadTooltip(

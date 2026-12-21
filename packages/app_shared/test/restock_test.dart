@@ -166,7 +166,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
-    expect(find.text('Copy list'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.clipboardCopy), findsOneWidget);
   });
 
   testWidgets('an order with nothing left to buy cannot be copied', (

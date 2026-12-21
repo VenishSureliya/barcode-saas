@@ -13,7 +13,7 @@ import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// One sale, with its lines and its receipt.
@@ -42,14 +42,11 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     return PageScaffold(
       leading: const AppBackButton(label: 'Sales history'),
       actions: <Widget>[
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.printer, size: 15),
+        PageAction(
+          label: _printing ? 'Opening?' : 'Receipt',
+          icon: LucideIcons.printer,
           enabled: bill != null && !_printing,
-          onPressed: bill == null || _printing
-              ? null
-              : () => _printReceipt(bill),
-          child: ButtonLabel(_printing ? 'Opening…' : 'Receipt'),
+          onPressed: bill == null ? null : () => _printReceipt(bill),
         ),
       ],
       children: <Widget>[

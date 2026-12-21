@@ -10,10 +10,10 @@ import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/metric_figure.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
 
@@ -46,12 +46,11 @@ class ReportsScreen extends ConsumerWidget {
         () => ref.read(movementSummaryProvider.future),
       ]),
       actions: <Widget>[
-        ShadButton.outline(
-          height: 48,
-          leading: const Icon(LucideIcons.clipboardList, size: 15),
+        PageAction(
+          label: 'Stock ledger',
+          icon: LucideIcons.clipboardList,
           onPressed: () =>
               context.go(AppPath.stockLedger, extra: AppPath.reports),
-          child: const ButtonLabel('Stock ledger'),
         ),
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,

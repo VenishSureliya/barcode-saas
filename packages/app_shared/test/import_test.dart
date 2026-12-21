@@ -1,6 +1,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/import_screen.dart';
+import 'package:app_shared/src/widgets/ui/page_action.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,12 +66,16 @@ const String _file =
     'Basalt 65% Keyboard,pc,4200,7000,12\n'
     'Paper Cups,kg,45,90,6,12,Station Road';
 
+Finder _action(String label) => find.byWidgetPredicate(
+  (Widget widget) => widget is PageAction && widget.label == label,
+);
+
 Future<void> _review(WidgetTester tester, String csv) async {
   await tester.enterText(find.byType(ShadInput).first, csv);
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Review'));
+  await tester.ensureVisible(_action('Review'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Review'));
+  await tester.tap(_action('Review'));
   await tester.pumpAndSettle();
 }
 
