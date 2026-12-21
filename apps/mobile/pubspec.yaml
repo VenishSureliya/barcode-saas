@@ -1,7 +1,7 @@
 name: app_mobile
 description: Native Flutter client for Android and iOS.
 publish_to: 'none'
-version: 0.2.0+16
+version: 0.3.0+17
 
 resolution: workspace
 
