@@ -22,7 +22,7 @@ fonts.
 
 ## Where we are
 
-Shipped in `0.4.1+19` (web demo and the published APK): I1 to I7 below. The
+Shipped in `0.4.2+20` (web demo and the published APK): I1 to I7 below. The
 right-hand column is the measured gap, not a wish list — it was taken by
 reading our own screens and SQL, not from the report.
 
