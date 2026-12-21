@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../navigation/app_paths.dart';
+import '../../theme/app_theme.dart';
 import 'button_label.dart';
 
 /// Returns from a page.
@@ -20,11 +21,17 @@ class AppBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
     return Align(
       alignment: Alignment.centerLeft,
+      heightFactor: 1,
       child: ShadButton.ghost(
-        height: 48,
-        leading: const Icon(LucideIcons.arrowLeft, size: 15),
+        height: AppTheme.controlHeight,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        // A tight line height centres the label's ink with the arrow instead
+        // of leaving the font's extra descender space below it.
+        textStyle: theme.bodyStrong.copyWith(height: 1.15),
+        leading: const Icon(LucideIcons.arrowLeft, size: 17),
         onPressed: () => goBack(context),
         child: ButtonLabel(label),
       ),

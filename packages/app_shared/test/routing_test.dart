@@ -163,7 +163,7 @@ void main() {
     await tester.pumpWidget(shell.app);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Edit'));
+    await tester.tap(find.byIcon(LucideIcons.pencil));
     await tester.pumpAndSettle();
 
     expect(

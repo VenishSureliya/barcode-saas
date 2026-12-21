@@ -557,6 +557,25 @@ A pass over four more screenshots, again fixing the shared component or theme:
 the shared height, action column, choice styles, phone key revocation and the
 comparison layout.
 
+### Compact detail actions and a quieter top bar · `polish/compact-product-actions`
+
+- **No logomark in the phone top bar.** The page name starts at the bar's own
+  gutter; the wordmark remains in the sidebar and account dialog.
+- **Back link alignment.** `AppBackButton` centres its arrow and label on the
+  same 48 px line with a tighter label height.
+- **Product actions as compact icons.** Stock, Edit and Remove are reusable
+  `AppIconAction` 48 px outline controls beside the product name on the same
+  line, with tooltips and screen-reader labels. Remove is a red outline and red
+  trash icon on paper, never a filled red block. The product name is 28 px so
+  the three controls fit on a phone.
+- **Space instead of boxes for product figures.** `MetricFigure` is a borderless
+  ruled figure shared by the product page and the outlet comparison; the
+  product page no longer puts its four headline numbers in white cards.
+
+`detail_actions_test.dart` covers the phone top bar, back-link centring,
+same-line compact actions, the outline destructive style, 200 % text and the
+absence of boxed stat tiles; product-page navigation tests follow the icons.
+
 ### Product-wise pricing · `feat/product-pricing`
 
 Each product now chooses **Margin** or **Discount** in its form. Margin shows

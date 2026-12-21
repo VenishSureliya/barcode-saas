@@ -57,10 +57,6 @@ class TopBar extends ConsumerWidget {
       constraints: const BoxConstraints(minHeight: 64),
       child: Row(
         children: <Widget>[
-          if (compact) ...<Widget>[
-            const _CompactBrand(),
-            const SizedBox(width: Space.sm),
-          ],
           Expanded(
             child: Semantics(
               header: true,
@@ -118,36 +114,7 @@ class TopBar extends ConsumerWidget {
   }
 }
 
-class _CompactBrand extends StatelessWidget {
-  const _CompactBrand();
-
-  /// On a phone the top bar is context, not branding: which business, who you
-  /// are, what is waiting. The wordmark and the version chip live in the
-  /// sidebar and in the account dialog, where there is room for them.
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Container(
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: theme.colorScheme.primary,
-        shape: AppTheme.squircle(
-          radius: const BorderRadius.all(Radius.circular(11)),
-        ),
-      ),
-      child: Icon(
-        LucideIcons.boxes,
-        size: 17,
-        color: theme.colorScheme.primaryForeground,
-      ),
-    );
-  }
-}
-
-/// An icon-only control with a screen-reader name and a 48 px target.
+/// A compact icon-only control with a screen-reader name and a 48 px target.
 class _IconAction extends StatelessWidget {
   const _IconAction({
     required this.label,

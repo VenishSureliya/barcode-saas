@@ -145,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Stock history'), findsOneWidget);
-    expect(find.text('Edit'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.pencil), findsOneWidget);
   });
 
   testWidgets('the approvals header and row stay squircle and quiet', (

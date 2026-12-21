@@ -268,6 +268,22 @@ abstract final class AppTheme {
   /// The package's outward focus ring is always a circular rounded rectangle,
   /// so it is turned off and the ring is drawn as a squircle [focusedBorder]
   /// instead. A focused control keeps its fill; only the outline changes.
+  /// A control's squircle outline with the stroke outside its box, so a
+  /// component can ask for a different border colour without changing height.
+  static ShadDecoration controlDecoration({
+    Color? borderColor,
+    double borderWidth = 1,
+    Color? focusColor,
+    Color? errorColor,
+    BorderRadiusGeometry? radius,
+  }) => _control(
+    borderColor: borderColor,
+    borderWidth: borderWidth,
+    focusColor: focusColor,
+    errorColor: errorColor,
+    radius: radius,
+  );
+
   static ShadDecoration _control({
     Color? borderColor,
     double borderWidth = 0,

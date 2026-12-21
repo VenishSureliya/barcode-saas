@@ -10,12 +10,13 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_dialog.dart';
+import '../ui/app_icon_action.dart';
 import '../ui/app_panel.dart';
 import '../ui/app_toast.dart';
 import '../ui/async_content.dart';
 import '../ui/button_label.dart';
+import '../ui/metric_figure.dart';
 import '../ui/page_scaffold.dart';
-import '../ui/stat_tile.dart';
 import 'product_movements.dart';
 import 'stock_breakdown.dart';
 
@@ -48,33 +49,34 @@ class ProductDetailPage extends ConsumerWidget {
     final AsyncValue<List<StockMovement>> movements = ref.watch(
       stockMovementsProvider(current.id),
     );
+    final List<Widget> actions = current.active
+        ? <Widget>[
+            AppIconAction(
+              label: 'Stock for ${current.name}',
+              tooltip: 'Stock',
+              icon: LucideIcons.plus,
+              onPressed: () => context.go(AppPath.productStock(current.id)),
+            ),
+            AppIconAction(
+              label: 'Edit ${current.name}',
+              tooltip: 'Edit',
+              icon: LucideIcons.pencil,
+              onPressed: () => context.go(AppPath.editProduct(current.id)),
+            ),
+            AppIconAction(
+              label: 'Remove ${current.name}',
+              tooltip: 'Remove',
+              icon: LucideIcons.trash2,
+              destructive: true,
+              onPressed: () => _remove(context, ref, current),
+            ),
+          ]
+        : const <Widget>[];
 
     return PageScaffold(
       leading: const AppBackButton(label: 'Inventory'),
-      actions: current.active
-          ? <Widget>[
-              ShadButton.outline(
-                height: 48,
-                leading: const Icon(LucideIcons.packagePlus, size: 15),
-                onPressed: () => context.go(AppPath.productStock(current.id)),
-                child: const ButtonLabel('Stock'),
-              ),
-              ShadButton.outline(
-                height: 48,
-                leading: const Icon(LucideIcons.pencil, size: 15),
-                onPressed: () => context.go(AppPath.editProduct(current.id)),
-                child: const ButtonLabel('Edit'),
-              ),
-              ShadButton.destructive(
-                height: 48,
-                leading: const Icon(LucideIcons.trash2, size: 15),
-                onPressed: () => _remove(context, ref, current),
-                child: const ButtonLabel('Remove'),
-              ),
-            ]
-          : const <Widget>[],
       children: <Widget>[
-        _Heading(product: current),
+        _Heading(product: current, actions: actions),
         const SizedBox(height: Space.lg),
         _Numbers(product: current, levels: levels),
         const SizedBox(height: Space.xxl),
@@ -196,44 +198,58 @@ class ProductDetailPage extends ConsumerWidget {
   }
 }
 
-/// The page's subject: the name, and the word the catalogue files it under.
+/// The page's subject: the name and category on the left, the three compact
+/// actions on the right of the same line on a phone as on a desk.
 class _Heading extends StatelessWidget {
-  const _Heading({required this.product});
+  const _Heading({required this.product, this.actions = const <Widget>[]});
 
   final Product product;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final String? category = product.category?.trim();
 
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (category != null && category.isNotEmpty) ...<Widget>[
-                Text(category, style: theme.eyebrow),
-                const SizedBox(height: Space.xs),
-              ],
-              Semantics(
+        if (category != null && category.isNotEmpty) ...<Widget>[
+          Text(category, style: theme.eyebrow),
+          const SizedBox(height: Space.xs),
+        ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Expanded(
+              child: Semantics(
                 header: true,
                 child: Text(
                   product.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.pageTitle,
+                  style: theme.pageTitle.copyWith(fontSize: 28, height: 1.08),
                 ),
               ),
+            ),
+            if (!product.active) ...<Widget>[
+              const SizedBox(width: Space.sm),
+              const _InactiveChip(),
             ],
-          ),
+            if (actions.isNotEmpty) ...<Widget>[
+              const SizedBox(width: Space.sm),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (int i = 0; i < actions.length; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: Space.xs),
+                    actions[i],
+                  ],
+                ],
+              ),
+            ],
+          ],
         ),
-        if (!product.active) ...<Widget>[
-          const SizedBox(width: Space.md),
-          const _InactiveChip(),
-        ],
       ],
     );
   }
@@ -282,41 +298,74 @@ class _Numbers extends StatelessWidget {
         ? 'no selling price set'
         : '${(margin * 100 / product.pricePaise).round()}% of the selling price';
 
-    return StatStrip(
-      tiles: <Widget>[
-        StatTile(
-          label: 'On hand',
-          value: '${formatQty(total)} ${product.unit}',
-          memo: belowReorder
-              ? 'at or below the reorder point of '
-                    '${formatQty(product.reorderPoint)} ${product.unit}'
-              : total <= 0
-              ? 'nothing is on a shelf'
-              : product.reorderPoint > 0
-              ? 'above the reorder point'
-              : outlets == 1
-              ? 'on one shelf'
-              : 'across $outlets outlets',
-          lead: true,
-          alert: belowReorder,
-        ),
-        StatTile(
-          label: 'Selling price',
-          value: formatPaise(product.pricePaise),
-          memo: 'per ${product.unit}',
-        ),
-        StatTile(
-          label: 'Margin per ${product.unit}',
-          value: formatPaise(margin),
-          memo: share,
-          alert: margin < 0,
-        ),
-        StatTile(
-          label: 'Stock value',
-          value: compactPaise((total * product.costPaise).round()),
-          memo: 'at cost, all outlets',
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+        final double width = constraints.maxWidth;
+        final int columns = largeText || width < 300
+            ? 1
+            : width >= 720
+            ? 4
+            : 2;
+        final double itemWidth = (width - Space.lg * (columns - 1)) / columns;
+
+        Widget figure(
+          String label,
+          String value,
+          String memo, {
+          bool alert = false,
+          bool lead = false,
+        }) => SizedBox(
+          width: itemWidth,
+          child: MetricFigure(
+            label: label,
+            value: value,
+            memo: memo,
+            alert: alert,
+            lead: lead,
+            prominent: true,
+          ),
+        );
+
+        return Wrap(
+          spacing: Space.lg,
+          runSpacing: Space.xl,
+          children: <Widget>[
+            figure(
+              'On hand',
+              '${formatQty(total)} ${product.unit}',
+              belowReorder
+                  ? 'at or below the reorder point of '
+                        '${formatQty(product.reorderPoint)} ${product.unit}'
+                  : total <= 0
+                  ? 'nothing is on a shelf'
+                  : product.reorderPoint > 0
+                  ? 'above the reorder point'
+                  : outlets == 1
+                  ? 'on one shelf'
+                  : 'across $outlets outlets',
+              alert: belowReorder,
+              lead: true,
+            ),
+            figure(
+              'Selling price',
+              formatPaise(product.pricePaise),
+              'per ${product.unit}',
+            ),
+            figure(
+              'Margin per ${product.unit}',
+              formatPaise(margin),
+              share,
+              alert: margin < 0,
+            ),
+            figure(
+              'Stock value',
+              compactPaise((total * product.costPaise).round()),
+              'at cost, all outlets',
+            ),
+          ],
+        );
+      },
     );
   }
 }

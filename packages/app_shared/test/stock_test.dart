@@ -603,10 +603,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Edit'), findsOneWidget);
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.plus), findsOneWidget);
+    expect(find.byIcon(LucideIcons.pencil), findsOneWidget);
+    expect(find.byIcon(LucideIcons.trash2), findsOneWidget);
 
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.byIcon(LucideIcons.plus));
     await tester.pumpAndSettle();
 
     expect(find.text('Solstice Desk Lamp'), findsOneWidget);

@@ -13,6 +13,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
+import '../widgets/ui/metric_figure.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/stat_tile.dart';
 
@@ -328,7 +329,7 @@ class _OutletScorecard extends StatelessWidget {
               bool alert = false,
             }) => SizedBox(
               width: itemWidth,
-              child: _OutletMetric(
+              child: MetricFigure(
                 label: label,
                 value: value,
                 memo: memo,
@@ -462,60 +463,6 @@ class _RevenueShareBar extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OutletMetric extends StatelessWidget {
-  const _OutletMetric({
-    required this.label,
-    required this.value,
-    required this.memo,
-    this.alert = false,
-  });
-
-  final String label;
-  final String value;
-  final String memo;
-  final bool alert;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: theme.colorScheme.border)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(top: Space.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(label, style: theme.eyebrow, maxLines: 2),
-            const SizedBox(height: Space.xs + 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: theme.figure.copyWith(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w500,
-                  color: alert ? theme.dangerText : theme.fg,
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.xs),
-            Text(
-              memo,
-              style: alert
-                  ? theme.tiny.copyWith(color: theme.dangerText)
-                  : theme.tiny,
-            ),
-          ],
         ),
       ),
     );
