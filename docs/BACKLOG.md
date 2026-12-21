@@ -445,6 +445,87 @@ inventing a second one:
 - **Stock history** is unchanged in behaviour; it now sits under the same panel
   grammar as the rest of the page.
 
+### The stock screen says what it is for · `feat/stock-actions`
+
+The owner opened the stock screen from a product and could not tell what it was
+asking: three chips ("Received", "Returned", "Damaged or lost") named the ledger,
+and nothing on the page said the words *add*, *remove* or *transfer*. The page
+now leads with the errand and keeps the reports grammar around it:
+
+- **The product leads**, as on its own page: the word "Stock" as an eyebrow, the
+  name in `pageTitle`, then one line saying stock is counted outlet by outlet and
+  every change is kept in the history.
+- **"On the shelf"** reuses `StockBreakdown`, so the same per-outlet rows and
+  shares a person saw on the product page are the numbers the change acts on.
+- **"Record a change"** is three named rows, each an icon, the verb and the
+  sentence that explains it: **Add stock** (goods arriving: a purchase, a return,
+  a count that was too low), **Remove stock** (damage, loss, a count that was too
+  high), **Transfer stock** (carry stock to another shop; owner only). The reason
+  chips now appear *inside* the errand, so "Damaged or lost" is never offered
+  while adding.
+- **The button names the outcome.** "Add to Main Road", "Remove from Main Road",
+  "Transfer to Station Road" instead of "Save", and the transfer asks for the
+  source before it draws the destination, so the same outlet name never appears
+  twice on the page.
+- **A `+`/`−` bank-style layout is not used**: a shopkeeper still reads one count
+  per errand, and the quantity and note fields sit side by side on a desk and
+  stack under 520 px.
+
+`stock_test.dart` drives the intents by key and checks each one's ledger row
+(purchase, waste, adjustment, transfer), the "more cannot leave than is on the
+shelf" guard, and that an employee sees add and remove but not transfer.
+
+### The team tab is a strip and tables · `feat/stock-actions`
+
+Same complaint as the product page: white boxes holding stacked label/value rows.
+It now follows the reports page:
+
+- **Four tiles first** — people, owners, waiting decisions, open keys — so the
+  page answers before any list does.
+- **People and Keys are `AppTable`s**, with real columns (person, role, joined,
+  access; code, role, expires, revoke) under one header instead of a card of rows.
+- **Approval queues stay panels** and only appear when something is waiting, so
+  the page is not three empty boxes on a quiet day.
+- **The business footer is a closing line on the paper**, not another card: a
+  rule, a heading, one sentence about what leaving means, and the button.
+
+### One margin, quiet approvals, and one role chip · `feat/stock-actions`
+
+A pass over eight screenshots, fixing each issue in the shared component rather
+than on one screen:
+
+- **One horizontal margin everywhere.** `PageScaffold.defaultMaxWidth` is now
+  unbounded and pages are top-centred, so Inventory, Team, Reports and the rest
+  start at the same gutter from the rail and end at the same margin from the
+  window edge as the dashboard. The old 1280 px cap left an extra blank column on
+  a wide monitor. `page_scaffold_test.dart` checks both margins at 1920 px.
+- **Approvals are quiet.** A new `ApprovalRow` puts the details on the left and
+  the actions against the right edge on wide layouts and stacks them under the
+  text below 560 px. Rows have no hover fill; the panel header's hover is clipped
+  to the same squircle as the card, and the "Open >" affordance is gone.
+- **Tick and cross instead of words.** A new `ApprovalActions` uses ghost 48×48
+  icon buttons (`check` / `x`) with 16 px between them, no resting background
+  and a squircle focus ring; the semantics still say "Approve <name>" and
+  "Decline <name>". Used by Waiting to join and Catalogue changes on Team.
+- **One role chip beside the name.** A new `RoleChip` / `NameWithRole` pair
+  draws the Employee or Co-owner badge right after the name, in the approval
+  queues and on a freshly generated key. The key buttons (Employee, Co-owner)
+  are both outline buttons, and the new key keeps its chip and Copy button on one
+  wrap-safe line at 320 px and 200 % text.
+- **The rail leads with the wordmark.** `BrandMark` gained `showMark` and
+  `titleSize`; the sidebar drops the logo tile and sets "GStock" at 26 px.
+  Sign-in and onboarding keep the full lockup.
+- **Tables fit phone widths.** `AppTable` gained `stackBelow`; under 520 px the
+  People table turns each record into one labelled block instead of clipping the
+  Access column, and the Access column is right-aligned on a desk.
+- **Catalogue changes fill their panel.** Both approval columns stretch from the
+  heading's left edge, and the stray `Â·` separator is a plain `·`.
+
+`team_screen_test.dart`, `dashboard_test.dart`, `shell_test.dart` and
+`page_scaffold_test.dart` cover the row shape, the quiet hover, the icon
+actions, the role chips, the outline key buttons, the narrow key layout, the
+phone table and the shared margins.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

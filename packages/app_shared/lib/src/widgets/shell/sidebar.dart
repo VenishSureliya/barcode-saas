@@ -51,7 +51,8 @@ class Sidebar extends StatelessWidget {
               // one tap from the list of the others.
               subtitle: BusinessNameButton(session: session, current: member),
               footer: const VersionChip(),
-              size: 36,
+              showMark: false,
+              titleSize: 26,
             ),
           ),
           Padding(

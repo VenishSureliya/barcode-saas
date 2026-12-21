@@ -23,6 +23,7 @@ class PageScaffold extends StatelessWidget {
     this.actions = const <Widget>[],
     this.onRefresh,
     this.gutter = Space.huge,
+    this.maxWidth = defaultMaxWidth,
     super.key,
   });
 
@@ -45,9 +46,14 @@ class PageScaffold extends StatelessWidget {
   /// already has its own reload.
   final Future<void> Function()? onRefresh;
 
-  /// Wide enough for a seven-column table, narrow enough that a line of prose
-  /// stays readable on a large monitor.
-  static const double maxWidth = 1280;
+  /// One page's width cap. The default is unbounded so every page starts at
+  /// the same gutter from the rail and ends at the same margin from the window
+  /// edge as the dashboard, instead of leaving a wider gap on large monitors.
+  static const double defaultMaxWidth = double.infinity;
+
+  /// The content's width cap. Override only for a page that must stay narrower
+  /// than the window; ordinary pages keep the shared margins.
+  final double maxWidth;
 
   static const double _railBreakpoint = 900;
 
@@ -119,9 +125,9 @@ class PageScaffold extends StatelessWidget {
             56,
           ),
           child: Align(
-            alignment: Alignment.topLeft,
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: maxWidth),
+              constraints: BoxConstraints(maxWidth: maxWidth),
               child: RevealGroup(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

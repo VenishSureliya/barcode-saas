@@ -38,6 +38,7 @@ class AppTable extends StatelessWidget {
     required this.columns,
     required this.rows,
     this.minWidth = 640,
+    this.stackBelow,
     this.total,
     super.key,
   });
@@ -48,6 +49,11 @@ class AppTable extends StatelessWidget {
   final List<List<Widget>> rows;
 
   final double minWidth;
+
+  /// Below this available width the table switches from columns to a stacked
+  /// row per record, so no column is pushed off the right edge. A multi-column
+  /// ledger whose columns can shrink keeps scrolling sideways instead.
+  final double? stackBelow;
 
   /// An optional row drawn after a heavier rule, in the same tracks: the
   /// column totals, usually.
@@ -65,6 +71,9 @@ class AppTable extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double available = constraints.maxWidth;
+        if (stackBelow case final double below when available < below) {
+          return _StackedTable(columns: columns, rows: rows, total: total);
+        }
         final double width = available < minWidth ? minWidth : available;
 
         final Widget table = SizedBox(
@@ -109,6 +118,84 @@ class AppTable extends StatelessWidget {
       color: strong
           ? theme.colorScheme.foreground.withValues(alpha: .22)
           : theme.colorScheme.border,
+    );
+  }
+}
+
+/// One record per block on a narrow screen: the lead cell first, then every
+/// labelled field underneath so the Access column stays visible.
+class _StackedTable extends StatelessWidget {
+  const _StackedTable({required this.columns, required this.rows, this.total});
+
+  final List<AppColumn> columns;
+  final List<List<Widget>> rows;
+  final List<Widget>? total;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final Widget table = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < rows.length; i++) ...<Widget>[
+          if (i > 0) Container(height: 1, color: theme.colorScheme.border),
+          _StackedRow(columns: columns, cells: rows[i]),
+        ],
+        if (total case final List<Widget> cells) ...<Widget>[
+          Container(
+            height: 1,
+            color: theme.colorScheme.foreground.withValues(alpha: .22),
+          ),
+          _StackedRow(columns: columns, cells: cells),
+        ],
+      ],
+    );
+    return table;
+  }
+}
+
+class _StackedRow extends StatelessWidget {
+  const _StackedRow({required this.columns, required this.cells});
+
+  final List<AppColumn> columns;
+  final List<Widget> cells;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _Aligned(column: columns.first, child: cells.first),
+          for (int c = 1; c < columns.length; c++)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.sm),
+              child: columns[c].label.isEmpty
+                  ? Align(alignment: Alignment.centerRight, child: cells[c])
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 88,
+                          child: Text(columns[c].label, style: theme.eyebrow),
+                        ),
+                        Expanded(
+                          child: DefaultTextStyle.merge(
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: cells[c],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -19,11 +19,13 @@ import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_surface.dart';
 import '../widgets/ui/app_toast.dart';
+import '../widgets/ui/approval_row.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/role_chip.dart';
 import '../widgets/ui/stat_tile.dart';
 
 /// The business at a glance: what is on the shelf, what it took, what it made,
@@ -536,6 +538,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
     return AppSurface(
       padding: EdgeInsets.zero,
       color: theme.colorScheme.card,
+      clip: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -548,12 +551,19 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
               return AnimatedContainer(
                 duration: Motion.of(context, Motion.fast),
                 curve: Motion.standard,
-                color: state.hovered
-                    ? theme.colorScheme.accent
-                    : AppTheme.hidden(theme.colorScheme.accent),
                 padding: const EdgeInsets.symmetric(
                   horizontal: Space.lg,
                   vertical: Space.md,
+                ),
+                decoration: ShapeDecoration(
+                  color: state.hovered
+                      ? theme.colorScheme.accent
+                      : AppTheme.hidden(theme.colorScheme.accent),
+                  shape: AppTheme.squircle(
+                    radius: const BorderRadius.vertical(
+                      top: Radius.circular(AppTheme.panelCorner),
+                    ),
+                  ),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -620,20 +630,10 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
                             onApprove: () => _decideJoin(request, true),
                             onDecline: () => _decideJoin(request, false),
                             children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Expanded(
-                                    child: Text(
-                                      request.memberName,
-                                      style: theme.bodyStrong,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  ShadBadge.secondary(
-                                    child: Text(request.role.label),
-                                  ),
-                                ],
+                              NameWithRole(
+                                name: request.memberName,
+                                role: request.role,
+                                style: theme.bodyStrong,
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -672,8 +672,7 @@ class _PendingPanelState extends ConsumerState<_PendingPanel> {
 }
 
 /// One decision in the queue: the facts on the left, the two answers on the
-/// right. A narrow card stacks the buttons under the facts, right-aligned, so
-/// they stay 48 px targets instead of shrinking into the text.
+/// right.
 class _ApprovalRow extends StatelessWidget {
   const _ApprovalRow({
     required this.children,
@@ -718,59 +717,14 @@ class _ApprovalRow extends StatelessWidget {
         horizontal: Space.lg,
         vertical: Space.md,
       ),
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          final bool wide = constraints.maxWidth >= 560;
-          final Widget details = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: children,
-          );
-
-          return wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(child: _maybeOpen(context, details)),
-                    const SizedBox(width: Space.md),
-                    actions,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _maybeOpen(context, details),
-                    const SizedBox(height: Space.sm),
-                    actions,
-                  ],
-                );
-        },
+      child: ApprovalRow(
+        onOpen: onOpen,
+        actions: actions,
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
       ),
-    );
-  }
-
-  /// Wraps the fact block in a tap target when there is a page behind it.
-  Widget _maybeOpen(BuildContext context, Widget details) {
-    final VoidCallback? open = onOpen;
-    if (open == null) return details;
-
-    final ShadThemeData theme = ShadTheme.of(context);
-    return AppPressable(
-      onTap: open,
-      builder: (BuildContext context, PressableState state) {
-        return AnimatedContainer(
-          duration: Motion.of(context, Motion.fast),
-          curve: Motion.standard,
-          decoration: ShapeDecoration(
-            color: state.hovered
-                ? theme.colorScheme.accent
-                : AppTheme.hidden(theme.colorScheme.accent),
-            shape: AppTheme.squircle(
-              radius: const BorderRadius.all(Radius.circular(8)),
-            ),
-          ),
-          child: details,
-        );
-      },
     );
   }
 }
@@ -812,23 +766,11 @@ class _ChangeApprovalRow extends ConsumerWidget {
 
     final bool hasProduct = request.productId != null;
     final List<Widget> facts = <Widget>[
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              '${request.kind.label} $name',
-              style: theme.bodyStrong,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (hasProduct) ...<Widget>[
-            const SizedBox(width: Space.sm),
-            Text('Open', style: theme.tiny.copyWith(color: theme.link)),
-            const SizedBox(width: 2),
-            Icon(LucideIcons.chevronRight, size: 14, color: theme.link),
-          ],
-        ],
+      Text(
+        '${request.kind.label} $name',
+        style: theme.bodyStrong,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
       const SizedBox(height: 2),
       Text(

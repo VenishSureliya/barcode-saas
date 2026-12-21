@@ -35,6 +35,8 @@ class _FakeRepository extends TenancyRepository {
       );
 
   final List<_Movement> movements = <_Movement>[];
+  final List<({String from, String to, double qty})> transfers =
+      <({String from, String to, double qty})>[];
   final List<String> created = <String>[];
   final List<_Proposal> proposals = <_Proposal>[];
   bool failNextStock = false;
@@ -81,6 +83,17 @@ class _FakeRepository extends TenancyRepository {
     }
     movements.add((kind: kind, qty: qty, outlet: outletId, note: note));
   }
+
+  @override
+  Future<void> transferStock({
+    required String productId,
+    required String fromOutlet,
+    required String toOutlet,
+    required double qty,
+    String? note,
+  }) async {
+    transfers.add((from: fromOutlet, to: toOutlet, qty: qty));
+  }
 }
 
 /// The stock form at its own address, inside the app's router: after a save it
@@ -88,11 +101,15 @@ class _FakeRepository extends TenancyRepository {
 ///
 /// The product is resolved from the catalogue the same way it is in the app,
 /// which also proves `/inventory/product/<id>/stock` is a real address.
-Widget _stockApp(_FakeRepository repo, Product product) => ProviderScope(
+Widget _stockApp(
+  _FakeRepository repo,
+  Product product, {
+  BusinessRole role = BusinessRole.owner,
+}) => ProviderScope(
   overrides: [
     tenancyRepositoryProvider.overrideWithValue(repo),
     businessIdProvider.overrideWithValue(demoBusinessId),
-    roleProvider.overrideWithValue(BusinessRole.owner),
+    roleProvider.overrideWithValue(role),
     outletsProvider.overrideWith((Ref ref) async => demoOutlets),
     stockLevelsProvider.overrideWith((Ref ref) async => demoStock),
     productsProvider.overrideWith((Ref ref) async => demoProducts),
@@ -211,11 +228,29 @@ void main() {
     await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
     await _open(tester);
 
-    // Two outlets, so neither is assumed.
-    expect(find.text('Main Road'), findsOneWidget);
-    expect(find.text('Station Road'), findsOneWidget);
+    // The errand comes first: add, remove or transfer.
+    expect(find.text('Add stock'), findsWidgets);
+    expect(find.text('Remove stock'), findsWidgets);
+    expect(find.text('Transfer stock'), findsWidgets);
 
-    await tester.tap(find.text('Save'));
+    // Two outlets, so neither is assumed. Both are named in the balance panel
+    // as well, so the choice is the one that is checked.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Main Road'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Station Road'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('stock-save')));
     await tester.pumpAndSettle();
 
     expect(find.text('Pick the outlet the stock is at.'), findsOneWidget);
@@ -231,12 +266,19 @@ void main() {
     await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
     await _open(tester);
 
-    await tester.tap(find.text('Main Road'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Main Road'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('3 pc on hand here now'), findsOneWidget);
+    // The button names the outcome, not "Save".
+    expect(find.text('Add to Main Road'), findsOneWidget);
 
     await tester.enterText(find.byType(ShadInput).first, '7');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const Key('stock-save')));
     await tester.pumpAndSettle();
 
     expect(repo.movements, hasLength(1));
@@ -254,17 +296,55 @@ void main() {
     await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
     await _open(tester);
 
-    await tester.tap(find.text('Main Road'));
+    // Removing is its own errand, so the reason appears under it.
+    await tester.tap(find.text('Remove stock'));
     await tester.pumpAndSettle();
+    expect(find.text('Why'), findsOneWidget);
+    expect(find.text('Customer return'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Main Road'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Damaged or lost'), findsOneWidget);
     await tester.tap(find.text('Damaged or lost'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(ShadInput).first, '2');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const Key('stock-save')));
     await tester.pumpAndSettle();
 
     expect(repo.movements, hasLength(1));
     expect(repo.movements.single.kind, 'waste');
     expect(repo.movements.single.qty, -2);
+  });
+
+  testWidgets('a count that was too low goes up as an adjustment', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
+    await _open(tester);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Main Road'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Count was too low'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(ShadInput).first, '1');
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await tester.pumpAndSettle();
+
+    expect(repo.movements.single.kind, 'adjustment');
+    expect(repo.movements.single.qty, 1);
   });
 
   testWidgets('more cannot leave than is on the shelf', (
@@ -276,12 +356,19 @@ void main() {
     await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
     await _open(tester);
 
-    await tester.tap(find.text('Main Road'));
+    await tester.tap(find.text('Remove stock'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-at')),
+        matching: find.text('Main Road'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Damaged or lost'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(ShadInput).first, '9');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const Key('stock-save')));
     await tester.pumpAndSettle();
 
     expect(
@@ -289,6 +376,73 @@ void main() {
       findsOneWidget,
     );
     expect(repo.movements, isEmpty);
+  });
+
+  testWidgets('moving stock writes a transfer, not a loss', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
+    await _open(tester);
+
+    await tester.tap(find.byKey(const Key('stock-intent-transfer')));
+    await tester.pumpAndSettle();
+
+    // Two questions, in the order a transfer is thought through: the shop it
+    // leaves, then the shop it arrives at. The second only exists once the
+    // first is known, so the same name never appears twice.
+    expect(find.text('From'), findsOneWidget);
+    expect(find.text('To'), findsNothing);
+    expect(find.text('Why'), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-from')),
+        matching: find.text('Main Road'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('To'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('stock-to')),
+        matching: find.text('Station Road'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer to Station Road'), findsOneWidget);
+
+    await tester.enterText(find.byType(ShadInput).first, '2');
+    await tester.tap(find.byKey(const Key('stock-save')));
+    await tester.pumpAndSettle();
+
+    expect(repo.transfers, hasLength(1));
+    expect(repo.transfers.single.from, demoOutletId);
+    expect(repo.transfers.single.to, demoSecondOutletId);
+    expect(repo.transfers.single.qty, 2);
+    expect(repo.movements, isEmpty);
+  });
+
+  testWidgets('an employee adds and removes stock but cannot move it', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(
+      _stockApp(repo, demoProducts[1], role: BusinessRole.employee),
+    );
+    await _open(tester);
+
+    expect(find.text('Add stock'), findsWidgets);
+    expect(find.text('Remove stock'), findsWidgets);
+    expect(find.text('Transfer stock'), findsNothing);
+    expect(
+      find.textContaining('Moving stock between shops is an owner'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a new product can carry its opening stock', (
@@ -456,7 +610,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Solstice Desk Lamp'), findsOneWidget);
-    expect(find.text('What happened'), findsOneWidget);
+    // The page says what can be done here before it asks for a number.
+    expect(find.text('Record a change'), findsOneWidget);
+    expect(find.text('Add stock'), findsWidgets);
+    expect(find.text('Transfer stock'), findsWidgets);
   });
 
   testWidgets('an approval row names the opening stock and its outlet', (

@@ -12,10 +12,14 @@ import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_surface.dart';
 import '../widgets/ui/app_toast.dart';
+import '../widgets/ui/approval_row.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/data_table.dart';
 import '../widgets/ui/initials_avatar.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/role_chip.dart';
+import '../widgets/ui/stat_tile.dart';
 
 /// People, keys and the two approval queues.
 ///
@@ -29,7 +33,7 @@ class TeamScreen extends ConsumerStatefulWidget {
 }
 
 class _TeamScreenState extends ConsumerState<TeamScreen> {
-  String? _newKey;
+  ({String code, BusinessRole role})? _newKey;
   bool _leaveRequested = false;
 
   Future<void> _createKey(BusinessRole role) async {
@@ -40,7 +44,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           .read(tenancyRepositoryProvider)
           .createKey(businessId, role);
       refreshBusiness(ref);
-      if (mounted) setState(() => _newKey = code);
+      if (mounted) setState(() => _newKey = (code: code, role: role));
     } on Object catch (error) {
       _toast(
         'The key was not created',
@@ -247,6 +251,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           (Member member) => member.role == BusinessRole.owner && member.active,
         )
         .length;
+    // The strip answers before any list does: who is here, who can decide, and
+    // whether anything is waiting on an owner.
+    final List<Member> people = team.value ?? const <Member>[];
+    final int active = people.where((Member member) => member.active).length;
+    final int waiting =
+        (joins.value ?? const <JoinRequest>[]).length +
+        (changes.value ?? const <ChangeRequest>[]).length;
+    final List<BusinessKey> openKeys = keys.value ?? const <BusinessKey>[];
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
@@ -256,6 +268,42 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         () => ref.read(businessKeysProvider.future),
       ]),
       children: <Widget>[
+        StatStrip(
+          tiles: <Widget>[
+            StatTile(
+              label: 'People',
+              value: '${people.length}',
+              memo: people.isEmpty
+                  ? 'nobody yet'
+                  : active == 1
+                  ? '1 can work today'
+                  : '$active can work today',
+              lead: true,
+            ),
+            StatTile(
+              label: 'Owners',
+              value: '$owners',
+              memo: owners == 1
+                  ? 'you are the only owner'
+                  : 'an owner cannot be suspended',
+            ),
+            StatTile(
+              label: 'Waiting',
+              value: '$waiting',
+              memo: waiting == 0
+                  ? 'nothing to decide'
+                  : waiting == 1
+                  ? 'one decision to make'
+                  : '$waiting decisions to make',
+            ),
+            StatTile(
+              label: 'Open keys',
+              value: '${openKeys.length}',
+              memo: openKeys.isEmpty ? 'none unredeemed' : 'unredeemed',
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.xxl),
         AsyncContent<List<JoinRequest>>(
           value: joins,
           height: 80,
@@ -273,6 +321,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                       : '${pending.length} requests',
                   trailing: const ShadBadge.destructive(child: Text('Decide')),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
@@ -310,6 +359,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                       'An employee proposed these. Approving applies them to '
                       'every outlet at once.',
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       for (int i = 0; i < pending.length; i++) ...<Widget>[
                         if (i > 0)
@@ -329,63 +379,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           },
         ),
         AppPanel(
-          title: 'Keys',
-          subtitle:
-              'A key is spent when it is redeemed. The person still waits for '
-              'your approval.',
-          stackTrailing: true,
-          trailing: Wrap(
-            spacing: Space.sm,
-            children: <Widget>[
-              ShadButton.outline(
-                height: 48,
-                onPressed: () => _createKey(BusinessRole.employee),
-                child: const ButtonLabel('Employee'),
-              ),
-              ShadButton(
-                height: 48,
-                onPressed: () => _createKey(BusinessRole.owner),
-                child: const ButtonLabel('Co-owner'),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (_newKey case final String code) ...<Widget>[
-                _NewKey(code: code),
-                const SizedBox(height: Space.md),
-              ],
-              AsyncContent<List<BusinessKey>>(
-                value: keys,
-                loading: 'Reading keys',
-                onRetry: () => ref.invalidate(businessKeysProvider),
-                builder: (List<BusinessKey> open) {
-                  if (open.isEmpty) {
-                    return Text(
-                      'No unused keys.',
-                      style: ShadTheme.of(context).muted,
-                    );
-                  }
-                  return Column(
-                    children: <Widget>[
-                      for (int i = 0; i < open.length; i++) ...<Widget>[
-                        if (i > 0)
-                          Container(height: 1, color: theme.colorScheme.border),
-                        _KeyRow(
-                          businessKey: open[i],
-                          onRevoke: () => _revoke(open[i].id),
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.lg),
-        AppPanel(
           title: 'People',
           subtitle: 'Owners cannot be suspended here, including you.',
           child: AsyncContent<List<Member>>(
@@ -401,17 +394,51 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                   icon: LucideIcons.users,
                 );
               }
-              return Column(
-                children: <Widget>[
-                  for (int i = 0; i < all.length; i++) ...<Widget>[
-                    if (i > 0)
-                      Container(height: 1, color: theme.colorScheme.border),
-                    _MemberRow(
-                      member: all[i],
-                      onActiveChanged: (bool active) =>
-                          _setActive(all[i], active),
-                    ),
-                  ],
+              return AppTable(
+                minWidth: 520,
+                stackBelow: 520,
+                columns: const <AppColumn>[
+                  AppColumn('Person', flex: 3),
+                  AppColumn('Role', flex: 1),
+                  AppColumn('Joined', flex: 1),
+                  AppColumn('Access', width: 88, numeric: true),
+                ],
+                rows: <List<Widget>>[
+                  for (final Member member in all)
+                    <Widget>[
+                      Row(
+                        children: <Widget>[
+                          InitialsAvatar(initials: member.initials, size: 26),
+                          const SizedBox(width: Space.sm),
+                          Flexible(
+                            child: Text(
+                              member.fullName,
+                              style: theme.bodyStrong,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(member.role.label, style: theme.body),
+                      Text(
+                        DateFormat('d MMM yyyy').format(member.joinedAt),
+                        style: theme.body,
+                      ),
+                      if (member.role == BusinessRole.owner)
+                        Text('Owner', style: theme.tiny)
+                      else
+                        MergeSemantics(
+                          child: Semantics(
+                            label: 'Can work, ${member.fullName}',
+                            child: ShadSwitch(
+                              value: member.active,
+                              onChanged: (bool active) =>
+                                  _setActive(member, active),
+                            ),
+                          ),
+                        ),
+                    ],
                 ],
               );
             },
@@ -419,32 +446,159 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         ),
         const SizedBox(height: Space.lg),
         AppPanel(
-          title: owners > 1 ? 'Leaving this business' : 'This business',
-          subtitle: owners > 1
-              ? 'With $owners owners, leaving is a request to the developer.'
-              : 'You are the only owner, so you can delete the business.',
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: owners > 1
-                ? ShadButton.outline(
-                    height: 48,
-                    leading: const Icon(LucideIcons.logOut, size: 15),
-                    onPressed: _leaveRequested
-                        ? null
-                        : () => _requestLeave(owners),
-                    child: ButtonLabel(
-                      _leaveRequested ? 'Request sent' : 'Request to leave',
-                    ),
-                  )
-                : ShadButton.destructive(
-                    height: 48,
-                    leading: const Icon(LucideIcons.trash2, size: 15),
-                    onPressed: () => _requestLeave(owners),
-                    child: const ButtonLabel('Delete business'),
-                  ),
+          title: 'Keys',
+          subtitle:
+              'A key is spent when it is redeemed. The person still waits for '
+              'your approval.',
+          stackTrailing: true,
+          trailing: Wrap(
+            spacing: Space.sm,
+            children: <Widget>[
+              ShadButton.outline(
+                height: 48,
+                onPressed: () => _createKey(BusinessRole.employee),
+                child: const ButtonLabel('Employee'),
+              ),
+              ShadButton.outline(
+                height: 48,
+                onPressed: () => _createKey(BusinessRole.owner),
+                child: const ButtonLabel('Co-owner'),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (_newKey
+                  case final ({String code, BusinessRole role})
+                      key) ...<Widget>[
+                _NewKey(code: key.code, role: key.role),
+                const SizedBox(height: Space.md),
+              ],
+              AsyncContent<List<BusinessKey>>(
+                value: keys,
+                loading: 'Reading keys',
+                onRetry: () => ref.invalidate(businessKeysProvider),
+                builder: (List<BusinessKey> open) {
+                  if (open.isEmpty) {
+                    return Text('No unused keys.', style: theme.muted);
+                  }
+                  return AppTable(
+                    minWidth: 480,
+                    columns: const <AppColumn>[
+                      AppColumn('Code', flex: 2),
+                      AppColumn('Role', flex: 1),
+                      AppColumn('Expires', flex: 1),
+                      AppColumn('', width: 48),
+                    ],
+                    rows: <List<Widget>>[
+                      for (final BusinessKey key in open)
+                        <Widget>[
+                          Text(
+                            key.code,
+                            style: theme.figure.copyWith(letterSpacing: 1.5),
+                          ),
+                          Text(keyRoleLabel(key.role), style: theme.body),
+                          Text(
+                            DateFormat('d MMM').format(key.expiresAt),
+                            style: theme.body,
+                          ),
+                          Semantics(
+                            label: 'Revoke key ${key.code}',
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: ShadIconButton.ghost(
+                                width: 40,
+                                height: 40,
+                                icon: Icon(
+                                  LucideIcons.ban,
+                                  size: 16,
+                                  color: theme.colorScheme.mutedForeground,
+                                ),
+                                onPressed: () => _revoke(key.id),
+                              ),
+                            ),
+                          ),
+                        ],
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: Space.xxl),
+        _BusinessFooter(
+          owners: owners,
+          leaveRequested: _leaveRequested,
+          onLeave: () => _requestLeave(owners),
+        ),
       ],
+    );
+  }
+}
+
+/// The one thing a page like this has to end with, said plainly.
+///
+/// It is a line on the paper rather than another card: the boxes above are the
+/// team, and this is a decision about the whole business, so it reads as the
+/// page's closing paragraph instead of five stacked panels pretending to be a
+/// dashboard.
+class _BusinessFooter extends StatelessWidget {
+  const _BusinessFooter({
+    required this.owners,
+    required this.leaveRequested,
+    required this.onLeave,
+  });
+
+  final int owners;
+  final bool leaveRequested;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool alone = owners <= 1;
+
+    return Container(
+      padding: const EdgeInsets.only(top: Space.lg),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            alone ? 'This business' : 'Leaving this business',
+            style: theme.cardTitle,
+          ),
+          const SizedBox(height: Space.xs),
+          Text(
+            alone
+                ? 'You are the only owner, so this is a deletion rather than a '
+                      'departure. Sales and stock history stay for the record.'
+                : 'With $owners owners, leaving is a request to the developer.',
+            style: theme.tiny,
+          ),
+          const SizedBox(height: Space.md),
+          if (alone)
+            ShadButton.destructive(
+              height: 48,
+              leading: const Icon(LucideIcons.trash2, size: 15),
+              onPressed: onLeave,
+              child: const ButtonLabel('Delete business'),
+            )
+          else
+            ShadButton.outline(
+              height: 48,
+              leading: const Icon(LucideIcons.logOut, size: 15),
+              onPressed: leaveRequested ? null : onLeave,
+              child: ButtonLabel(
+                leaveRequested ? 'Request sent' : 'Request to leave',
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -461,49 +615,32 @@ class _JoinRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  request.memberName,
-                  style: theme.bodyStrong,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ShadBadge.secondary(child: Text(request.role.label)),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Redeemed a key on '
-            '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
-            style: theme.tiny,
-          ),
-          if (request.note case final String note) ...<Widget>[
+      child: ApprovalRow(
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            NameWithRole(
+              name: request.memberName,
+              role: request.role,
+              style: theme.bodyStrong,
+            ),
             const SizedBox(height: 2),
-            Text(note, style: theme.tiny),
-          ],
-          const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            children: <Widget>[
-              ShadButton(
-                height: 48,
-                onPressed: () => onDecide(true),
-                child: const ButtonLabel('Approve'),
-              ),
-              ShadButton.outline(
-                height: 48,
-                onPressed: () => onDecide(false),
-                child: const ButtonLabel('Decline'),
-              ),
+            Text(
+              'Redeemed a key on '
+              '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
+              style: theme.tiny,
+            ),
+            if (request.note case final String note) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(note, style: theme.tiny),
             ],
-          ),
-        ],
+          ],
+        ),
+        actions: ApprovalActions(
+          subject: request.memberName,
+          onApprove: () => onDecide(true),
+          onDecline: () => onDecide(false),
+        ),
       ),
     );
   }
@@ -532,197 +669,116 @@ class _ChangeRow extends ConsumerWidget {
       }
     }
 
+    final String heading = '${request.kind.label} $name';
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            '${request.kind.label} $name',
-            style: theme.bodyStrong,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Proposed by ${request.requesterName ?? 'an employee'} · '
-            '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
-            style: theme.tiny,
-          ),
-          if (price is num) ...<Widget>[
-            const SizedBox(height: 2),
-            Text('New price ${formatPaise(price.toInt())}', style: theme.tiny),
-          ],
-          if (openingQty is num && openingQty > 0) ...<Widget>[
+      child: ApprovalRow(
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              heading,
+              style: theme.bodyStrong,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
             const SizedBox(height: 2),
             Text(
-              'Opening stock ${formatQty(openingQty.toDouble())} '
-              '${unit is String && unit.isNotEmpty ? unit : 'units'}'
-              '${outletName == null ? '' : ' at $outletName'}',
+              'Proposed by ${request.requesterName ?? 'an employee'} · '
+              '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
               style: theme.tiny,
             ),
+            if (price is num) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                'New price ${formatPaise(price.toInt())}',
+                style: theme.tiny,
+              ),
+            ],
+            if (openingQty is num && openingQty > 0) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                'Opening stock ${formatQty(openingQty.toDouble())} '
+                '${unit is String && unit.isNotEmpty ? unit : 'units'}'
+                '${outletName == null ? '' : ' at $outletName'}',
+                style: theme.tiny,
+              ),
+            ],
           ],
-          const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            children: <Widget>[
-              ShadButton(
-                height: 48,
-                onPressed: () => onDecide(true),
-                child: const ButtonLabel('Approve'),
-              ),
-              ShadButton.outline(
-                height: 48,
-                onPressed: () => onDecide(false),
-                child: const ButtonLabel('Decline'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NewKey extends StatelessWidget {
-  const _NewKey({required this.code});
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Semantics(
-      liveRegion: true,
-      label: 'New key $code',
-      child: ExcludeSemantics(
-        child: AppSurface(
-          padding: const EdgeInsets.all(Space.md),
-          color: theme.quiet,
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  code,
-                  style: theme.figure.copyWith(fontSize: 16, letterSpacing: 2),
-                ),
-              ),
-              Semantics(
-                label: 'Copy key',
-                child: ShadButton.outline(
-                  height: 48,
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: code));
-                  },
-                  child: const ButtonLabel('Copy'),
-                ),
-              ),
-            ],
-          ),
+        ),
+        actions: ApprovalActions(
+          subject: heading,
+          onApprove: () => onDecide(true),
+          onDecline: () => onDecide(false),
         ),
       ),
     );
   }
 }
 
-class _KeyRow extends StatelessWidget {
-  const _KeyRow({required this.businessKey, required this.onRevoke});
+class _NewKey extends StatelessWidget {
+  const _NewKey({required this.code, required this.role});
 
-  final BusinessKey businessKey;
-  final VoidCallback onRevoke;
+  final String code;
+  final BusinessRole role;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final String roleLabel = keyRoleLabel(role);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.sm),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  businessKey.code,
-                  style: theme.figure.copyWith(letterSpacing: 1.5),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${businessKey.role.label} · expires '
-                  '${DateFormat('d MMM').format(businessKey.expiresAt)}',
-                  style: theme.tiny,
-                ),
-              ],
-            ),
-          ),
-          Semantics(
-            label: 'Revoke key ${businessKey.code}',
-            child: ShadIconButton.ghost(
-              width: 48,
-              height: 48,
-              icon: Icon(
-                LucideIcons.ban,
-                size: 16,
-                color: theme.colorScheme.mutedForeground,
-              ),
-              onPressed: onRevoke,
-            ),
-          ),
-        ],
-      ),
+    final Widget codeText = Text(
+      code,
+      style: theme.figure.copyWith(fontSize: 16, letterSpacing: 2),
     );
-  }
-}
+    final Widget copyButton = ShadButton.outline(
+      height: 48,
+      onPressed: () async {
+        await Clipboard.setData(ClipboardData(text: code));
+      },
+      child: const ButtonLabel('Copy'),
+    );
 
-class _MemberRow extends StatelessWidget {
-  const _MemberRow({required this.member, required this.onActiveChanged});
-
-  final Member member;
-  final ValueChanged<bool> onActiveChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final bool owner = member.role == BusinessRole.owner;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.sm),
-      child: Row(
-        children: <Widget>[
-          InitialsAvatar(initials: member.initials),
-          const SizedBox(width: Space.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  member.fullName,
-                  style: theme.bodyStrong,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${member.role.label} · joined '
-                  '${DateFormat('d MMM yyyy').format(member.joinedAt)}',
-                  style: theme.tiny,
-                ),
-              ],
-            ),
+    return Semantics(
+      liveRegion: true,
+      label: 'New $roleLabel key $code',
+      child: ExcludeSemantics(
+        child: AppSurface(
+          padding: const EdgeInsets.all(Space.md),
+          color: theme.quiet,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              if (constraints.maxWidth >= 420) {
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: codeText),
+                    RoleChip(label: roleLabel),
+                    const SizedBox(width: Space.sm),
+                    copyButton,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  codeText,
+                  const SizedBox(height: Space.sm),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: <Widget>[
+                      RoleChip(label: roleLabel),
+                      copyButton,
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
-          if (!owner)
-            MergeSemantics(
-              child: Semantics(
-                label: 'Can work, ${member.fullName}',
-                child: ShadSwitch(
-                  value: member.active,
-                  onChanged: onActiveChanged,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

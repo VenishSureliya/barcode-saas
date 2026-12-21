@@ -100,6 +100,34 @@ void main() {
     expect(find.byType(Sidebar), findsOneWidget);
   });
 
+  testWidgets('the rail leads with a larger wordmark and no logo tile', (
+    WidgetTester tester,
+  ) async {
+    _desktop(tester);
+
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Finder brand = find.descendant(
+      of: find.byType(Sidebar),
+      matching: find.byType(BrandMark),
+    );
+    expect(brand, findsOneWidget);
+    expect(
+      find.descendant(of: brand, matching: find.byIcon(LucideIcons.boxes)),
+      findsNothing,
+    );
+    final Finder wordmark = find.descendant(
+      of: brand,
+      matching: find.text('GStock'),
+    );
+    expect(wordmark, findsOneWidget);
+    expect(
+      tester.widget<Text>(wordmark).style?.fontSize,
+      greaterThanOrEqualTo(22),
+    );
+  });
+
   testWidgets('the business under the wordmark opens the switcher', (
     WidgetTester tester,
   ) async {

@@ -46,4 +46,24 @@ void main() {
     );
     expect(third, closeTo(first, 0.5));
   });
+
+  testWidgets('a wide page keeps the same side margins as the dashboard', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1920, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AppTheme.light(),
+        home: const PageScaffold(children: <Widget>[Text('body')]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 48 px gutter on each side, no centred 1280 px island with extra space.
+    expect(tester.getTopLeft(find.text('body')).dx, closeTo(48, 0.5));
+    expect(tester.getSize(find.text('body')).width, closeTo(1920 - 96, 0.5));
+  });
 }
