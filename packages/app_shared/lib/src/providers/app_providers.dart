@@ -26,6 +26,47 @@ final Provider<ScanServiceController> scanServiceProvider =
       return service;
     });
 
+/// A barcode read from the phone's central scan button, waiting for the till
+/// to put it in the basket.
+///
+/// Each offer gets its own id rather than being keyed by the code: scanning the
+/// same label twice is two scans, and the till has to hear both.
+class SaleScanIntent {
+  const SaleScanIntent({required this.id, required this.value});
+
+  final int id;
+  final String value;
+}
+
+/// Scans taken from the bottom bar before Sales has had a chance to read them.
+///
+/// The queue lives outside the screens so the central scan action works from
+/// anywhere in the app: it offers the code, the shell opens the till, and the
+/// till drains the queue into the basket once the catalogue is ready.
+class PendingSaleScans extends Notifier<List<SaleScanIntent>> {
+  int _next = 0;
+
+  @override
+  List<SaleScanIntent> build() => const <SaleScanIntent>[];
+
+  void offer(String raw) {
+    final String value = normaliseBarcode(raw);
+    if (value.isEmpty) return;
+    state = <SaleScanIntent>[
+      ...state,
+      SaleScanIntent(id: ++_next, value: value),
+    ];
+  }
+
+  void clear() => state = const <SaleScanIntent>[];
+}
+
+final NotifierProvider<PendingSaleScans, List<SaleScanIntent>>
+pendingSaleScansProvider =
+    NotifierProvider<PendingSaleScans, List<SaleScanIntent>>(
+      PendingSaleScans.new,
+    );
+
 /// Newest-first scan history for the current session.
 final NotifierProvider<ScanHistoryNotifier, List<ScanEvent>>
 scanHistoryProvider = NotifierProvider<ScanHistoryNotifier, List<ScanEvent>>(

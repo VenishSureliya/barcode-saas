@@ -52,14 +52,33 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   /// same way whichever device produced it.
   StreamSubscription<ScanEvent>? _scans;
 
+  /// Codes the bottom-bar scanner queued before this screen mounted, and the
+  /// catalogue they wait on. The queue is drained into the basket as soon as
+  /// the catalogue has arrived.
+  late final ProviderSubscription<List<SaleScanIntent>> _pendingScans;
+  late final ProviderSubscription<AsyncValue<List<Product>>> _catalogue;
+
   @override
   void initState() {
     super.initState();
     _scans = ref.read(scanServiceProvider).scans.listen(_onScan);
+    _pendingScans = ref.listenManual<List<SaleScanIntent>>(
+      pendingSaleScansProvider,
+      (_, _) => _drainPendingScans(),
+    );
+    _catalogue = ref.listenManual<AsyncValue<List<Product>>>(productsProvider, (
+      _,
+      AsyncValue<List<Product>> next,
+    ) {
+      if (next.hasValue) _drainPendingScans();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _drainPendingScans());
   }
 
   @override
   void dispose() {
+    _pendingScans.close();
+    _catalogue.close();
     _scans?.cancel();
     _search.dispose();
     for (final _CartLine line in _cart) {
@@ -176,35 +195,53 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     _search.clear();
   }
 
+  /// Moves any queued bottom-bar scan into the basket once the catalogue has
+  /// loaded. Unknown and out-of-stock codes follow the same path as a gun scan.
+  void _drainPendingScans() {
+    if (!mounted) return;
+    final List<SaleScanIntent> pending = ref.read(pendingSaleScansProvider);
+    if (pending.isEmpty) return;
+    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
+    if (!catalogue.hasValue) return;
+    final List<SaleScanIntent> batch = pending;
+    ref.read(pendingSaleScansProvider.notifier).clear();
+    for (final SaleScanIntent intent in batch) {
+      _routeScan(intent.value, catalogue.value!);
+    }
+  }
+
   /// A barcode from the camera or a gun.
   ///
   /// An unknown code is not an error about the sale: it means the shop has not
   /// catalogued the item yet, so the till offers the form that does.
   void _onScan(ScanEvent event) {
     if (!mounted) return;
+    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
+    // While the catalogue is still arriving, a scan cannot be called unknown:
+    // the next trigger will find it.
+    if (!catalogue.hasValue) return;
+    _routeScan(event.value, catalogue.value!);
+  }
+
+  /// Puts one scanned code through the catalogue: matches add or increment a
+  /// basket line, misses stay visible with the way to add the product.
+  void _routeScan(String value, List<Product> all) {
     // The text that produced this was a code, not a search: the catalogue goes
     // back to the whole list instead of staying filtered by a barcode.
     _search.clear();
     setState(() => _query = '');
 
-    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
-    // While the catalogue is still arriving, a scan cannot be called unknown:
-    // the next trigger will find it.
-    if (!catalogue.hasValue) return;
-
-    final List<Product> all = catalogue.value!;
-
     for (final Product product in all) {
       if (!product.active) continue;
-      if (normaliseBarcode(product.barcode ?? '') != event.value) continue;
+      if (normaliseBarcode(product.barcode ?? '') != value) continue;
       _scan(product);
       return;
     }
 
-    setState(() => _unknown = event.value);
+    setState(() => _unknown = value);
     _toast(
       'Not in the catalogue',
-      'Nothing here carries ${event.value}. Add the product, then scan it again.',
+      'Nothing here carries $value. Add the product, then scan it again.',
     );
   }
 

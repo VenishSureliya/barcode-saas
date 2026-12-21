@@ -1,17 +1,31 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../navigation/app_paths.dart';
+import '../../providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
+import '../inventory/scanner_launcher.dart';
+import '../ui/app_dialog.dart';
 import '../ui/app_pressable.dart';
+import '../ui/app_row_button.dart';
 import 'nav_destination.dart';
 
-/// The phone tab bar. Each destination is a full-height 56 px target with a
-/// short indicator, so it stays reachable one-handed and reads as selected
-/// without relying on colour alone.
+/// The phone tab bar: the role's destinations split around one filled Scan
+/// control in the middle.
 ///
-/// The list comes from the role: an owner has six places, an employee four.
-class BottomBar extends StatelessWidget {
+/// Every destination is a full-height 60 px target with a short indicator, so
+/// it stays reachable one-handed and reads as selected without relying on
+/// colour alone. The centre control is the one strong blue block in the bar:
+/// one tap opens the camera, and the code it reads is handed to the till's
+/// basket before Sales opens.
+///
+/// Seven slots (six owner destinations plus Scan) cannot each keep a 48 px
+/// target on the narrowest 320 px phones. Below 360 px the last three owner
+/// destinations fold into a More sheet, which leaves five comfortable targets.
+class BottomBar extends ConsumerWidget {
   const BottomBar({
     required this.destinations,
     required this.selected,
@@ -23,28 +37,217 @@ class BottomBar extends StatelessWidget {
   final NavSection selected;
   final ValueChanged<NavSection> onSelect;
 
+  /// The narrowest width where six destinations and the centre action still
+  /// give every tab a 48 px target.
+  static const double _fullBarWidth = 360;
+
+  Future<void> _scan(BuildContext context, WidgetRef ref) async {
+    final String? code = await ref.read(barcodeScannerProvider)(context);
+    if (code == null || code.trim().isEmpty || !context.mounted) return;
+
+    // The till reads from this queue once the catalogue is ready, so the scan
+    // is not lost while the Sales route is opening or loading.
+    ref.read(pendingSaleScansProvider.notifier).offer(code);
+    if (GoRouterState.of(context).uri.path != AppPath.sales) {
+      context.go(AppPath.sales);
+    }
+  }
+
+  Future<void> _openMore(
+    BuildContext context,
+    List<NavDestination> overflow,
+  ) async {
+    final NavSection? picked = await showShadDialog<NavSection>(
+      context: context,
+      builder: (BuildContext context) {
+        final ShadThemeData theme = ShadTheme.of(context);
+        return AppDialog(
+          title: const Text('More destinations'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final NavDestination destination in overflow)
+                AppRowButton(
+                  minHeight: 48,
+                  selected: selected == destination.section,
+                  label: destination.label,
+                  excludeSemantics: true,
+                  onPressed: () =>
+                      Navigator.of(context).pop(destination.section),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        destination.icon,
+                        size: 18,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: Space.md),
+                      Expanded(
+                        child: Text(
+                          destination.label,
+                          style: theme.body.copyWith(
+                            color: theme.fg,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 15,
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked != null) onSelect(picked);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool collapse =
+            constraints.maxWidth < _fullBarWidth && destinations.length > 4;
+
+        final List<NavDestination> leading;
+        final List<NavDestination> trailing;
+        final List<NavDestination> overflow;
+        if (collapse) {
+          leading = destinations.sublist(0, 2);
+          trailing = <NavDestination>[destinations[2]];
+          overflow = destinations.sublist(3);
+        } else {
+          final int middle = destinations.length ~/ 2;
+          leading = destinations.sublist(0, middle);
+          trailing = destinations.sublist(middle);
+          overflow = const <NavDestination>[];
+        }
+
+        return Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.xs,
+            vertical: Space.xs,
+          ),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.background,
+            border: Border(top: BorderSide(color: theme.colorScheme.border)),
+          ),
+          child: Row(
+            children: <Widget>[
+              for (final NavDestination destination in leading)
+                Expanded(
+                  child: _Tab(
+                    destination: destination,
+                    active: selected == destination.section,
+                    onTap: () => onSelect(destination.section),
+                  ),
+                ),
+              const SizedBox(width: Space.xxs),
+              _ScanAction(onTap: () => _scan(context, ref)),
+              const SizedBox(width: Space.xxs),
+              for (final NavDestination destination in trailing)
+                Expanded(
+                  child: _Tab(
+                    destination: destination,
+                    active: selected == destination.section,
+                    onTap: () => onSelect(destination.section),
+                  ),
+                ),
+              if (overflow.isNotEmpty)
+                Expanded(
+                  child: _MoreTab(
+                    active: overflow.any(
+                      (NavDestination destination) =>
+                          destination.section == selected,
+                    ),
+                    onTap: () => _openMore(context, overflow),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The filled action at the centre of the bar. The whole 60 px slot is the
+/// target; the blue disc is what makes it read as the primary thing to press.
+class _ScanAction extends StatelessWidget {
+  const _ScanAction({required this.onTap});
+
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.background,
-        border: Border(top: BorderSide(color: theme.colorScheme.border)),
-      ),
-      child: Row(
-        children: <Widget>[
-          for (final NavDestination destination in destinations)
-            Expanded(
-              child: _Tab(
-                destination: destination,
-                active: selected == destination.section,
-                onTap: () => onSelect(destination.section),
-              ),
+    return AppPressable(
+      onTap: onTap,
+      label: 'Scan a barcode',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return Container(
+          width: 60,
+          constraints: const BoxConstraints(minHeight: 60),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: state.hovered
+                ? scheme.accent
+                : AppTheme.hidden(scheme.accent),
+            shape: AppTheme.squircle(
+              radius: BorderRadius.circular(20),
+              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
+              width: 2,
             ),
-        ],
-      ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: state.pressed
+                      ? Color.lerp(scheme.primary, scheme.foreground, .14) ??
+                            scheme.primary
+                      : scheme.primary,
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+                ),
+                child: Icon(
+                  LucideIcons.scanBarcode,
+                  size: 22,
+                  color: scheme.primaryForeground,
+                ),
+              ),
+              const SizedBox(height: 2),
+              AnimatedDefaultTextStyle(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                style: theme.tiny.copyWith(
+                  fontSize: 10.5,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                  color: theme.link,
+                ),
+                child: const Text('Scan', maxLines: 1, softWrap: false),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -62,18 +265,59 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _BarItem(
+      label: destination.label,
+      icon: destination.icon,
+      active: active,
+      onTap: onTap,
+    );
+  }
+}
+
+class _MoreTab extends StatelessWidget {
+  const _MoreTab({required this.active, required this.onTap});
+
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _BarItem(
+      label: 'More',
+      icon: LucideIcons.ellipsis,
+      active: active,
+      onTap: onTap,
+    );
+  }
+}
+
+class _BarItem extends StatelessWidget {
+  const _BarItem({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final Color foreground = active ? theme.link : scheme.mutedForeground;
 
     return AppPressable(
       onTap: onTap,
-      label: destination.label,
+      label: label,
       selected: active,
       excludeSemantics: true,
       builder: (BuildContext context, PressableState state) {
         return Container(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: 60),
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,
@@ -96,7 +340,7 @@ class _Tab extends StatelessWidget {
                   shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
-              Icon(destination.icon, size: 19, color: foreground),
+              Icon(icon, size: 19, color: foreground),
               const SizedBox(height: 4),
               AnimatedDefaultTextStyle(
                 duration: Motion.of(context, Motion.fast),
@@ -109,7 +353,7 @@ class _Tab extends StatelessWidget {
                 ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(destination.label, maxLines: 1, softWrap: false),
+                  child: Text(label, maxLines: 1, softWrap: false),
                 ),
               ),
             ],

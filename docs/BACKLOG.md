@@ -621,6 +621,27 @@ recalculation. The schema change is in
 `supabase/migrations/20261221120000_product_pricing.sql`; its update grant adds
 the new columns alongside the existing column-level product grants.
 
+### Centre scan action on the phone tab bar · `feat/bottom-bar-scan`
+
+- **The phone tab bar splits around one filled Scan control.** Dashboard,
+  Sales and Inventory lead it; Reports, Team and Outlets follow it for an
+  owner, while an employee keeps four destinations around it. Below 360 px
+  the owner's last three destinations fold into a More sheet so every target
+  keeps its 48 px minimum.
+- **One tap scans into the sale basket.** The centre action opens the camera
+  scanner; the code it reads is queued in `pendingSaleScansProvider`, Sales
+  opens, and the till drains the queue once the catalogue is ready. Known
+  barcodes add or increment a basket line, while unknown codes land on the
+  till with the existing "Add it" row. Scanning again from the till
+  increments the same line, and the scan queue survives the route change.
+- **Shared scanner seam.** `barcodeScannerProvider` wraps
+  `showBarcodeScanner` so widget tests can supply a code without a camera.
+
+`bottom_bar_test.dart` covers the centred blue action, role-shaped
+destinations, the 320 px More sheet, one-tap camera opening, scan-to-basket
+from another tab, repeat scans on the till and unknown codes; the existing
+accessibility and palette tests stay green.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
