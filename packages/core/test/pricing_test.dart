@@ -87,6 +87,33 @@ void main() {
       // ₹1,234 + 10 % = ₹1,357.40, which steps to ₹1,350 not ₹1,357.
       expect(plan.lines.single.newPricePaise, 135000);
     });
+
+    test('a configured product scales MRP and recalculates its price', () {
+      final Product configured = Product(
+        id: 'p1',
+        businessId: 'b1',
+        name: 'Tea',
+        unit: 'pack',
+        costPaise: 7000,
+        pricePaise: 14160,
+        reorderPoint: 2,
+        active: true,
+        pricing: const PricingConfig.margin(
+          mrpPaise: 10000,
+          gstPercentage: 18,
+          marginPercentage: 20,
+        ),
+      );
+      final PricePlan plan = planPriceChange(
+        products: <Product>[configured],
+        percent: 10,
+      );
+
+      // MRP ₹100 + 10 % = ₹110; 110 × 1.20 × 1.18 = ₹155.76.
+      expect(plan.lines.single.product.pricingConfig.mrpPaise, 10000);
+      expect(plan.lines.single.oldPricePaise, 14160);
+      expect(plan.lines.single.newPricePaise, 15576);
+    });
   });
 
   group('PriceChange', () {

@@ -8,6 +8,7 @@
 library;
 
 import 'entities.dart';
+import 'product_pricing.dart';
 
 /// Rounds a value to the nearest [step], never below one step.
 ///
@@ -89,9 +90,28 @@ PricePlan planPriceChange({
   int skipped = 0;
 
   for (final Product product in active) {
-    final int scaled = (product.pricePaise * (100 + percent) / 100).round();
-    final int next = roundToStep(scaled, roundToPaise);
-    if (next == product.pricePaise) {
+    final PricingConfig oldConfig = product.pricingConfig;
+    final int stagedMrp = (oldConfig.mrpPaise * (100 + percent) / 100).round();
+    final int nextMrp = roundToStep(stagedMrp, roundToPaise);
+    final PricingConfig nextConfig = oldConfig.method == PricingMethod.margin
+        ? PricingConfig.margin(
+            mrpPaise: nextMrp,
+            gstPercentage: oldConfig.gstPercentage,
+            marginPercentage: oldConfig.marginPercentage ?? 0,
+          )
+        : PricingConfig.discount(
+            mrpPaise: nextMrp,
+            gstPercentage: oldConfig.gstPercentage,
+            sellingDiscountPercentage: oldConfig.sellingDiscountPercentage ?? 0,
+            purchasingDiscountPercentage:
+                oldConfig.purchasingDiscountPercentage ?? 0,
+          );
+    final ProductPrices prices = calculateProductPrices(
+      pricing: nextConfig,
+      manualPurchaseCostPaise: product.costPaise,
+    );
+    if (prices.sellingPricePaise == product.pricePaise &&
+        prices.purchasingPricePaise == product.costPaise) {
       skipped++;
       continue;
     }
@@ -99,7 +119,7 @@ PricePlan planPriceChange({
       PricePlanLine(
         product: product,
         oldPricePaise: product.pricePaise,
-        newPricePaise: next,
+        newPricePaise: prices.sellingPricePaise,
       ),
     );
   }

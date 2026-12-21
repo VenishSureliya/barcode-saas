@@ -69,7 +69,11 @@ class _FormRepository extends TenancyRepository {
 
 const Key _name = Key('product-name');
 const Key _category = Key('product-category');
-const Key _sellingPrice = Key('product-selling-price');
+const Key _mrp = Key('product-mrp');
+const Key _gst = Key('product-gst');
+const Key _margin = Key('product-margin');
+const Key _sellingDiscount = Key('product-selling-discount');
+const Key _purchasingDiscount = Key('product-purchasing-discount');
 const Key _purchaseCost = Key('product-purchase-cost');
 const Key _unit = Key('product-unit');
 final Key _openingStock = productOpeningStockKey(demoOutletId);
@@ -113,7 +117,8 @@ Future<void> _type(WidgetTester tester, Key key, String text) async {
 
 Future<void> _fillTheBasics(WidgetTester tester) async {
   await _type(tester, _name, 'Paper Cups');
-  await _type(tester, _sellingPrice, '120');
+  await _type(tester, _mrp, '120');
+  await _type(tester, _gst, '0');
   await _type(tester, _purchaseCost, '70');
 }
 
@@ -142,18 +147,173 @@ void main() {
       'Product name',
       'Category',
       'Unit',
-      'Selling price',
-      'Purchase cost',
+      'Pricing method',
+      'MRP',
+      'GST (%)',
+      'Margin (%)',
       'Opening stock',
       'Reorder point',
       'Barcode',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+    expect(find.byKey(productPurchaseCostKey), findsOneWidget);
+    expect(find.byKey(productSellingPriceKey), findsOneWidget);
 
     // The old shorthand is gone.
     expect(find.text('Cost ₹'), findsNothing);
     expect(find.text('Price ₹'), findsNothing);
+  });
+
+  testWidgets('margin pricing calculates live and saves the configuration', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_margin), findsOneWidget);
+    expect(find.byKey(_purchaseCost), findsOneWidget);
+    expect(find.byKey(_sellingDiscount), findsNothing);
+    expect(find.byKey(_purchasingDiscount), findsNothing);
+
+    await _type(tester, _name, 'Paper Cups');
+    await _type(tester, _mrp, '100');
+    await _type(tester, _margin, '20');
+    await tester.pump();
+
+    // The selling price recalculates even before purchase cost is entered.
+    expect(
+      tester.widget<Text>(find.byKey(productSellingPriceKey)).data,
+      '₹141.60',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(productPurchasePreviewKey)).data,
+      '—',
+    );
+
+    await _type(tester, _purchaseCost, '70');
+    await tester.pump();
+
+    expect(
+      tester.widget<Text>(find.byKey(productPurchasePreviewKey)).data,
+      '₹70',
+    );
+
+    await _save(tester);
+    await tester.tap(find.text('Create a barcode'));
+    await tester.pumpAndSettle();
+
+    final ProductDraft? draft = repo.created;
+    expect(draft, isNotNull);
+    expect(draft!.pricing.method, PricingMethod.margin);
+    expect(draft.pricing.mrpPaise, 10000);
+    expect(draft.pricing.gstPercentage, 18);
+    expect(draft.pricing.marginPercentage, 20);
+    expect(draft.pricing.sellingDiscountPercentage, isNull);
+    expect(draft.pricePaise, 14160);
+    expect(draft.costPaise, 7000);
+  });
+
+  testWidgets('switching to discount swaps fields and calculates both prices', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _name, 'Soap');
+    await _type(tester, _mrp, '100');
+    await tester.tap(find.text('Discount'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_margin), findsNothing);
+    expect(find.byKey(_purchaseCost), findsNothing);
+    expect(find.byKey(_sellingDiscount), findsOneWidget);
+    expect(find.byKey(_purchasingDiscount), findsOneWidget);
+
+    await _type(tester, _sellingDiscount, '50');
+    await _type(tester, _purchasingDiscount, '65');
+    await tester.pump();
+
+    expect(tester.widget<Text>(find.byKey(productSellingPriceKey)).data, '₹59');
+    expect(
+      tester.widget<Text>(find.byKey(productPurchasePreviewKey)).data,
+      '₹41.30',
+    );
+
+    await _save(tester);
+    await tester.tap(find.text('Create a barcode'));
+    await tester.pumpAndSettle();
+
+    final ProductDraft? draft = repo.created;
+    expect(draft, isNotNull);
+    expect(draft!.pricing.method, PricingMethod.discount);
+    expect(draft.pricing.marginPercentage, isNull);
+    expect(draft.pricing.sellingDiscountPercentage, 50);
+    expect(draft.pricing.purchasingDiscountPercentage, 65);
+    expect(draft.pricePaise, 5900);
+    expect(draft.costPaise, 4130);
+  });
+
+  testWidgets('pricing percentages outside their ranges are refused', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _name, 'Soap');
+    await _type(tester, _mrp, '100');
+    await tester.tap(find.text('Discount'));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _sellingDiscount, '101');
+    await _save(tester);
+    expect(
+      find.text('Selling discount must be between 0 and 100.'),
+      findsOneWidget,
+    );
+    expect(repo.created, isNull);
+
+    await _type(tester, _sellingDiscount, '50');
+    await _type(tester, _purchasingDiscount, '101');
+    await _save(tester);
+    expect(
+      find.text('Purchasing discount must be between 0 and 100.'),
+      findsOneWidget,
+    );
+    expect(repo.created, isNull);
+
+    await _type(tester, _purchasingDiscount, '65');
+    await _type(tester, _gst, '101');
+    await _save(tester);
+    expect(find.text('GST must be between 0 and 100.'), findsOneWidget);
+    expect(repo.created, isNull);
+  });
+
+  testWidgets('an empty margin percentage is validated', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _name, 'Cups');
+    await _type(tester, _mrp, '100');
+    await _type(tester, _margin, '');
+    await _type(tester, _purchaseCost, '70');
+    await _save(tester);
+
+    expect(
+      find.text('Margin percentage must be zero or more.'),
+      findsOneWidget,
+    );
+    expect(repo.created, isNull);
   });
 
   testWidgets('a product is saved with the words and numbers typed', (
@@ -204,6 +364,10 @@ void main() {
     expect(draft!.name, 'Paper Cups');
     expect(draft.category, 'Stationery');
     expect(draft.unit, 'kg');
+    expect(draft.pricing.method, PricingMethod.margin);
+    expect(draft.pricing.mrpPaise, 12000);
+    expect(draft.pricing.gstPercentage, 0);
+    expect(draft.pricing.marginPercentage, 0);
     expect(draft.pricePaise, 12000);
     expect(draft.costPaise, 7000);
     expect(draft.reorderPoint, 5);
@@ -314,12 +478,162 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _type(tester, _sellingPrice, '65');
+    await _type(tester, _mrp, '65');
     await _save(tester);
 
     // No prompt: the product exists, and its price is this person's business.
     expect(find.text('This product has no barcode'), findsNothing);
     expect(repo.updated?.pricePaise, 6500);
+    expect(repo.updated?.pricing.method, PricingMethod.margin);
+    expect(repo.updated?.pricing.mrpPaise, 6500);
+    expect(repo.updated?.pricing.gstPercentage, 0);
+    expect(repo.updated?.costPaise, 4000);
+  });
+
+  testWidgets('editing a product shows and keeps its pricing configuration', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final Product configured = Product(
+      id: 'p-config',
+      businessId: demoBusinessId,
+      name: 'Tea',
+      unit: 'pack',
+      costPaise: 7000,
+      pricePaise: 14160,
+      reorderPoint: 3,
+      active: true,
+      pricing: const PricingConfig.margin(
+        mrpPaise: 10000,
+        gstPercentage: 18,
+        marginPercentage: 20,
+      ),
+    );
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(
+      _app(
+        repo: repo,
+        at: AppPath.editProduct('p-config'),
+        products: <Product>[configured],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_mrp),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .controller
+          ?.text,
+      '100',
+    );
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_gst),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .controller
+          ?.text,
+      '18',
+    );
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_margin),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .controller
+          ?.text,
+      '20',
+    );
+
+    await _type(tester, _margin, '10');
+    await _save(tester);
+
+    expect(repo.updated?.pricing.method, PricingMethod.margin);
+    expect(repo.updated?.pricing.mrpPaise, 10000);
+    expect(repo.updated?.pricing.gstPercentage, 18);
+    expect(repo.updated?.pricing.marginPercentage, 10);
+    expect(repo.updated?.pricePaise, 12980);
+    expect(repo.updated?.costPaise, 7000);
+  });
+
+  testWidgets('reopening a discount product updates its discount fields', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final Product configured = Product(
+      id: 'p-discount',
+      businessId: demoBusinessId,
+      name: 'Soap',
+      unit: 'pc',
+      costPaise: 4130,
+      pricePaise: 5900,
+      reorderPoint: 2,
+      active: true,
+      pricing: const PricingConfig.discount(
+        mrpPaise: 10000,
+        gstPercentage: 18,
+        sellingDiscountPercentage: 50,
+        purchasingDiscountPercentage: 65,
+      ),
+    );
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(
+      _app(
+        repo: repo,
+        at: AppPath.editProduct('p-discount'),
+        products: <Product>[configured],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_sellingDiscount), findsOneWidget);
+    expect(find.byKey(_purchasingDiscount), findsOneWidget);
+    expect(find.byKey(_margin), findsNothing);
+
+    await _type(tester, _purchasingDiscount, '60');
+    await _save(tester);
+
+    expect(repo.updated?.pricing.method, PricingMethod.discount);
+    expect(repo.updated?.pricing.sellingDiscountPercentage, 50);
+    expect(repo.updated?.pricing.purchasingDiscountPercentage, 60);
+    expect(repo.updated?.pricePaise, 5900);
+    expect(repo.updated?.costPaise, 4720); // 10000 * 0.40 * 1.18
+  });
+
+  testWidgets('the pricing form survives 200 % text on a phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 2400);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(_app(repo: _FormRepository()));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Pricing method'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Discount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discount'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Selling discount (%)'), findsOneWidget);
+    expect(find.text('Purchasing discount (%)'), findsOneWidget);
   });
 
   testWidgets('a missing name is refused before anything else', (

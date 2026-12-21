@@ -11,9 +11,11 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
+import '../ui/app_surface.dart';
 import '../ui/app_text_field.dart';
 import '../ui/app_toast.dart';
 import '../ui/button_label.dart';
+import '../ui/choice_chips.dart';
 import '../ui/choice_field.dart';
 import '../ui/name_prompt.dart';
 import '../ui/page_scaffold.dart';
@@ -45,8 +47,15 @@ class ProductFormPage extends StatelessWidget {
 /// depending on what its label happens to say this month.
 const Key productNameKey = Key('product-name');
 const Key productCategoryKey = Key('product-category');
+const Key productPricingMethodKey = Key('product-pricing-method');
+const Key productMrpKey = Key('product-mrp');
+const Key productGstKey = Key('product-gst');
+const Key productMarginKey = Key('product-margin');
+const Key productSellingDiscountKey = Key('product-selling-discount');
+const Key productPurchasingDiscountKey = Key('product-purchasing-discount');
 const Key productSellingPriceKey = Key('product-selling-price');
 const Key productPurchaseCostKey = Key('product-purchase-cost');
+const Key productPurchasePreviewKey = Key('product-purchase-preview');
 const Key productUnitKey = Key('product-unit');
 const Key productReorderPointKey = Key('product-reorder-point');
 const Key productBarcodeKey = Key('product-barcode');
@@ -78,8 +87,31 @@ class _ProductFormState extends ConsumerState<ProductForm> {
   late final TextEditingController _name = TextEditingController(
     text: widget.product?.name ?? '',
   );
-  late final TextEditingController _price = TextEditingController(
-    text: widget.product == null ? '' : _rupees(widget.product!.pricePaise),
+  late PricingMethod _method =
+      widget.product?.pricingConfig.method ?? PricingMethod.margin;
+  late final TextEditingController _mrp = TextEditingController(
+    text: widget.product == null
+        ? ''
+        : _rupees(widget.product!.pricingConfig.mrpPaise),
+  );
+  late final TextEditingController _gst = TextEditingController(
+    text: _percentText(
+      widget.product?.pricingConfig.gstPercentage ??
+          PricingConfig.defaultGstPercentage,
+    ),
+  );
+  late final TextEditingController _margin = TextEditingController(
+    text: _percentText(widget.product?.pricingConfig.marginPercentage ?? 0),
+  );
+  late final TextEditingController _sellingDiscount = TextEditingController(
+    text: _percentText(
+      widget.product?.pricingConfig.sellingDiscountPercentage ?? 0,
+    ),
+  );
+  late final TextEditingController _purchasingDiscount = TextEditingController(
+    text: _percentText(
+      widget.product?.pricingConfig.purchasingDiscountPercentage ?? 0,
+    ),
   );
   late final TextEditingController _cost = TextEditingController(
     text: widget.product == null ? '' : _rupees(widget.product!.costPaise),
@@ -115,10 +147,22 @@ class _ProductFormState extends ConsumerState<ProductForm> {
   static String _rupees(int paise) =>
       paise % 100 == 0 ? '${paise ~/ 100}' : (paise / 100).toStringAsFixed(2);
 
+  static String _percentText(double value) {
+    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+    return value
+        .toStringAsFixed(3)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
   @override
   void dispose() {
     _name.dispose();
-    _price.dispose();
+    _mrp.dispose();
+    _gst.dispose();
+    _margin.dispose();
+    _sellingDiscount.dispose();
+    _purchasingDiscount.dispose();
     _cost.dispose();
     _reorder.dispose();
     _barcode.dispose();
@@ -226,15 +270,70 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       return;
     }
 
-    final int? price = _paise(_price.text);
-    if (price == null) {
-      setState(() => _error = 'Enter how much you sell it for.');
+    final int? mrp = _paise(_mrp.text);
+    if (mrp == null) {
+      setState(() => _error = 'Enter the MRP.');
       return;
     }
 
-    final int? cost = _paise(_cost.text);
-    if (cost == null) {
-      setState(() => _error = 'Enter what you paid for it.');
+    final double? gst = _percentage(_gst.text);
+    if (gst == null || gst < 0 || gst > PricingConfig.maxPercentage) {
+      setState(() => _error = 'GST must be between 0 and 100.');
+      return;
+    }
+
+    final PricingConfig pricing;
+    final int manualCost;
+    switch (_method) {
+      case PricingMethod.margin:
+        final double? margin = _percentage(_margin.text);
+        if (margin == null || margin < 0) {
+          setState(() => _error = 'Margin percentage must be zero or more.');
+          return;
+        }
+        final int? cost = _paise(_cost.text);
+        if (cost == null) {
+          setState(() => _error = 'Enter what you paid for it.');
+          return;
+        }
+        pricing = PricingConfig.margin(
+          mrpPaise: mrp,
+          gstPercentage: gst,
+          marginPercentage: margin,
+        );
+        manualCost = cost;
+      case PricingMethod.discount:
+        final double? selling = _percentage(_sellingDiscount.text);
+        if (selling == null ||
+            selling < 0 ||
+            selling > PricingConfig.maxPercentage) {
+          setState(
+            () => _error = 'Selling discount must be between 0 and 100.',
+          );
+          return;
+        }
+        final double? purchasing = _percentage(_purchasingDiscount.text);
+        if (purchasing == null ||
+            purchasing < 0 ||
+            purchasing > PricingConfig.maxPercentage) {
+          setState(
+            () => _error = 'Purchasing discount must be between 0 and 100.',
+          );
+          return;
+        }
+        pricing = PricingConfig.discount(
+          mrpPaise: mrp,
+          gstPercentage: gst,
+          sellingDiscountPercentage: selling,
+          purchasingDiscountPercentage: purchasing,
+        );
+        manualCost = 0;
+    }
+    final String? pricingError = pricing.validationError(
+      manualPurchaseCostPaise: manualCost,
+    );
+    if (pricingError != null) {
+      setState(() => _error = pricingError);
       return;
     }
 
@@ -298,8 +397,8 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       final ProductDraft draft = ProductDraft(
         name: name,
         unit: _unit,
-        costPaise: cost,
-        pricePaise: price,
+        pricing: pricing,
+        manualPurchaseCostPaise: manualCost,
         reorderPoint: reorder,
         category: _category,
         barcode: barcode,
@@ -382,8 +481,72 @@ class _ProductFormState extends ConsumerState<ProductForm> {
 
   static int? _paise(String raw) {
     final double? rupees = double.tryParse(raw.trim());
-    if (rupees == null || rupees < 0) return null;
+    if (rupees == null || rupees < 0 || !rupees.isFinite) return null;
     return (rupees * 100).round();
+  }
+
+  static double? _percentage(String raw) {
+    final String text = raw.trim();
+    if (text.isEmpty) return null;
+    final double? value = double.tryParse(text);
+    if (value == null || !value.isFinite) return null;
+    return value;
+  }
+
+  /// The configuration currently typed in, or null while a field it needs is
+  /// empty or outside its range.
+  PricingConfig? _previewConfig() {
+    final int? mrp = _paise(_mrp.text);
+    final double? gst = _percentage(_gst.text);
+    if (mrp == null || gst == null || gst < 0 || gst > 100) return null;
+    switch (_method) {
+      case PricingMethod.margin:
+        final double? margin = _percentage(_margin.text);
+        if (margin == null || margin < 0) return null;
+        return PricingConfig.margin(
+          mrpPaise: mrp,
+          gstPercentage: gst,
+          marginPercentage: margin,
+        );
+      case PricingMethod.discount:
+        final double? selling = _percentage(_sellingDiscount.text);
+        final double? purchasing = _percentage(_purchasingDiscount.text);
+        if (selling == null ||
+            selling < 0 ||
+            selling > 100 ||
+            purchasing == null ||
+            purchasing < 0 ||
+            purchasing > 100) {
+          return null;
+        }
+        return PricingConfig.discount(
+          mrpPaise: mrp,
+          gstPercentage: gst,
+          sellingDiscountPercentage: selling,
+          purchasingDiscountPercentage: purchasing,
+        );
+    }
+  }
+
+  int? _previewSellingPaisa() {
+    final PricingConfig? config = _previewConfig();
+    if (config == null) return null;
+    // The selling formula does not depend on a margin product's purchase cost,
+    // so a shopkeeper sees the price update before they type that figure.
+    return calculateProductPrices(
+      pricing: config,
+      manualPurchaseCostPaise: 0,
+    ).sellingPricePaise;
+  }
+
+  int? _previewPurchasingPaisa() {
+    final PricingConfig? config = _previewConfig();
+    if (config == null) return null;
+    if (config.method == PricingMethod.margin) return _paise(_cost.text);
+    return calculateProductPrices(
+      pricing: config,
+      manualPurchaseCostPaise: 0,
+    ).purchasingPricePaise;
   }
 
   /// Fields side by side on a desk, stacked on a phone.
@@ -434,6 +597,8 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       _category,
     );
     final List<String> units = _withChoice(unitChoices(products), _unit);
+    final int? previewSelling = _previewSellingPaisa();
+    final int? previewPurchasing = _previewPurchasingPaisa();
 
     return Align(
       alignment: Alignment.topLeft,
@@ -470,38 +635,67 @@ class _ProductFormState extends ConsumerState<ProductForm> {
               ],
             ),
             const SizedBox(height: Space.xl),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text('Pricing method', style: theme.bodyStrong),
+                const SizedBox(height: Space.sm),
+                ChoiceChips<PricingMethod>(
+                  key: productPricingMethodKey,
+                  values: PricingMethod.values,
+                  selected: _method,
+                  labelOf: (PricingMethod method) => method.label,
+                  onChoose: (PricingMethod method) {
+                    if (_busy) return;
+                    setState(() => _method = method);
+                  },
+                ),
+                const SizedBox(height: Space.xs + 2),
+                Text(
+                  _method == PricingMethod.margin
+                      ? 'MRP plus margin, then GST, gives the selling price. '
+                            'Purchase cost stays what you paid.'
+                      : 'MRP less selling discount, plus GST, gives the '
+                            'selling price. Purchasing discount gives the '
+                            'purchase cost the same way.',
+                  style: theme.tiny,
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.xl),
             _columns(
               breakpoint: 780,
               fields: <Widget>[
                 AppTextField(
-                  key: productSellingPriceKey,
-                  label: 'Selling price',
-                  controller: _price,
+                  key: productMrpKey,
+                  label: 'MRP',
+                  controller: _mrp,
                   prefix: '₹',
                   enabled: !_busy,
                   placeholder: '0.00',
-                  hint: 'What you charge the customer, per unit.',
+                  hint: 'List price before margin or discount, per unit.',
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   inputFormatters: <TextInputFormatter>[
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                   ],
+                  onChanged: (_) => setState(() {}),
                 ),
                 AppTextField(
-                  key: productPurchaseCostKey,
-                  label: 'Purchase cost',
-                  controller: _cost,
-                  prefix: '₹',
+                  key: productGstKey,
+                  label: 'GST (%)',
+                  controller: _gst,
                   enabled: !_busy,
-                  placeholder: '0.00',
-                  hint: 'What you paid your supplier, per unit.',
+                  placeholder: '18',
+                  hint: '0 to 100. Added after margin or discount.',
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   inputFormatters: <TextInputFormatter>[
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                   ],
+                  onChanged: (_) => setState(() {}),
                 ),
                 ChoiceField(
                   key: productUnitKey,
@@ -516,6 +710,86 @@ class _ProductFormState extends ConsumerState<ProductForm> {
                   onSelected: (String value) => setState(() => _unit = value),
                 ),
               ],
+            ),
+            const SizedBox(height: Space.xl),
+            if (_method == PricingMethod.margin)
+              _columns(
+                breakpoint: 560,
+                fields: <Widget>[
+                  AppTextField(
+                    key: productMarginKey,
+                    label: 'Margin (%)',
+                    controller: _margin,
+                    enabled: !_busy,
+                    placeholder: '0',
+                    hint: 'Zero or more. Added on top of MRP before GST.',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  AppTextField(
+                    key: productPurchaseCostKey,
+                    label: 'Purchase cost',
+                    controller: _cost,
+                    prefix: '₹',
+                    enabled: !_busy,
+                    placeholder: '0.00',
+                    hint: 'What you paid your supplier, per unit.',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              )
+            else
+              _columns(
+                breakpoint: 560,
+                fields: <Widget>[
+                  AppTextField(
+                    key: productSellingDiscountKey,
+                    label: 'Selling discount (%)',
+                    controller: _sellingDiscount,
+                    enabled: !_busy,
+                    placeholder: '0',
+                    hint: 'Between 0 and 100. Taken off MRP before GST.',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  AppTextField(
+                    key: productPurchasingDiscountKey,
+                    label: 'Purchasing discount (%)',
+                    controller: _purchasingDiscount,
+                    enabled: !_busy,
+                    placeholder: '0',
+                    hint: 'Between 0 and 100. Gives the purchase cost.',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ),
+            const SizedBox(height: Space.lg),
+            _PricePreview(
+              sellingPricePaise: previewSelling,
+              purchasingPricePaise: previewPurchasing,
+              method: _method,
             ),
             const SizedBox(height: Space.xl),
             if (creating) ...<Widget>[
@@ -594,6 +868,133 @@ class _ProductFormState extends ConsumerState<ProductForm> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The calculated selling price and purchase cost, updating as the pricing
+/// fields change. The figures are read-only: the percentages and MRP above are
+/// the only inputs, so a saved product always agrees with its formula.
+class _PricePreview extends StatelessWidget {
+  const _PricePreview({
+    required this.sellingPricePaise,
+    required this.purchasingPricePaise,
+    required this.method,
+  });
+
+  final int? sellingPricePaise;
+  final int? purchasingPricePaise;
+  final PricingMethod method;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final int? sellingPaise = sellingPricePaise;
+    final int? purchasingPaise = purchasingPricePaise;
+    final String selling = sellingPaise == null
+        ? '—'
+        : formatPaise(sellingPaise);
+    final String purchasing = purchasingPaise == null
+        ? '—'
+        : formatPaise(purchasingPaise);
+    final Widget sellingBlock = _PreviewFigure(
+      label: 'Selling price',
+      value: selling,
+      valueKey: productSellingPriceKey,
+      hint: 'What you charge the customer, per unit.',
+    );
+    final Widget purchaseBlock = _PreviewFigure(
+      label: 'Purchase cost',
+      value: purchasing,
+      valueKey: productPurchasePreviewKey,
+      hint: method == PricingMethod.discount
+          ? 'MRP less purchasing discount, plus GST.'
+          : 'What you paid your supplier, per unit.',
+    );
+
+    final String summary = switch ((sellingPaise, purchasingPaise)) {
+      (null, null) => 'Calculated prices are waiting for complete inputs',
+      (final int selling, null) =>
+        'Selling price ${formatPaise(selling)}, purchase cost not complete',
+      (null, final int purchasing) =>
+        'Purchase cost ${formatPaise(purchasing)}, selling price not complete',
+      (final int selling, final int purchasing) =>
+        'Selling price ${formatPaise(selling)}, purchase cost '
+            '${formatPaise(purchasing)}',
+    };
+
+    return Semantics(
+      container: true,
+      label: summary,
+      child: ExcludeSemantics(
+        child: AppSurface(
+          color: theme.quiet,
+          padding: const EdgeInsets.all(Space.lg),
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool largeText =
+                  MediaQuery.textScalerOf(context).scale(14) > 19;
+              if (largeText || constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    sellingBlock,
+                    const SizedBox(height: Space.md),
+                    purchaseBlock,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(child: sellingBlock),
+                  const SizedBox(width: Space.lg),
+                  Expanded(child: purchaseBlock),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewFigure extends StatelessWidget {
+  const _PreviewFigure({
+    required this.label,
+    required this.value,
+    required this.valueKey,
+    required this.hint,
+  });
+
+  final String label;
+  final String value;
+  final Key valueKey;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(label, style: theme.eyebrow),
+        const SizedBox(height: Space.xs + 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            key: valueKey,
+            maxLines: 1,
+            style: theme.metric.copyWith(fontSize: 24),
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(hint, style: theme.tiny),
+      ],
     );
   }
 }

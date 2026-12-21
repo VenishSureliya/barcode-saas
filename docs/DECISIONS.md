@@ -562,3 +562,39 @@ only an owner gets the bulk panel.
 **What would change our mind:** scheduled changes, where the trigger would also
 need a future `effective_at` and sales would have to respect it, or per-outlet
 pricing, where a price would stop being one number on the product.
+
+---
+
+## 22. A product carries its pricing method, and the catalogue stores computed money
+
+Pricing is configured per product, not as one global rule. A product chooses
+**Margin** or **Discount** and stores only the fields for that method:
+
+- **Margin:** MRP, GST %, Margin %. Selling price is
+  `MRP × (1 + Margin% / 100) × (1 + GST% / 100)`. The purchase cost remains the
+  shopkeeper's own editable figure.
+- **Discount:** MRP, GST %, Selling discount %, Purchasing discount %.
+  Selling price is
+  `MRP × (1 - Selling discount% / 100) × (1 + GST% / 100)`; purchase cost is
+  `MRP × (1 - Purchasing discount% / 100) × (1 + GST% / 100)`.
+- GST defaults to 18 % for new products; margin is zero or more; GST and both
+  discounts stay between 0 and 100. Each product can edit its percentages later.
+
+The `products` row keeps `price_paise` and `cost_paise` as calculated values so
+sales, receipts, reports, stock valuation, labels, restock and price history do
+not need a second pricing path. The one arithmetic lives in
+`packages/core/lib/src/tenancy/product_pricing.dart` and in the two
+`pricing_*_price_paise` SQL helpers; the form preview, saving, imports, employee
+approval and bulk price change all use it. Bulk price changes now scale MRP and
+recalculate both figures, and a catalogue import with the old `cost`/`price`
+columns maps them to Margin at 0 % margin/GST (preserving its numbers) while
+accepting optional pricing columns.
+
+Existing products were migrated in `20261221120000_product_pricing.sql` to
+Margin with MRP equal to their old selling price, 0 % margin and 0 % GST, so
+their selling price and purchase cost did not move. The checks on the row reject
+a product carrying both a margin and discount fields.
+
+**What would change our mind:** tax-inclusive MRP or input-credit accounting,
+which would separate GST from the selling and purchase cost figures; or a need
+to keep a manual selling price alongside the formula.

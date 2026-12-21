@@ -157,6 +157,59 @@ void main() {
       expect(plan.canApply, isFalse);
     });
 
+    test('optional pricing columns calculate both prices from the method', () {
+      final ImportPlan plan = planImport(
+        sheet: _sheet(
+          'name,unit,pricing_method,mrp,gst,selling_discount,purchasing_discount\n'
+          'Soap,pc,discount,100,18,50,65',
+        ),
+        products: <Product>[],
+        outlets: _outlets,
+      );
+
+      final ImportLine line = plan.lines.single;
+      expect(line.pricing.method, PricingMethod.discount);
+      expect(line.pricing.mrpPaise, 10000);
+      expect(line.pricing.gstPercentage, 18);
+      expect(line.pricePaise, 5900);
+      expect(line.costPaise, 4130);
+      expect(line.toRow(), containsPair('pricing_method', 'discount'));
+      expect(line.toRow(), containsPair('selling_discount_percentage', 50));
+    });
+
+    test('a legacy file keeps its direct price as margin at 0 % GST', () {
+      final ImportPlan plan = planImport(
+        sheet: _sheet('name,cost,price\nMug,40,90'),
+        products: <Product>[],
+        outlets: _outlets,
+      );
+
+      final ImportLine line = plan.lines.single;
+      expect(line.pricing.method, PricingMethod.margin);
+      expect(line.pricing.mrpPaise, 9000);
+      expect(line.pricing.gstPercentage, 0);
+      expect(line.pricing.marginPercentage, 0);
+      expect(line.pricePaise, 9000);
+      expect(line.costPaise, 4000);
+    });
+
+    test('a pricing row with percentages outside range is reported', () {
+      final ImportPlan plan = planImport(
+        sheet: _sheet(
+          'name,pricing_method,mrp,gst,selling_discount,purchasing_discount\n'
+          'Soap,discount,100,18,120,65',
+        ),
+        products: <Product>[],
+        outlets: _outlets,
+      );
+
+      expect(plan.lines, isEmpty);
+      expect(
+        plan.problems.single.message,
+        'Selling discount must be between 0 and 100.',
+      );
+    });
+
     test('a file without a barcode column keeps the stored barcode', () {
       final ImportPlan plan = planImport(
         sheet: _sheet('name,price\nBasalt Keyboard,7000'),

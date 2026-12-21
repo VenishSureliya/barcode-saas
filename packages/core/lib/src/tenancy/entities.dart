@@ -1,3 +1,4 @@
+import 'product_pricing.dart';
 import 'requests.dart';
 import 'role.dart';
 
@@ -85,6 +86,7 @@ class Product {
     this.barcode,
     this.category,
     this.createdAt,
+    this.pricing,
   });
 
   final String id;
@@ -98,6 +100,15 @@ class Product {
   final double reorderPoint;
   final bool active;
   final DateTime? createdAt;
+
+  /// The stored pricing configuration; null only for rows created before the
+  /// catalogue had one. Read it through [pricingConfig].
+  final PricingConfig? pricing;
+
+  /// The effective configuration. Legacy products are migrated conceptually to
+  /// MRP = selling price, 0 % margin and 0 % GST, which reproduces their price.
+  PricingConfig get pricingConfig =>
+      pricing ?? PricingConfig.legacy(pricePaise: pricePaise);
 }
 
 /// Stock on hand for one product at one outlet. Derived from the ledger.

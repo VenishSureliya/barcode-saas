@@ -97,7 +97,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           title: 'The file',
           subtitle:
               'Columns: name, unit, barcode, category, cost, price, reorder, '
-              'opening_qty, outlet. Only name is required.',
+              'opening_qty, outlet. Optional pricing: pricing_method, mrp, '
+              'gst, margin, selling_discount, purchasing_discount. Only name '
+              'is required.',
           trailing: ShadButton.outline(
             height: 48,
             enabled: !_busy,

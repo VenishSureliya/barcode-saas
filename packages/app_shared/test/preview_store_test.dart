@@ -11,11 +11,15 @@ void main() {
 
     final String id = await store.createProduct(
       businessId: demoBusinessId,
-      draft: const ProductDraft(
+      draft: ProductDraft(
         name: 'Paper Cups',
         unit: 'pack',
-        costPaise: 12000,
-        pricePaise: 18000,
+        pricing: const PricingConfig.margin(
+          mrpPaise: 18000,
+          gstPercentage: 0,
+          marginPercentage: 0,
+        ),
+        manualPurchaseCostPaise: 12000,
         reorderPoint: 4,
       ),
     );
@@ -26,6 +30,109 @@ void main() {
     );
     expect(id, isNotEmpty);
   });
+
+  test('discount pricing is saved with both calculated prices', () async {
+    final DemoStore store = DemoStore();
+    final String id = await store.createProduct(
+      businessId: demoBusinessId,
+      draft: ProductDraft(
+        name: 'Soap',
+        unit: 'pc',
+        pricing: const PricingConfig.discount(
+          mrpPaise: 10000,
+          gstPercentage: 18,
+          sellingDiscountPercentage: 50,
+          purchasingDiscountPercentage: 65,
+        ),
+        reorderPoint: 2,
+      ),
+    );
+
+    final Product product = (await store.products(demoBusinessId))
+        .singleWhere((Product item) => item.id == id);
+    expect(product.pricePaise, 5900);
+    expect(product.costPaise, 4130);
+    expect(product.pricingConfig.method, PricingMethod.discount);
+    expect(product.pricingConfig.sellingDiscountPercentage, 50);
+    expect(product.pricingConfig.purchasingDiscountPercentage, 65);
+  });
+
+  test(
+    'reopening a product keeps its configuration and can change it',
+    () async {
+      final DemoStore store = DemoStore();
+      final String id = await store.createProduct(
+        businessId: demoBusinessId,
+        draft: ProductDraft(
+          name: 'Tea',
+          unit: 'pack',
+          pricing: const PricingConfig.margin(
+            mrpPaise: 10000,
+            gstPercentage: 18,
+            marginPercentage: 20,
+          ),
+          manualPurchaseCostPaise: 7000,
+          reorderPoint: 3,
+        ),
+      );
+
+      await store.updateProduct(
+        id,
+        ProductDraft(
+          name: 'Tea',
+          unit: 'pack',
+          pricing: const PricingConfig.discount(
+            mrpPaise: 10000,
+            gstPercentage: 18,
+            sellingDiscountPercentage: 50,
+            purchasingDiscountPercentage: 65,
+          ),
+          reorderPoint: 3,
+        ),
+      );
+
+      final Product product = (await store.products(demoBusinessId))
+          .singleWhere((Product item) => item.id == id);
+      expect(product.pricePaise, 5900);
+      expect(product.costPaise, 4130);
+      expect(product.pricingConfig.method, PricingMethod.discount);
+      expect(product.pricingConfig.marginPercentage, isNull);
+    },
+  );
+
+  test(
+    'bulk price update scales MRP and recalculates the selling price',
+    () async {
+      final DemoStore store = DemoStore();
+      await store.createProduct(
+        businessId: demoBusinessId,
+        draft: ProductDraft(
+          name: 'Rice',
+          unit: 'kg',
+          pricing: const PricingConfig.margin(
+            mrpPaise: 10000,
+            gstPercentage: 18,
+            marginPercentage: 20,
+          ),
+          manualPurchaseCostPaise: 7000,
+          reorderPoint: 4,
+        ),
+      );
+
+      final int moved = await store.bulkUpdatePrices(
+        businessId: demoBusinessId,
+        percent: 10,
+        roundToPaise: 100,
+      );
+      expect(moved, greaterThanOrEqualTo(1));
+
+      final Product rice = (await store.products(demoBusinessId))
+          .singleWhere((Product item) => item.name == 'Rice');
+      expect(rice.pricingConfig.mrpPaise, 11000);
+      expect(rice.pricePaise, 15576); // 11000 * 1.20 * 1.18
+      expect(rice.costPaise, 7000);
+    },
+  );
 
   test('a sale takes stock and lands in the history', () async {
     final DemoStore store = DemoStore();

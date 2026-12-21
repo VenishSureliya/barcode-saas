@@ -1006,6 +1006,7 @@ class DemoStore extends TenancyRepository {
       reorderPoint: draft.reorderPoint,
       active: true,
       createdAt: DateTime.now(),
+      pricing: draft.pricing,
     );
     _catalogue.add(product);
     return product.id;
@@ -1026,6 +1027,7 @@ class DemoStore extends TenancyRepository {
       reorderPoint: draft.reorderPoint,
       active: _catalogue[index].active,
       createdAt: _catalogue[index].createdAt,
+      pricing: draft.pricing,
     );
   }
 
@@ -1045,6 +1047,7 @@ class DemoStore extends TenancyRepository {
       reorderPoint: old.reorderPoint,
       active: false,
       createdAt: old.createdAt,
+      pricing: old.pricing,
     );
   }
 
@@ -1061,11 +1064,31 @@ class DemoStore extends TenancyRepository {
       final Product product = _catalogue[index];
       if (!product.active) continue;
       if (category != null && product.category != category) continue;
-      final int raw = (product.pricePaise * (100 + percent) / 100).round();
-      final int price = roundToPaise <= 1
-          ? raw
-          : (raw / roundToPaise).round() * roundToPaise;
-      if (price == product.pricePaise) continue;
+      final PricingConfig oldConfig = product.pricingConfig;
+      final int staged = (oldConfig.mrpPaise * (100 + percent) / 100).round();
+      final int nextMrp = roundToStep(staged, roundToPaise);
+      final PricingConfig nextConfig = oldConfig.method == PricingMethod.margin
+          ? PricingConfig.margin(
+              mrpPaise: nextMrp,
+              gstPercentage: oldConfig.gstPercentage,
+              marginPercentage: oldConfig.marginPercentage ?? 0,
+            )
+          : PricingConfig.discount(
+              mrpPaise: nextMrp,
+              gstPercentage: oldConfig.gstPercentage,
+              sellingDiscountPercentage:
+                  oldConfig.sellingDiscountPercentage ?? 0,
+              purchasingDiscountPercentage:
+                  oldConfig.purchasingDiscountPercentage ?? 0,
+            );
+      final ProductPrices prices = calculateProductPrices(
+        pricing: nextConfig,
+        manualPurchaseCostPaise: product.costPaise,
+      );
+      if (prices.sellingPricePaise == product.pricePaise &&
+          prices.purchasingPricePaise == product.costPaise) {
+        continue;
+      }
       _catalogue[index] = Product(
         id: product.id,
         businessId: product.businessId,
@@ -1073,11 +1096,12 @@ class DemoStore extends TenancyRepository {
         barcode: product.barcode,
         category: product.category,
         unit: product.unit,
-        costPaise: product.costPaise,
-        pricePaise: price,
+        costPaise: prices.purchasingPricePaise,
+        pricePaise: prices.sellingPricePaise,
         reorderPoint: product.reorderPoint,
         active: product.active,
         createdAt: product.createdAt,
+        pricing: nextConfig,
       );
       _priceChanges.insert(
         0,
@@ -1085,9 +1109,9 @@ class DemoStore extends TenancyRepository {
           id: 'pc-${_next++}',
           productName: product.name,
           oldPricePaise: product.pricePaise,
-          newPricePaise: price,
+          newPricePaise: prices.sellingPricePaise,
           oldCostPaise: product.costPaise,
-          newCostPaise: product.costPaise,
+          newCostPaise: prices.purchasingPricePaise,
           changedAt: now,
           actorName: demoSession.fullName,
         ),
@@ -1430,17 +1454,25 @@ class DemoStore extends TenancyRepository {
         final Map<String, Object?> payload = request.payload;
         final String name = (payload['name'] as String? ?? '').trim();
         if (name.isEmpty) return;
+        final PricingConfig config = payload.containsKey('pricing_method')
+            ? PricingConfig.fromRow(payload)
+            : PricingConfig.legacy(pricePaise: _paise(payload['price_paise']));
+        final ProductPrices prices = calculateProductPrices(
+          pricing: config,
+          manualPurchaseCostPaise: _paise(payload['cost_paise']),
+        );
         _catalogue.add(
           Product(
             id: 'p-${_next++}',
             businessId: request.businessId,
             name: name,
             unit: payload['unit'] as String? ?? 'pc',
-            costPaise: _paise(payload['cost_paise']),
-            pricePaise: _paise(payload['price_paise']),
+            costPaise: prices.purchasingPricePaise,
+            pricePaise: prices.sellingPricePaise,
             reorderPoint: _decimal(payload['reorder_point']),
             active: true,
             createdAt: DateTime.now(),
+            pricing: config,
           ),
         );
       case ChangeKind.edit:
@@ -1452,6 +1484,19 @@ class DemoStore extends TenancyRepository {
         if (index < 0) return;
         final Map<String, Object?> payload = request.payload;
         final Product old = _catalogue[index];
+        final bool hasPricing = payload.containsKey('pricing_method');
+        final PricingConfig config = hasPricing
+            ? PricingConfig.fromRow(payload)
+            : payload.containsKey('price_paise') ||
+                  payload.containsKey('cost_paise')
+            ? PricingConfig.legacy(
+                pricePaise: _paise(payload['price_paise'], old.pricePaise),
+              )
+            : old.pricingConfig;
+        final ProductPrices prices = calculateProductPrices(
+          pricing: config,
+          manualPurchaseCostPaise: _paise(payload['cost_paise'], old.costPaise),
+        );
         _catalogue[index] = Product(
           id: old.id,
           businessId: old.businessId,
@@ -1459,11 +1504,12 @@ class DemoStore extends TenancyRepository {
           barcode: payload['barcode'] as String? ?? old.barcode,
           category: payload['category'] as String? ?? old.category,
           unit: payload['unit'] as String? ?? old.unit,
-          costPaise: _paise(payload['cost_paise'], old.costPaise),
-          pricePaise: _paise(payload['price_paise'], old.pricePaise),
+          costPaise: prices.purchasingPricePaise,
+          pricePaise: prices.sellingPricePaise,
           reorderPoint: _decimal(payload['reorder_point'], old.reorderPoint),
           active: old.active,
           createdAt: old.createdAt,
+          pricing: config,
         );
       case ChangeKind.delete:
         final String? productId = request.productId;

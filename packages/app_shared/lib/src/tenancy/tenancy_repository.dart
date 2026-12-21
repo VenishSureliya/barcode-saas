@@ -112,7 +112,9 @@ class TenancyRepository {
         .from('products')
         .select(
           'id, business_id, barcode, name, category, unit, '
-          'cost_paise, price_paise, reorder_point, active, created_at',
+          'cost_paise, price_paise, reorder_point, active, created_at, '
+          'pricing_method, mrp_paise, gst_percentage, margin_percentage, '
+          'selling_discount_percentage, purchasing_discount_percentage',
         )
         .eq('business_id', businessId)
         .order('name');
@@ -1098,6 +1100,7 @@ class TenancyRepository {
     reorderPoint: _decimal(row['reorder_point']),
     active: row['active'] as bool,
     createdAt: _maybeDate(row['created_at']),
+    pricing: PricingConfig.fromRow(row),
   );
 
   static JoinRequest _joinRequest(Map<String, dynamic> row) => JoinRequest(
@@ -1247,23 +1250,39 @@ class BusinessKey {
 /// generates, not something a shopkeeper should have to invent before they can
 /// add an item.
 class ProductDraft {
-  const ProductDraft({
+  ProductDraft({
     required this.name,
     required this.unit,
-    required this.costPaise,
-    required this.pricePaise,
+    required this.pricing,
     required this.reorderPoint,
+    this.manualPurchaseCostPaise = 0,
     this.barcode,
     this.category,
-  });
+  }) : prices = calculateProductPrices(
+         pricing: pricing,
+         manualPurchaseCostPaise: manualPurchaseCostPaise,
+       );
 
   final String name;
   final String? barcode;
   final String? category;
   final String unit;
-  final int costPaise;
-  final int pricePaise;
+
+  /// The pricing configuration the product keeps; the price and cost below are
+  /// worked out from it rather than typed independently.
+  final PricingConfig pricing;
+
+  /// What the shopkeeper paid, used by the margin method. The discount method
+  /// calculates its purchase cost from MRP and its purchasing discount.
+  final int manualPurchaseCostPaise;
+
   final double reorderPoint;
+
+  /// The calculated money, kept for every existing sale, stock and report path.
+  final ProductPrices prices;
+
+  int get costPaise => prices.purchasingPricePaise;
+  int get pricePaise => prices.sellingPricePaise;
 
   Map<String, Object?> toRow() => <String, Object?>{
     'name': name,
@@ -1273,6 +1292,7 @@ class ProductDraft {
     'cost_paise': costPaise,
     'price_paise': pricePaise,
     'reorder_point': reorderPoint,
+    ...pricing.toRow(),
   };
 }
 

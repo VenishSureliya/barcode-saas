@@ -330,12 +330,21 @@ class _Details extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String? barcode = product.barcode?.trim();
+    final PricingConfig pricing = product.pricingConfig;
+    final String pricingLabel = pricing.method == PricingMethod.margin
+        ? 'Margin ${formatQty(pricing.marginPercentage ?? 0)}%'
+        : 'Selling ${formatQty(pricing.sellingDiscountPercentage ?? 0)}% · '
+              'Purchasing '
+              '${formatQty(pricing.purchasingDiscountPercentage ?? 0)}%';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _FactRow(label: 'Unit', value: product.unit),
         _FactRow(label: 'Cost price', value: formatPaise(product.costPaise)),
+        _FactRow(label: 'MRP', value: formatPaise(pricing.mrpPaise)),
+        _FactRow(label: 'GST', value: '${formatQty(pricing.gstPercentage)}%'),
+        _FactRow(label: 'Pricing', value: pricingLabel),
         _FactRow(
           label: 'Barcode',
           value: barcode?.isNotEmpty == true ? barcode! : 'No barcode',

@@ -19,6 +19,7 @@ export 'src/tenancy/labels.dart';
 export 'src/tenancy/ledger.dart';
 export 'src/tenancy/permissions.dart';
 export 'src/tenancy/pricing.dart';
+export 'src/tenancy/product_pricing.dart';
 export 'src/tenancy/reports.dart';
 export 'src/tenancy/requests.dart';
 export 'src/tenancy/restock.dart';

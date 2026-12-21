@@ -22,6 +22,7 @@ class AppTextField extends StatelessWidget {
     this.autofocus = false,
     this.keyboardType,
     this.inputFormatters,
+    this.onChanged,
     this.onSubmitted,
     super.key,
   });
@@ -40,6 +41,7 @@ class AppTextField extends StatelessWidget {
   final bool autofocus;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -55,6 +57,7 @@ class AppTextField extends StatelessWidget {
           autofocus: autofocus,
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
+          onChanged: onChanged,
           onSubmitted: onSubmitted,
           leading: prefix == null ? null : Text(prefix!),
           placeholder: placeholder == null ? null : Text(placeholder!),

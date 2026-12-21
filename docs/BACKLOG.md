@@ -557,6 +557,30 @@ A pass over four more screenshots, again fixing the shared component or theme:
 the shared height, action column, choice styles, phone key revocation and the
 comparison layout.
 
+### Product-wise pricing · `feat/product-pricing`
+
+Each product now chooses **Margin** or **Discount** in its form. Margin shows
+MRP, GST, Margin % and Purchase cost; Discount shows MRP, GST, Selling discount
+% and Purchasing discount %. The form recalculates the selling price and
+purchase cost live, validates the percentages, keeps the chosen configuration
+when a product is reopened, and never mixes the two methods on one product.
+
+The calculation lives once in `packages/core/lib/src/tenancy/product_pricing.dart`
+and once in SQL helpers (`pricing_selling_price_paise`,
+`pricing_purchasing_price_paise`). `price_paise` and `cost_paise` remain the
+computed figures every sale, receipt, report, stock value, label and restock
+screen reads. Existing products are migrated to Margin with MRP = their old
+selling price, 0 % margin and 0 % GST, preserving their numbers; legacy CSV
+imports map the old `cost`/`price` columns the same way and optional pricing
+columns are accepted. Bulk price changes scale MRP and recalculate both figures.
+
+`product_pricing_test.dart`, `product_form_test.dart`, `pricing_test.dart`,
+`import_test.dart` and `preview_store_test.dart` cover the formulas, ranges,
+method switching, live preview, persistence, edit retention, imports and bulk
+recalculation. The schema change is in
+`supabase/migrations/20261221120000_product_pricing.sql`; its update grant adds
+the new columns alongside the existing column-level product grants.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

@@ -192,7 +192,7 @@ Future<void> _addProduct(WidgetTester tester) async {
   await tester.pumpAndSettle();
 
   await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
-  await tester.enterText(find.byKey(productSellingPriceKey), '120');
+  await tester.enterText(find.byKey(productMrpKey), '120');
   await tester.enterText(find.byKey(productPurchaseCostKey), '70');
   // One line per shop: the count goes beside the shop it belongs to.
   await tester.enterText(
@@ -481,7 +481,7 @@ void main() {
     await tester.tap(find.text('Add product'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
-    await tester.enterText(find.byKey(productSellingPriceKey), '120');
+    await tester.enterText(find.byKey(productMrpKey), '120');
     await tester.enterText(find.byKey(productPurchaseCostKey), '70');
     await tester.enterText(
       find.byKey(productOpeningStockKey(demoOutletId)),
@@ -517,7 +517,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(productNameKey), 'Paper Cups');
-    await tester.enterText(find.byKey(productSellingPriceKey), '120');
+    await tester.enterText(find.byKey(productMrpKey), '120');
     await tester.enterText(find.byKey(productPurchaseCostKey), '70');
     await tester.enterText(
       find.byKey(productOpeningStockKey(demoSecondOutletId)),

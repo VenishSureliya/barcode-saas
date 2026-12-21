@@ -8,6 +8,7 @@
 library;
 
 import 'entities.dart';
+import 'product_pricing.dart';
 
 /// The columns a useful file has. Printed in the import screen and used as the
 /// "copy this shape" hint, so the two cannot drift.
@@ -158,6 +159,7 @@ class ImportLine {
     required this.category,
     required this.costPaise,
     required this.pricePaise,
+    required this.pricing,
     required this.reorderPoint,
     required this.openingQty,
     required this.outletId,
@@ -172,6 +174,7 @@ class ImportLine {
   final String? category;
   final int costPaise;
   final int pricePaise;
+  final PricingConfig pricing;
   final double reorderPoint;
   final double openingQty;
   final String? outletId;
@@ -189,6 +192,7 @@ class ImportLine {
     'category': category,
     'cost_paise': costPaise,
     'price_paise': pricePaise,
+    ...pricing.toRow(),
     'reorder_point': reorderPoint,
     'opening_qty': openingQty,
     if (outletId case final String id) 'outlet_id': id,
@@ -308,24 +312,154 @@ ImportPlan planImport({
       final String? category =
           _first(row, const <String>['category', 'group']) ??
           existing?.category;
-      final int costPaise =
-          _money(
-            row,
-            const <String>['cost_paise'],
-            const <String>['cost', 'cost_price', 'buy_price'],
-            'cost',
-          ) ??
-          existing?.costPaise ??
-          0;
-      final int pricePaise =
-          _money(
-            row,
-            const <String>['price_paise'],
-            const <String>['price', 'selling_price', 'sale_price', 'mrp'],
-            'price',
-          ) ??
-          existing?.pricePaise ??
-          0;
+      final String? pricingMethodRaw = _first(row, const <String>[
+        'pricing_method',
+        'method',
+        'pricing',
+      ]);
+      final String? pricingMethodName = pricingMethodRaw == null
+          ? null
+          : _collapse(pricingMethodRaw).toLowerCase();
+      if (pricingMethodName != null &&
+          pricingMethodName != 'margin' &&
+          pricingMethodName != 'discount') {
+        problem(row.line, '"$pricingMethodRaw" is not margin or discount.');
+        continue;
+      }
+
+      final int costPaise;
+      final int pricePaise;
+      final PricingConfig pricing;
+      if (pricingMethodName != null) {
+        final int? mrpPaise =
+            _money(
+              row,
+              const <String>['mrp_paise'],
+              const <String>['mrp'],
+              'MRP',
+            ) ??
+            existing?.pricingConfig.mrpPaise;
+        if (mrpPaise == null) {
+          problem(row.line, 'A $pricingMethodName product needs an MRP.');
+          continue;
+        }
+        final double gst =
+            _number(
+              _first(row, const <String>['gst_percentage', 'gst']),
+              'GST',
+            ) ??
+            (existing == null
+                ? PricingConfig.defaultGstPercentage
+                : existing.pricingConfig.gstPercentage);
+        final ProductPrices prices;
+        if (pricingMethodName == 'margin') {
+          final double margin =
+              _number(
+                _first(row, const <String>['margin_percentage', 'margin']),
+                'margin',
+              ) ??
+              (existing == null
+                  ? 0
+                  : existing.pricingConfig.marginPercentage ?? 0);
+          final int manualCost =
+              _money(
+                row,
+                const <String>['cost_paise'],
+                const <String>['cost', 'cost_price', 'buy_price'],
+                'cost',
+              ) ??
+              existing?.costPaise ??
+              0;
+          pricing = PricingConfig.margin(
+            mrpPaise: mrpPaise,
+            gstPercentage: gst,
+            marginPercentage: margin,
+          );
+          final String? error = pricing.validationError(
+            manualPurchaseCostPaise: manualCost,
+          );
+          if (error != null) {
+            problem(row.line, error);
+            continue;
+          }
+          prices = calculateProductPrices(
+            pricing: pricing,
+            manualPurchaseCostPaise: manualCost,
+          );
+        } else {
+          final bool existingDiscount =
+              existing?.pricingConfig.method == PricingMethod.discount;
+          final double selling =
+              _number(
+                _first(row, const <String>[
+                  'selling_discount_percentage',
+                  'selling_discount',
+                ]),
+                'selling discount',
+              ) ??
+              (existingDiscount
+                  ? existing!.pricingConfig.sellingDiscountPercentage ?? 0
+                  : 0);
+          final double purchasing =
+              _number(
+                _first(row, const <String>[
+                  'purchasing_discount_percentage',
+                  'purchasing_discount',
+                ]),
+                'purchasing discount',
+              ) ??
+              (existingDiscount
+                  ? existing!.pricingConfig.purchasingDiscountPercentage ?? 0
+                  : 0);
+          pricing = PricingConfig.discount(
+            mrpPaise: mrpPaise,
+            gstPercentage: gst,
+            sellingDiscountPercentage: selling,
+            purchasingDiscountPercentage: purchasing,
+          );
+          final String? error = pricing.validationError();
+          if (error != null) {
+            problem(row.line, error);
+            continue;
+          }
+          prices = calculateProductPrices(
+            pricing: pricing,
+            manualPurchaseCostPaise: 0,
+          );
+        }
+        costPaise = prices.purchasingPricePaise;
+        pricePaise = prices.sellingPricePaise;
+      } else {
+        final int? rowCost = _money(
+          row,
+          const <String>['cost_paise'],
+          const <String>['cost', 'cost_price', 'buy_price'],
+          'cost',
+        );
+        final int? rowPrice = _money(
+          row,
+          const <String>['price_paise'],
+          const <String>['price', 'selling_price', 'sale_price', 'mrp'],
+          'price',
+        );
+        if (existing != null && rowCost == null && rowPrice == null) {
+          // A file that only renames or reorders a product must not reset the
+          // pricing method the product already has.
+          pricing = existing.pricingConfig;
+          costPaise = existing.costPaise;
+          pricePaise = existing.pricePaise;
+        } else {
+          costPaise = rowCost ?? existing?.costPaise ?? 0;
+          pricePaise = rowPrice ?? existing?.pricePaise ?? 0;
+          if (costPaise < 0 || pricePaise < 0) {
+            problem(row.line, 'Cost and price cannot be negative.');
+            continue;
+          }
+          // Old files carry a price and a cost directly. Treating the price as
+          // MRP with 0 % margin/GST reproduces them in the pricing model.
+          pricing = PricingConfig.legacy(pricePaise: pricePaise);
+        }
+      }
       final double reorder =
           _number(
             _first(row, const <String>[
@@ -351,10 +485,6 @@ ImportPlan planImport({
           ) ??
           0;
 
-      if (costPaise < 0 || pricePaise < 0) {
-        problem(row.line, 'Cost and price cannot be negative.');
-        continue;
-      }
       if (reorder < 0) {
         problem(row.line, 'The reorder point cannot be negative.');
         continue;
@@ -394,6 +524,7 @@ ImportPlan planImport({
               category: category,
               costPaise: costPaise,
               pricePaise: pricePaise,
+              pricing: pricing,
               reorderPoint: reorder,
             )
           ? ImportAction.unchanged
@@ -409,6 +540,7 @@ ImportPlan planImport({
           category: category,
           costPaise: costPaise,
           pricePaise: pricePaise,
+          pricing: pricing,
           reorderPoint: reorder,
           openingQty: opening,
           outletId: outletId,
@@ -514,6 +646,7 @@ bool _sameAs(
   required String? category,
   required int costPaise,
   required int pricePaise,
+  required PricingConfig pricing,
   required double reorderPoint,
 }) =>
     product.name == name &&
@@ -522,4 +655,13 @@ bool _sameAs(
     product.category == category &&
     product.costPaise == costPaise &&
     product.pricePaise == pricePaise &&
+    _samePricing(product.pricingConfig, pricing) &&
     product.reorderPoint == reorderPoint;
+
+bool _samePricing(PricingConfig a, PricingConfig b) =>
+    a.method == b.method &&
+    a.mrpPaise == b.mrpPaise &&
+    a.gstPercentage == b.gstPercentage &&
+    a.marginPercentage == b.marginPercentage &&
+    a.sellingDiscountPercentage == b.sellingDiscountPercentage &&
+    a.purchasingDiscountPercentage == b.purchasingDiscountPercentage;
