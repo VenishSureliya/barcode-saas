@@ -389,6 +389,7 @@ class _SignInForm extends StatelessWidget {
               ShadButton(
                 width: double.infinity,
                 height: 48,
+                enabled: !busy,
                 onPressed: busy ? null : onSubmit,
                 child: ButtonLabel(creating ? 'Create account' : 'Sign in'),
               ),
@@ -402,6 +403,7 @@ class _SignInForm extends StatelessWidget {
                     style: theme.muted,
                   ),
                   ShadButton.link(
+                    enabled: !busy,
                     onPressed: busy ? null : onToggleMode,
                     foregroundColor: theme.link,
                     height: 48,
@@ -421,6 +423,7 @@ class _SignInForm extends StatelessWidget {
                   alignment: WrapAlignment.center,
                   children: <Widget>[
                     ShadButton.link(
+                      enabled: !busy,
                       onPressed: busy ? null : onCancelAdd,
                       foregroundColor: theme.link,
                       height: 48,

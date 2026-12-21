@@ -98,8 +98,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           subtitle:
               'Columns: name, unit, barcode, category, cost, price, reorder, '
               'opening_qty, outlet. Only name is required.',
-          trailing: ShadButton.ghost(
+          trailing: ShadButton.outline(
             height: 48,
+            enabled: !_busy,
             onPressed: _busy ? null : _useTemplate,
             child: const ButtonLabel('Use template'),
           ),

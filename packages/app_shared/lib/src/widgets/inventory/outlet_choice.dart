@@ -53,13 +53,15 @@ class OutletChoice extends StatelessWidget {
                           selected: true,
                           label: '${outlet.name}, chosen',
                           child: ShadButton.secondary(
-                            height: 48,
+                            height: AppTheme.controlHeight,
+                            enabled: enabled,
                             onPressed: enabled ? () {} : null,
                             child: ButtonLabel(outlet.name),
                           ),
                         )
                       : ShadButton.outline(
-                          height: 48,
+                          height: AppTheme.controlHeight,
+                          enabled: enabled,
                           onPressed: enabled
                               ? () => onSelected(outlet.id)
                               : null,

@@ -108,7 +108,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
                         ),
                       ),
                       ShadButton.outline(
-                        height: 52,
+                        height: AppTheme.controlHeight,
                         onPressed: () => Navigator.of(context).pop(),
                         child: const ButtonLabel('Type it instead'),
                       ),

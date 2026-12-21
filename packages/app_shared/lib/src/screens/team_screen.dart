@@ -33,18 +33,18 @@ class TeamScreen extends ConsumerStatefulWidget {
 }
 
 class _TeamScreenState extends ConsumerState<TeamScreen> {
-  ({String code, BusinessRole role})? _newKey;
+  BusinessKey? _newKey;
   bool _leaveRequested = false;
 
   Future<void> _createKey(BusinessRole role) async {
     final String? businessId = ref.read(businessIdProvider);
     if (businessId == null) return;
     try {
-      final String code = await ref
+      final BusinessKey key = await ref
           .read(tenancyRepositoryProvider)
           .createKey(businessId, role);
       refreshBusiness(ref);
-      if (mounted) setState(() => _newKey = (code: code, role: role));
+      if (mounted) setState(() => _newKey = key);
     } on Object catch (error) {
       _toast(
         'The key was not created',
@@ -54,10 +54,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     }
   }
 
-  Future<void> _revoke(String keyId) async {
+  Future<void> _revoke(BusinessKey key) async {
     try {
-      await ref.read(tenancyRepositoryProvider).revokeKey(keyId);
+      await ref.read(tenancyRepositoryProvider).revokeKey(key.id);
       refreshBusiness(ref);
+      if (mounted && _newKey?.id == key.id) {
+        setState(() => _newKey = null);
+      }
       _toast(
         'Key revoked',
         'Nobody can redeem it now.',
@@ -258,7 +261,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     final int waiting =
         (joins.value ?? const <JoinRequest>[]).length +
         (changes.value ?? const <ChangeRequest>[]).length;
-    final List<BusinessKey> openKeys = keys.value ?? const <BusinessKey>[];
+    final List<BusinessKey> openKeys = (keys.value ?? const <BusinessKey>[])
+        .where((BusinessKey key) => key.isOpen)
+        .toList();
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
@@ -469,27 +474,35 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              if (_newKey
-                  case final ({String code, BusinessRole role})
-                      key) ...<Widget>[
-                _NewKey(code: key.code, role: key.role),
+              if (_newKey case final BusinessKey key) ...<Widget>[
+                _NewKey(businessKey: key, onRevoke: () => _revoke(key)),
                 const SizedBox(height: Space.md),
               ],
               AsyncContent<List<BusinessKey>>(
                 value: keys,
                 loading: 'Reading keys',
                 onRetry: () => ref.invalidate(businessKeysProvider),
-                builder: (List<BusinessKey> open) {
+                builder: (List<BusinessKey> all) {
+                  // The freshly minted key is shown in the card above with its
+                  // own copy and revoke controls, so the table lists the rest.
+                  final List<BusinessKey> open = all
+                      .where(
+                        (BusinessKey key) =>
+                            key.isOpen && key.id != _newKey?.id,
+                      )
+                      .toList();
                   if (open.isEmpty) {
+                    if (_newKey != null) return const SizedBox.shrink();
                     return Text('No unused keys.', style: theme.muted);
                   }
                   return AppTable(
-                    minWidth: 480,
+                    minWidth: 560,
+                    stackBelow: 520,
                     columns: const <AppColumn>[
                       AppColumn('Code', flex: 2),
                       AppColumn('Role', flex: 1),
                       AppColumn('Expires', flex: 1),
-                      AppColumn('', width: 48),
+                      AppColumn('', width: 124),
                     ],
                     rows: <List<Widget>>[
                       for (final BusinessKey key in open)
@@ -503,20 +516,11 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                             DateFormat('d MMM').format(key.expiresAt),
                             style: theme.body,
                           ),
-                          Semantics(
-                            label: 'Revoke key ${key.code}',
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: ShadIconButton.ghost(
-                                width: 40,
-                                height: 40,
-                                icon: Icon(
-                                  LucideIcons.ban,
-                                  size: 16,
-                                  color: theme.colorScheme.mutedForeground,
-                                ),
-                                onPressed: () => _revoke(key.id),
-                              ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _RevokeKeyButton(
+                              code: key.code,
+                              onPressed: () => _revoke(key),
                             ),
                           ),
                         ],
@@ -591,6 +595,7 @@ class _BusinessFooter extends StatelessWidget {
           else
             ShadButton.outline(
               height: 48,
+              enabled: !leaveRequested,
               leading: const Icon(LucideIcons.logOut, size: 15),
               onPressed: leaveRequested ? null : onLeave,
               child: ButtonLabel(
@@ -717,68 +722,117 @@ class _ChangeRow extends ConsumerWidget {
   }
 }
 
-class _NewKey extends StatelessWidget {
-  const _NewKey({required this.code, required this.role});
+class _RevokeKeyButton extends StatelessWidget {
+  const _RevokeKeyButton({required this.code, required this.onPressed});
 
   final String code;
-  final BusinessRole role;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final String roleLabel = keyRoleLabel(role);
+
+    return Semantics(
+      button: true,
+      label: 'Revoke key $code',
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: ShadButton.outline(
+        height: AppTheme.controlHeight,
+        foregroundColor: theme.dangerText,
+        hoverForegroundColor: theme.dangerText,
+        leading: Icon(LucideIcons.ban, size: 15, color: theme.dangerText),
+        onPressed: onPressed,
+        child: const ButtonLabel('Revoke'),
+      ),
+    );
+  }
+}
+
+class _NewKey extends StatelessWidget {
+  const _NewKey({required this.businessKey, required this.onRevoke});
+
+  final BusinessKey businessKey;
+  final VoidCallback onRevoke;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final String code = businessKey.code;
+    final String roleLabel = keyRoleLabel(businessKey.role);
 
     final Widget codeText = Text(
       code,
       style: theme.figure.copyWith(fontSize: 16, letterSpacing: 2),
     );
+    final Widget roleChip = RoleChip(label: roleLabel);
     final Widget copyButton = ShadButton.outline(
-      height: 48,
+      height: AppTheme.controlHeight,
       onPressed: () async {
         await Clipboard.setData(ClipboardData(text: code));
       },
       child: const ButtonLabel('Copy'),
     );
+    final Widget revokeButton = _RevokeKeyButton(
+      code: code,
+      onPressed: onRevoke,
+    );
 
-    return Semantics(
-      liveRegion: true,
-      label: 'New $roleLabel key $code',
-      child: ExcludeSemantics(
-        child: AppSurface(
-          padding: const EdgeInsets.all(Space.md),
-          color: theme.quiet,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              if (constraints.maxWidth >= 420) {
-                return Row(
-                  children: <Widget>[
-                    Expanded(child: codeText),
-                    RoleChip(label: roleLabel),
-                    const SizedBox(width: Space.sm),
-                    copyButton,
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AppSurface(
+      padding: const EdgeInsets.all(Space.md),
+      color: theme.quiet,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (constraints.maxWidth >= 520) {
+            return Row(
+              children: <Widget>[
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    label: 'New $roleLabel key $code',
+                    child: ExcludeSemantics(
+                      child: Row(
+                        children: <Widget>[
+                          Flexible(child: codeText),
+                          const SizedBox(width: Space.sm),
+                          roleChip,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                copyButton,
+                const SizedBox(width: Space.sm),
+                revokeButton,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Semantics(
+                liveRegion: true,
+                label: 'New $roleLabel key $code',
+                child: ExcludeSemantics(child: codeText),
+              ),
+              const SizedBox(height: Space.sm),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.sm,
+                runSpacing: Space.sm,
                 children: <Widget>[
-                  codeText,
-                  const SizedBox(height: Space.sm),
+                  ExcludeSemantics(child: roleChip),
                   Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: Space.sm,
                     runSpacing: Space.sm,
-                    children: <Widget>[
-                      RoleChip(label: roleLabel),
-                      copyButton,
-                    ],
+                    children: <Widget>[copyButton, revokeButton],
                   ),
                 ],
-              );
-            },
-          ),
-        ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

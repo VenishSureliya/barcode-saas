@@ -1,5 +1,6 @@
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/ui/app_field.dart';
+import 'package:app_shared/src/widgets/ui/app_text_field.dart';
 import 'package:app_shared/src/widgets/ui/choice_field.dart';
 import 'package:app_shared/src/widgets/ui/qty_stepper.dart';
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,36 @@ Widget _host(Widget child) => ShadApp(
 );
 
 void main() {
+  testWidgets('a text field and the button beside it are the same height', (
+    WidgetTester tester,
+  ) async {
+    final TextEditingController controller = TextEditingController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _host(
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: AppTextField(label: 'Search', controller: controller),
+            ),
+            const SizedBox(width: Space.sm),
+            ShadButton.outline(onPressed: () {}, child: const Text('Scan')),
+          ],
+        ),
+      ),
+    );
+
+    expect(
+      tester.getSize(find.byType(ShadInput)).height,
+      AppTheme.controlHeight,
+    );
+    expect(
+      tester.getSize(find.widgetWithText(ShadButton, 'Scan')).height,
+      AppTheme.controlHeight,
+    );
+  });
+
   group('a quantity steps with its buttons', () {
     testWidgets('plus adds one and minus takes one away', (
       WidgetTester tester,

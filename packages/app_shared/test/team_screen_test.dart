@@ -217,6 +217,96 @@ void main() {
     }
   });
 
+  testWidgets('a generated key can be revoked from its card on a phone', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(390, 1400));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(_signedTeam(store: store));
+    await tester.pumpAndSettle();
+
+    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    await tester.ensureVisible(ownerButton);
+    await tester.pumpAndSettle();
+    await tester.tap(ownerButton);
+    await tester.pumpAndSettle();
+
+    expect(store.keyList, hasLength(1));
+    final String code = store.keyList.single.code;
+    final Finder revoke = find.bySemanticsLabel('Revoke key $code');
+    expect(revoke, findsOneWidget);
+    final Rect rect = tester.getRect(revoke);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(390));
+    expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+
+    await tester.tap(find.text('Revoke'));
+    await tester.pumpAndSettle();
+
+    expect(store.keyList, isEmpty);
+    expect(find.textContaining(code), findsNothing);
+    expect(find.text('Key revoked'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('existing keys keep revoke controls inside a phone width', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(390, 1600));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(_signedTeam(store: store));
+    await tester.pumpAndSettle();
+
+    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    await tester.ensureVisible(ownerButton);
+    await tester.pumpAndSettle();
+    await tester.tap(ownerButton);
+    await tester.pumpAndSettle();
+    final String ownerCode = store.keyList.single.code;
+
+    final Finder employeeButton = find.widgetWithText(ShadButton, 'Employee');
+    await tester.ensureVisible(employeeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(employeeButton);
+    await tester.pumpAndSettle();
+
+    expect(store.keyList, hasLength(2));
+    final String employeeCode = store.keyList.first.code;
+    expect(employeeCode, isNot(ownerCode));
+
+    // The whole row, including expiry and the action, is visible on a phone.
+    final Rect expires = tester.getRect(find.text('Expires'));
+    expect(expires.right, lessThanOrEqualTo(390));
+
+    expect(find.text('Revoke'), findsNWidgets(2));
+    for (final Finder finder in <Finder>[
+      find.bySemanticsLabel('Revoke key $ownerCode'),
+      find.bySemanticsLabel('Revoke key $employeeCode'),
+    ]) {
+      expect(finder, findsOneWidget);
+      final Rect rect = tester.getRect(finder);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(390));
+      expect(rect.height, AppTheme.controlHeight);
+    }
+
+    // Revoking the existing record leaves the freshly generated card alone.
+    await tester.tap(find.bySemanticsLabel('Revoke key $ownerCode'));
+    await tester.pumpAndSettle();
+    expect(store.keyList, hasLength(1));
+    expect(store.keyList.single.code, employeeCode);
+    expect(find.text(ownerCode), findsNothing);
+    expect(find.text(employeeCode), findsWidgets);
+
+    await tester.tap(find.bySemanticsLabel('Revoke key $employeeCode'));
+    await tester.pumpAndSettle();
+    expect(store.keyList, isEmpty);
+    expect(find.textContaining(employeeCode), findsNothing);
+    semantics.dispose();
+  });
+
   testWidgets('a new key fits a narrow screen at 200 % text', (
     WidgetTester tester,
   ) async {
@@ -245,10 +335,18 @@ void main() {
     for (final Finder finder in <Finder>[
       find.byType(RoleChip),
       find.widgetWithText(ShadButton, 'Copy'),
+      find.widgetWithText(ShadButton, 'Revoke'),
     ]) {
+      expect(finder, findsOneWidget);
       final Rect rect = tester.getRect(finder);
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
+    }
+    for (final Finder finder in <Finder>[
+      find.widgetWithText(ShadButton, 'Copy'),
+      find.widgetWithText(ShadButton, 'Revoke'),
+    ]) {
+      expect(tester.getRect(finder).height, AppTheme.controlHeight);
     }
   });
 }

@@ -80,6 +80,7 @@ class UpdateCard extends ConsumerWidget {
           const SizedBox(height: Space.sm),
           ShadButton.outline(
             height: 48,
+            enabled: !status.isBusy,
             onPressed: status.isBusy ? null : controller.check,
             child: ButtonLabel(
               status.phase == UpdatePhase.checking
@@ -135,6 +136,7 @@ class UpdateCard extends ConsumerWidget {
           const SizedBox(height: Space.md),
           ShadButton(
             height: 48,
+            enabled: !status.isBusy,
             onPressed: status.isBusy ? null : controller.install,
             child: ButtonLabel(
               status.phase == UpdatePhase.downloading

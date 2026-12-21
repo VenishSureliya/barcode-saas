@@ -20,6 +20,7 @@ import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
 
@@ -306,27 +307,15 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
               children: <Widget>[
                 Text('Selling from', style: ShadTheme.of(context).eyebrow),
                 const SizedBox(height: Space.sm),
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: <Widget>[
-                    for (final Outlet outlet in open)
-                      outlet.id == chosen.id
-                          // Secondary, not primary: the chosen outlet is a
-                          // state, and the primary fill belongs to "Record sale"
-                          // in the basket a few rows below.
-                          ? ShadButton.secondary(
-                              height: 48,
-                              onPressed: () {},
-                              child: ButtonLabel(outlet.name),
-                            )
-                          : ShadButton.outline(
-                              height: 48,
-                              onPressed: () =>
-                                  setState(() => _outletId = outlet.id),
-                              child: ButtonLabel(outlet.name),
-                            ),
-                  ],
+                // One choice control for the till: the chosen outlet is a
+                // state in the same secondary fill used by every other choice
+                // chip, while the primary blue stays on "Record sale" below.
+                ChoiceChips<Outlet>(
+                  values: open,
+                  selected: chosen,
+                  labelOf: (Outlet outlet) => outlet.name,
+                  onChoose: (Outlet outlet) =>
+                      setState(() => _outletId = outlet.id),
                 ),
                 const SizedBox(height: Space.lg),
                 LayoutBuilder(
@@ -870,7 +859,7 @@ class _RecentSalesPanel extends ConsumerWidget {
       title: 'Your recent sales',
       subtitle: 'Only your own, at any outlet',
       stackTrailing: true,
-      trailing: ShadButton.ghost(
+      trailing: ShadButton.outline(
         height: 48,
         leading: const Icon(LucideIcons.history, size: 15),
         onPressed: () => context.go(AppPath.salesHistory),

@@ -9,10 +9,12 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 Widget _app({
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
+  List<OutletSnapshot>? outletSnapshots,
 }) => signedInApp(
   ShadApp(theme: AppTheme.light(), home: const ReportsScreen()),
   deadStock: deadStock,
   movements: movements,
+  outletSnapshots: outletSnapshots,
 );
 
 void _sized(WidgetTester tester, Size size) {
@@ -22,6 +24,92 @@ void _sized(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('outlet comparison scores each shop with a share and margin', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(
+        'Main Road: revenue ₹12,500, 58% of total revenue, gross margin '
+        '₹5,000, 40% of revenue, 8 sales, 14 items sold, stock value ₹2,700, '
+        '2 below reorder',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        'Station Road: revenue ₹9,000, 42% of total revenue, gross margin '
+        '₹4,000, 44% of revenue, 5 sales, 7 items sold, stock value ₹8,100, '
+        '1 below reorder',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('58% of total revenue'), findsOneWidget);
+    expect(find.text('42% of total revenue'), findsOneWidget);
+    expect(find.text('40% of revenue'), findsOneWidget);
+    expect(find.text('44% of revenue'), findsOneWidget);
+    expect(find.text('restock needed'), findsAtLeastNWidgets(2));
+    semantics.dispose();
+  });
+
+  testWidgets('a quiet outlet with no sales is laid out, not left empty', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(390, 1400));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        outletSnapshots: const <OutletSnapshot>[
+          OutletSnapshot(
+            outletId: 'o1',
+            name: 'Test',
+            revenuePaise: 0,
+            saleCount: 0,
+            itemsSold: 0,
+            cogsPaise: 0,
+            stockValuePaise: 0,
+            lowStockCount: 0,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(
+        'Test: revenue ₹0, no revenue in this period, gross margin ₹0, '
+        'nothing sold yet, 0 sales, 0 items sold, stock value ₹0, nothing '
+        'below reorder',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('No revenue in this period'), findsOneWidget);
+    expect(find.text('nothing sold yet'), findsWidgets);
+    expect(find.text('nothing to reorder'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('outlet comparison survives 200 % text on the smallest phone', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(320, 1600));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Outlet comparison'), findsOneWidget);
+    expect(find.textContaining('Main Road'), findsWidgets);
+    expect(find.textContaining('Station Road'), findsWidgets);
+  });
+
   testWidgets('the shelves are priced at cost, at list and by category', (
     WidgetTester tester,
   ) async {

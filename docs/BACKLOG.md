@@ -526,6 +526,37 @@ than on one screen:
 actions, the role chips, the outline key buttons, the narrow key layout, the
 phone table and the shared margins.
 
+### One control height, organized phone actions, and a scored comparison · `polish/consistent-controls-and-reports`
+
+A pass over four more screenshots, again fixing the shared component or theme:
+
+- **One control height everywhere.** `AppTheme.controlHeight` (48) drives every
+  button theme, the icon button size and input constraints. Border strokes sit
+  outside the control box so outlined, filled and focused buttons all stay 48 px
+  tall instead of growing by two pixels; Scan now matches its field exactly and
+  the stray 40/52 px controls are normalised.
+- **Phone actions are one column.** Below 900 px `PageScaffold.actions` stacks
+  full-width controls in order with one gap, rather than wrapping ragged rows.
+  Secondary actions across pages use one outline style and one primary action
+  leads; `ChoiceChips` uses the secondary fill for the selected state
+  everywhere; every disabled button now sets `enabled: false` so it dims
+  consistently.
+- **Keys can be revoked on a phone.** A freshly generated key card now carries
+  its own Revoke button beside Copy, existing keys expose the same outlined
+  Revoke action, and the Keys table stacks below 520 px so expiry and the button
+  stay on screen. `createKey` returns the created `BusinessKey`, revoked and
+  expired keys are filtered out, and the fresh key is not duplicated in the
+  table underneath.
+- **Outlet comparison reads like a report.** Each shop gets a scorecard led by
+  revenue, a share bar with its printed percentage, and a ruled metric grid
+  (margin rate, receipts, average items per sale, stock value, reorder alert)
+  instead of a generic label/value list, with one semantics sentence per shop.
+
+`app_theme_test.dart`, `form_fields_test.dart`, `sales_test.dart`,
+`page_scaffold_test.dart`, `team_screen_test.dart` and `reports_test.dart` cover
+the shared height, action column, choice styles, phone key revocation and the
+comparison layout.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

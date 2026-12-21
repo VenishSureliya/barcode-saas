@@ -52,6 +52,11 @@ abstract final class AppTheme {
   /// The corner every control shares: buttons, inputs, rows, chips.
   static const double corner = 12;
 
+  /// The height every single-line control shares — text box, scan field,
+  /// button, icon button — so a field and the button beside it line up exactly
+  /// wherever they sit on a screen. Multi-line boxes grow from here.
+  static const double controlHeight = 48;
+
   /// Cards, panels and tiles. Softer than a control so the chrome reads as
   /// layered paper rather than a stack of boxes.
   static const double panelCorner = 20;
@@ -271,17 +276,27 @@ abstract final class AppTheme {
     BorderRadiusGeometry? radius,
   }) {
     final BorderRadiusGeometry shapeRadius = radius ?? AppTheme.radius;
+    // The stroke sits outside the control's box. An inside stroke adds its
+    // width to the shape's layout padding in Flutter's shape decoration, which
+    // made a 48 px outlined button two pixels taller than a filled one and made
+    // it jump again on focus. Keeping the stroke outside means every control's
+    // painted height is the height it was given.
+    ShadBorderSide side(Color? color, double width) => ShadBorderSide(
+      color: color,
+      width: width,
+      strokeAlign: BorderSide.strokeAlignOutside,
+    );
     return ShadDecoration(
       border: ShadRoundedSuperellipseBorder(
-        side: ShadBorderSide(color: borderColor, width: borderWidth),
+        side: side(borderColor, borderWidth),
         radius: shapeRadius,
       ),
       focusedBorder: ShadRoundedSuperellipseBorder(
-        side: ShadBorderSide(color: focusColor, width: 2),
+        side: side(focusColor, 2),
         radius: shapeRadius,
       ),
       errorBorder: ShadRoundedSuperellipseBorder(
-        side: ShadBorderSide(color: errorColor, width: 2),
+        side: side(errorColor, 2),
         radius: shapeRadius,
       ),
       secondaryFocusedBorder: ShadBorder.none,
@@ -296,16 +311,27 @@ abstract final class AppTheme {
       colorScheme: scheme,
       radius: radius,
       textTheme: _textTheme(scheme),
+      buttonSizesTheme: const ShadButtonSizesTheme(
+        icon: ShadButtonSizeTheme(
+          height: controlHeight,
+          width: controlHeight,
+          padding: EdgeInsets.zero,
+        ),
+      ),
       primaryButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         decoration: _control(focusColor: ring),
       ),
       secondaryButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         decoration: _control(focusColor: ring),
       ),
       destructiveButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         decoration: _control(focusColor: ring),
       ),
       outlineButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         // shadcn draws outline and ghost labels in `primary`, which is a button
         // fill on dark. Use the lighter link blue so the label clears 4.5:1.
         foregroundColor: dark ? BrandColor.linkOnDark : null,
@@ -318,14 +344,23 @@ abstract final class AppTheme {
         ),
       ),
       ghostButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         foregroundColor: dark ? BrandColor.linkOnDark : null,
         hoverForegroundColor: dark ? const Color(0xFFF0EBE2) : null,
         decoration: _control(focusColor: ring),
       ),
       linkButtonTheme: ShadButtonTheme(
+        height: controlHeight,
         decoration: _control(focusColor: ring, errorColor: scheme.destructive),
       ),
       inputTheme: ShadInputTheme(
+        // One height and one padding for every text box: the outer box is at
+        // least [controlHeight] tall, and the text sits balanced inside it.
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.md,
+          vertical: Space.sm + 2,
+        ),
+        constraints: const BoxConstraints(minHeight: controlHeight),
         decoration: _control(
           borderColor: scheme.border,
           borderWidth: 1,

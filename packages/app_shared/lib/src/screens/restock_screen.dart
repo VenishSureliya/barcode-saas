@@ -48,7 +48,7 @@ class RestockScreen extends ConsumerWidget {
       ]),
       actions: <Widget>[
         if (draft.isNotEmpty)
-          ShadButton.ghost(
+          ShadButton.outline(
             height: 48,
             leading: const Icon(LucideIcons.rotateCcw, size: 15),
             onPressed: () => ref.read(restockDraftProvider.notifier).clear(),
@@ -57,6 +57,7 @@ class RestockScreen extends ConsumerWidget {
         ShadButton(
           height: 48,
           leading: const Icon(LucideIcons.clipboardCopy, size: 15),
+          enabled: order.items != 0,
           onPressed: order.items == 0 ? null : () => _copy(context, order),
           child: const ButtonLabel('Copy list'),
         ),
@@ -319,10 +320,6 @@ class _QtyFieldState extends State<_QtyField> {
               controller: _text,
               focusNode: _focus,
               textAlign: TextAlign.center,
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.sm,
-                vertical: 14,
-              ),
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),

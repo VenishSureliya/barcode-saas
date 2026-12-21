@@ -82,10 +82,6 @@ class StepperControls extends StatelessWidget {
                   controller: controller,
                   // The number sits where every other field's text begins.
                   textAlign: TextAlign.start,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.md,
-                    vertical: Space.md,
-                  ),
                   enabled: enabled,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,

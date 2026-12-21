@@ -8,8 +8,9 @@ import 'button_label.dart';
 ///
 /// The same control is used for a report period, a ledger direction and an
 /// outlet filter, so the selected chip looks the same everywhere and the tap
-/// target stays 48 px. The current chip is a filled button that does nothing
-/// when pressed; the others are outlines that choose.
+/// target stays 48 px. The current chip is a filled secondary button that does
+/// nothing when pressed; the others are outlines that choose. The blue fill is
+/// kept for the page's one primary action, not spent on a state.
 class ChoiceChips<T> extends StatelessWidget {
   const ChoiceChips({
     required this.values,
@@ -34,15 +35,15 @@ class ChoiceChips<T> extends StatelessWidget {
           if (value == selected)
             Semantics(
               selected: true,
-              child: ShadButton(
-                height: 48,
+              child: ShadButton.secondary(
+                height: AppTheme.controlHeight,
                 onPressed: () {},
                 child: ButtonLabel(labelOf(value)),
               ),
             )
           else
             ShadButton.outline(
-              height: 48,
+              height: AppTheme.controlHeight,
               onPressed: () => onChoose(value),
               child: ButtonLabel(labelOf(value)),
             ),

@@ -436,6 +436,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                 children: <Widget>[
                   ShadButton.outline(
                     height: 48,
+                    enabled: !_busy,
                     onPressed: _busy
                         ? null
                         : () => context.go(AppPath.product(widget.product.id)),
@@ -444,6 +445,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                   ShadButton(
                     key: const Key('stock-save'),
                     height: 48,
+                    enabled: !_busy && outlets.isNotEmpty,
                     onPressed: _busy || outlets.isEmpty ? null : _submit,
                     child: ButtonLabel(_submitLabel(outlets)),
                   ),

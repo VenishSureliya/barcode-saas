@@ -314,6 +314,7 @@ class TenancyRepository {
         .select('id, code, role, created_at, expires_at, revoked_at, used_at')
         .eq('business_id', businessId)
         .isFilter('used_at', null)
+        .isFilter('revoked_at', null)
         .order('created_at', ascending: false);
     return rows
         .map(
@@ -653,7 +654,7 @@ class TenancyRepository {
 
   // --- business and membership actions ---------------------------------------
 
-  Future<String> createKey(String businessId, BusinessRole role) =>
+  Future<BusinessKey> createKey(String businessId, BusinessRole role) =>
       _guard(() async {
         final Map<String, dynamic> row = await _client
             .from('business_keys')
@@ -661,9 +662,16 @@ class TenancyRepository {
               'business_id': businessId,
               'role': role.name,
             })
-            .select('code')
+            .select('id, code, role, created_at, expires_at, revoked_at')
             .single();
-        return row['code'] as String;
+        return BusinessKey(
+          id: row['id'] as String,
+          code: row['code'] as String,
+          role: BusinessRole.parse(row['role']),
+          createdAt: _date(row['created_at']),
+          expiresAt: _date(row['expires_at']),
+          revoked: row['revoked_at'] != null,
+        );
       });
 
   Future<void> revokeKey(String keyId) => _guard(() async {

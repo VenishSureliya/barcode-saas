@@ -567,6 +567,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
               children: <Widget>[
                 ShadButton.outline(
                   height: 48,
+                  enabled: !_busy,
                   onPressed: _busy
                       ? null
                       : () => context.go(
@@ -578,6 +579,7 @@ class _ProductFormState extends ConsumerState<ProductForm> {
                 ),
                 ShadButton(
                   height: 48,
+                  enabled: !_busy,
                   onPressed: _busy ? null : _submit,
                   child: ButtonLabel(
                     _busy

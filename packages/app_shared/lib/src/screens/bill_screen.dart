@@ -45,6 +45,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.printer, size: 15),
+          enabled: bill != null && !_printing,
           onPressed: bill == null || _printing
               ? null
               : () => _printReceipt(bill),

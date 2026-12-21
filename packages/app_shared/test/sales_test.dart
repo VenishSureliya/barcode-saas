@@ -83,6 +83,20 @@ Future<void> _betweenScans(WidgetTester tester) => tester.runAsync(
 );
 
 void main() {
+  testWidgets('the scan button is the same height as the scan field', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    await tester.pumpWidget(_till(_FakeRepository()));
+    await tester.pumpAndSettle();
+
+    final Finder field = find.byType(ShadInput).first;
+    final Finder scan = find.widgetWithText(ShadButton, 'Scan');
+    expect(scan, findsOneWidget);
+    expect(tester.getSize(field).height, AppTheme.controlHeight);
+    expect(tester.getSize(scan).height, AppTheme.controlHeight);
+  });
+
   testWidgets('an item with none at this outlet cannot go in the basket', (
     WidgetTester tester,
   ) async {

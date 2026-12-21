@@ -74,7 +74,8 @@ class BarcodeScanButton extends StatelessWidget {
       button: true,
       label: 'Scan a barcode with the camera',
       child: ShadButton.outline(
-        height: 48,
+        height: AppTheme.controlHeight,
+        enabled: enabled,
         leading: const Icon(LucideIcons.scanBarcode, size: 15),
         onPressed: enabled
             ? () async {

@@ -181,6 +181,11 @@ class _Comparison extends StatelessWidget {
         AppPanel(
           title: 'Outlet comparison',
           eyebrow: period,
+          subtitle: outlets.length == 1
+              ? 'One outlet so far. Open a second shop to compare them side '
+                    'by side.'
+              : 'What each shop took, kept and holds. Shares are of total '
+                    'revenue.',
           child: _OutletComparison(outlets: outlets),
         ),
         const SizedBox(height: Space.lg),
@@ -218,142 +223,301 @@ class _OutletComparison extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final int totalRevenue = outlets.fold<int>(
+      0,
+      (int sum, OutletSnapshot outlet) => sum + outlet.revenuePaise,
+    );
 
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        // Seven columns need 760 px. A phone only ever saw "Outlet" and a
-        // clipped "Revenue", and the scroll bar that would reveal the rest is
-        // invisible on touch. Below the table's own minimum each shop becomes a
-        // short fact sheet: the same seven numbers, two per line, with nothing
-        // off-screen.
-        if (constraints.maxWidth < 760) {
-          return _Facts(outlets: outlets);
-        }
-
-        return AppTable(
-          minWidth: 760,
-          columns: const <AppColumn>[
-            AppColumn('Outlet', flex: 4),
-            AppColumn('Revenue', flex: 3, numeric: true),
-            AppColumn('Gross margin', flex: 3, numeric: true),
-            AppColumn('Sales', flex: 2, numeric: true),
-            AppColumn('Items sold', flex: 2, numeric: true),
-            AppColumn('Stock value', flex: 3, numeric: true),
-            AppColumn('Below reorder', flex: 2, numeric: true),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < outlets.length; i++) ...<Widget>[
+          if (i > 0) ...<Widget>[
+            const SizedBox(height: Space.lg),
+            Container(height: 1, color: theme.colorScheme.border),
+            const SizedBox(height: Space.lg),
           ],
-          rows: <List<Widget>>[
-            for (final OutletSnapshot outlet in outlets)
-              <Widget>[
-                Text(outlet.name, style: theme.bodyStrong),
-                Text(formatPaise(outlet.revenuePaise), style: theme.figure),
-                Text(formatPaise(outlet.grossMarginPaise), style: theme.figure),
-                Text('${outlet.saleCount}', style: theme.figure),
-                Text(formatQty(outlet.itemsSold), style: theme.figure),
-                Text(formatPaise(outlet.stockValuePaise), style: theme.figure),
-                Text(
-                  outlet.lowStockCount == 0 ? '0' : '${outlet.lowStockCount}',
-                  style: outlet.lowStockCount == 0
-                      ? theme.figure
-                      : theme.figure.copyWith(color: theme.dangerText),
-                ),
-              ],
-          ],
-        );
-      },
+          _OutletScorecard(
+            outlet: outlets[i],
+            totalRevenue: totalRevenue,
+            compareShares: outlets.length > 1,
+          ),
+        ],
+      ],
     );
   }
 }
 
-class _Facts extends StatelessWidget {
-  const _Facts({required this.outlets});
+/// One shop in the comparison: its revenue leads, its share of the total is a
+/// bar and a printed percentage, and the other five figures sit on one ruled
+/// grid so the same number is always in the same place in every shop's block.
+class _OutletScorecard extends StatelessWidget {
+  const _OutletScorecard({
+    required this.outlet,
+    required this.totalRevenue,
+    required this.compareShares,
+  });
 
-  final List<OutletSnapshot> outlets;
+  final OutletSnapshot outlet;
+  final int totalRevenue;
+  final bool compareShares;
+
+  String get _summary {
+    final int revenue = outlet.revenuePaise;
+    final int margin = outlet.grossMarginPaise;
+    final String share = totalRevenue == 0
+        ? 'no revenue in this period'
+        : compareShares
+        ? '${(revenue * 100 / totalRevenue).round()}% of total revenue'
+        : 'the only outlet';
+    final String marginMemo = revenue == 0
+        ? 'nothing sold yet'
+        : '${(margin * 100 / revenue).round()}% of revenue';
+    final String reorder = outlet.lowStockCount == 0
+        ? 'nothing below reorder'
+        : '${outlet.lowStockCount} below reorder';
+    return '${outlet.name}: revenue ${formatPaise(revenue)}, $share, '
+        'gross margin ${formatPaise(margin)}, $marginMemo, '
+        '${outlet.saleCount} ${outlet.saleCount == 1 ? 'sale' : 'sales'}, '
+        '${formatQty(outlet.itemsSold)} items sold, '
+        'stock value ${formatPaise(outlet.stockValuePaise)}, $reorder';
+  }
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final int revenue = outlet.revenuePaise;
+    final int margin = outlet.grossMarginPaise;
     final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final int share = totalRevenue == 0 || !compareShares
+        ? 0
+        : (revenue * 100 / totalRevenue).round();
+    final String shareLabel = totalRevenue == 0
+        ? 'No revenue in this period'
+        : '$share% of total revenue';
+    final String marginMemo = revenue == 0
+        ? 'nothing sold yet'
+        : '${(margin * 100 / revenue).round()}% of revenue';
+    final String itemsMemo = outlet.saleCount == 0
+        ? 'nothing sold yet'
+        : '${formatQty(outlet.itemsSold / outlet.saleCount)} per sale';
 
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        // Two pairs need room for the widest label beside its number. Below
-        // that the facts stack, one per line, rather than shaving either side.
-        final bool single = largeText || constraints.maxWidth < 340;
-        final double pairWidth = single
-            ? constraints.maxWidth
-            : (constraints.maxWidth - Space.lg) / 2;
+    return Semantics(
+      container: true,
+      label: _summary,
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double width = constraints.maxWidth;
+            // Five narrow columns on a desk, then three/two as the panel
+            // narrows, and one at 200 % text so no number is squeezed.
+            final int columns = largeText || width < 250
+                ? 1
+                : width >= 760
+                ? 5
+                : width >= 520
+                ? 3
+                : 2;
+            final double itemWidth =
+                (width - Space.lg * (columns - 1)) / columns;
 
-        Widget fact(String label, String value, {bool alert = false}) {
-          return SizedBox(
-            width: pairWidth,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Flexible(child: Text(label, style: theme.tiny)),
-                const SizedBox(width: Space.sm),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      value,
-                      textAlign: TextAlign.right,
-                      style: alert
-                          ? theme.figure.copyWith(color: theme.dangerText)
-                          : theme.figure,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
+            Widget metric(
+              String label,
+              String value,
+              String memo, {
+              bool alert = false,
+            }) => SizedBox(
+              width: itemWidth,
+              child: _OutletMetric(
+                label: label,
+                value: value,
+                memo: memo,
+                alert: alert,
+              ),
+            );
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (int i = 0; i < outlets.length; i++) ...<Widget>[
-              if (i > 0)
-                Container(
-                  height: 1,
-                  color: ShadTheme.of(context).colorScheme.border,
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(outlets[i].name, style: theme.bodyStrong),
-                    const SizedBox(height: Space.sm),
-                    Wrap(
-                      spacing: Space.lg,
-                      runSpacing: Space.xs,
-                      children: <Widget>[
-                        fact('Revenue', formatPaise(outlets[i].revenuePaise)),
-                        fact(
-                          'Gross margin',
-                          formatPaise(outlets[i].grossMarginPaise),
-                        ),
-                        fact('Sales', '${outlets[i].saleCount}'),
-                        fact('Items sold', formatQty(outlets[i].itemsSold)),
-                        fact(
-                          'Stock value',
-                          formatPaise(outlets[i].stockValuePaise),
-                        ),
-                        fact(
-                          'Below reorder',
-                          '${outlets[i].lowStockCount}',
-                          alert: outlets[i].lowStockCount > 0,
+            final Widget heading = largeText || width < 300
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(outlet.name, style: theme.cardTitle),
+                      if (compareShares) ...<Widget>[
+                        const SizedBox(height: Space.xs),
+                        Text(shareLabel, style: theme.tiny),
+                      ],
+                    ],
+                  )
+                : Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(outlet.name, style: theme.cardTitle),
+                      ),
+                      if (compareShares) ...<Widget>[
+                        const SizedBox(width: Space.sm),
+                        Flexible(
+                          child: Text(
+                            shareLabel,
+                            textAlign: TextAlign.right,
+                            style: theme.tiny,
+                          ),
                         ),
                       ],
+                    ],
+                  );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                heading,
+                const SizedBox(height: Space.md),
+                Text('Revenue', style: theme.eyebrow),
+                const SizedBox(height: Space.xs),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatPaise(revenue),
+                    maxLines: 1,
+                    style: theme.metric.copyWith(fontSize: 28),
+                  ),
+                ),
+                if (compareShares) ...<Widget>[
+                  const SizedBox(height: Space.sm),
+                  _RevenueShareBar(
+                    fraction: totalRevenue == 0 ? 0 : revenue / totalRevenue,
+                  ),
+                ] else if (totalRevenue == 0) ...<Widget>[
+                  const SizedBox(height: Space.xs),
+                  Text('No revenue in this period', style: theme.tiny),
+                ],
+                const SizedBox(height: Space.lg),
+                Wrap(
+                  spacing: Space.lg,
+                  runSpacing: Space.lg,
+                  children: <Widget>[
+                    metric('Gross margin', formatPaise(margin), marginMemo),
+                    metric(
+                      'Sales',
+                      '${outlet.saleCount}',
+                      outlet.saleCount == 1
+                          ? '1 receipt'
+                          : '${outlet.saleCount} receipts',
+                    ),
+                    metric(
+                      'Items sold',
+                      formatQty(outlet.itemsSold),
+                      itemsMemo,
+                    ),
+                    metric(
+                      'Stock value',
+                      formatPaise(outlet.stockValuePaise),
+                      'at cost',
+                    ),
+                    metric(
+                      'Below reorder',
+                      '${outlet.lowStockCount}',
+                      outlet.lowStockCount == 0
+                          ? 'nothing to reorder'
+                          : 'restock needed',
+                      alert: outlet.lowStockCount > 0,
                     ),
                   ],
                 ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _RevenueShareBar extends StatelessWidget {
+  const _RevenueShareBar({required this.fraction});
+
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    const BorderRadius pill = BorderRadius.all(Radius.circular(999));
+    final double share = fraction.isNaN
+        ? 0
+        : fraction.clamp(0.0, 1.0).toDouble();
+    return SizedBox(
+      height: 6,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: theme.quiet,
+          shape: const RoundedSuperellipseBorder(borderRadius: pill),
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: share,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.primary,
+                shape: const RoundedSuperellipseBorder(borderRadius: pill),
               ),
-            ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OutletMetric extends StatelessWidget {
+  const _OutletMetric({
+    required this.label,
+    required this.value,
+    required this.memo,
+    this.alert = false,
+  });
+
+  final String label;
+  final String value;
+  final String memo;
+  final bool alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: Space.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(label, style: theme.eyebrow, maxLines: 2),
+            const SizedBox(height: Space.xs + 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: theme.figure.copyWith(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w500,
+                  color: alert ? theme.dangerText : theme.fg,
+                ),
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              memo,
+              style: alert
+                  ? theme.tiny.copyWith(color: theme.dangerText)
+                  : theme.tiny,
+            ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }

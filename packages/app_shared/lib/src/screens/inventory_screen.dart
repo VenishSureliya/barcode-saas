@@ -53,13 +53,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       ]),
       actions: <Widget>[
         if (owner)
-          ShadButton.ghost(
+          ShadButton.outline(
             height: 48,
             leading: const Icon(LucideIcons.fileUp, size: 15),
             onPressed: () => context.go(AppPath.catalogueImport),
             child: const ButtonLabel('Import'),
           ),
-        ShadButton.ghost(
+        ShadButton.outline(
           height: 48,
           leading: const Icon(LucideIcons.tag, size: 15),
           onPressed: () => context.go(AppPath.labels),

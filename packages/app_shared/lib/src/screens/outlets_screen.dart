@@ -273,7 +273,7 @@ class _OutletList extends ConsumerWidget {
           runSpacing: Space.xs,
           children: <Widget>[
             ShadButton.outline(
-              height: 40,
+              height: AppTheme.controlHeight,
               leading: const Icon(LucideIcons.arrowLeftRight, size: 15),
               onPressed: () => _openTransfer(context, outlet),
               child: const ButtonLabel('Transfer'),
@@ -281,8 +281,8 @@ class _OutletList extends ConsumerWidget {
             Semantics(
               label: 'Edit ${outlet.name}',
               child: ShadIconButton.ghost(
-                width: 40,
-                height: 40,
+                width: AppTheme.controlHeight,
+                height: AppTheme.controlHeight,
                 icon: Icon(
                   LucideIcons.pencil,
                   size: 16,
@@ -420,11 +420,13 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const ButtonLabel('Cancel'),
         ),
         ShadButton(
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : _submit,
           child: ButtonLabel(creating ? 'Open outlet' : 'Save'),
         ),
@@ -601,11 +603,13 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const ButtonLabel('Cancel'),
         ),
         ShadButton(
           height: 48,
+          enabled: !_busy && targets.isNotEmpty,
           onPressed: _busy || targets.isEmpty ? null : _submit,
           child: ButtonLabel(_busy ? 'Moving…' : 'Move stock'),
         ),
@@ -678,11 +682,12 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                 outlet.id == _toOutletId
                     ? ShadButton.secondary(
                         height: 48,
-                        onPressed: () {},
+                        onPressed: _busy ? null : () {},
                         child: ButtonLabel(outlet.name),
                       )
                     : ShadButton.outline(
                         height: 48,
+                        enabled: !_busy,
                         onPressed: _busy
                             ? null
                             : () => setState(() => _toOutletId = outlet.id),

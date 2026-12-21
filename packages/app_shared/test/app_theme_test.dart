@@ -28,6 +28,35 @@ void main() {
       expect(AppTheme.dark().radius, AppTheme.radius);
     });
 
+    test('every control shares one height, field or button', () {
+      expect(AppTheme.controlHeight, 48);
+      for (final ShadThemeData theme in <ShadThemeData>[
+        AppTheme.light(),
+        AppTheme.dark(),
+      ]) {
+        for (final ShadButtonTheme buttons in <ShadButtonTheme>[
+          theme.primaryButtonTheme,
+          theme.secondaryButtonTheme,
+          theme.destructiveButtonTheme,
+          theme.outlineButtonTheme,
+          theme.ghostButtonTheme,
+          theme.linkButtonTheme,
+        ]) {
+          expect(buttons.height, AppTheme.controlHeight);
+        }
+        expect(theme.inputTheme.constraints?.minHeight, AppTheme.controlHeight);
+        expect(
+          theme.inputTheme.padding,
+          const EdgeInsets.symmetric(
+            horizontal: Space.md,
+            vertical: Space.sm + 2,
+          ),
+        );
+        expect(theme.buttonSizesTheme.icon?.height, AppTheme.controlHeight);
+        expect(theme.buttonSizesTheme.icon?.width, AppTheme.controlHeight);
+      }
+    });
+
     test('every control paints a squircle, not a rounded rectangle', () {
       for (final ShadThemeData theme in <ShadThemeData>[
         AppTheme.light(),

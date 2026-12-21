@@ -117,6 +117,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
       actions: <Widget>[
         ShadButton.outline(
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : _signOut,
           child: ButtonLabel(
             accounts.length > 1 ? 'Sign out of this account' : 'Sign out',

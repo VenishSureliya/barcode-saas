@@ -357,6 +357,7 @@ class _CreateBusinessCardState extends ConsumerState<_CreateBusinessCard> {
         ShadButton(
           width: double.infinity,
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : _submit,
           child: const ButtonLabel('Open business'),
         ),
@@ -457,6 +458,7 @@ class _JoinCardState extends ConsumerState<_JoinCard> {
         ShadButton.outline(
           width: double.infinity,
           height: 48,
+          enabled: !_busy,
           onPressed: _busy ? null : _submit,
           child: const ButtonLabel('Redeem key'),
         ),

@@ -151,8 +151,8 @@ class _ToastClose extends StatelessWidget {
       child: Semantics(
         label: 'Dismiss',
         child: ShadIconButton.ghost(
-          width: 40,
-          height: 40,
+          width: AppTheme.controlHeight,
+          height: AppTheme.controlHeight,
           icon: Icon(LucideIcons.x, size: 16, color: foreground),
           onPressed: () => ShadToaster.of(context).hide(),
         ),

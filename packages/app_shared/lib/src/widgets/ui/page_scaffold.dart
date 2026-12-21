@@ -72,6 +72,15 @@ class PageScaffold extends StatelessWidget {
           children: actions,
         );
 
+        // On a phone or a narrow window the actions become one full-width
+        // column in the order the page declares them: same width, same height,
+        // same gap, no ragged lines of buttons with mixed edge alignment.
+        final Widget stackedActions = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: actions,
+        );
+
         // The way back on the left, the page's actions on the right. On a phone
         // the two stack and both read from the left edge, because a wrapped
         // right-aligned run leaves a stray indent.
@@ -94,12 +103,13 @@ class PageScaffold extends StatelessWidget {
                 ],
               )
             : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  if (leading case final Widget widget) widget,
+                  if (leading case final Widget widget)
+                    Align(alignment: Alignment.centerLeft, child: widget),
                   if (actions.isNotEmpty) ...<Widget>[
                     if (leading != null) const SizedBox(height: Space.sm),
-                    actionsWrap,
+                    stackedActions,
                   ],
                 ],
               );

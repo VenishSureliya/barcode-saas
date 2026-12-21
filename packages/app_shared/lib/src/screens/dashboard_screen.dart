@@ -698,11 +698,13 @@ class _ApprovalRow extends StatelessWidget {
       children: <Widget>[
         ShadButton(
           height: 48,
+          enabled: !busy,
           onPressed: busy ? null : onApprove,
           child: const ButtonLabel('Approve'),
         ),
         ShadButton.outline(
           height: 48,
+          enabled: !busy,
           onPressed: busy ? null : onDecline,
           child: const ButtonLabel('Decline'),
         ),

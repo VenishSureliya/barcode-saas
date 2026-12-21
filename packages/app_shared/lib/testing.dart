@@ -513,6 +513,7 @@ Widget signedInApp(
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
+  List<OutletSnapshot>? outletSnapshots,
 }) => _signedInScope(
   home,
   session: session,
@@ -533,6 +534,7 @@ Widget signedInApp(
   deadStock: deadStock,
   movements: movements,
   priceChanges: priceChanges,
+  outletSnapshots: outletSnapshots,
 );
 
 /// A page mounted at its real address inside the app's real router.
@@ -609,6 +611,7 @@ Widget _signedInScope(
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
+  List<OutletSnapshot>? outletSnapshots,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -640,6 +643,7 @@ Widget _signedInScope(
       movements: movements,
       priceChanges: priceChanges,
       store: store,
+      outletSnapshots: outletSnapshots,
     ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
@@ -729,6 +733,7 @@ List<Override> _emptyReads({
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
   DemoStore? store,
+  List<OutletSnapshot>? outletSnapshots,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith(
@@ -764,7 +769,9 @@ List<Override> _emptyReads({
   businessKeysProvider.overrideWith(
     (Ref ref) async => store?.keyList ?? const <BusinessKey>[],
   ),
-  outletComparisonProvider.overrideWith((Ref ref) async => demoOutletSnapshots),
+  outletComparisonProvider.overrideWith(
+    (Ref ref) async => outletSnapshots ?? demoOutletSnapshots,
+  ),
   lastSoldProvider.overrideWith((Ref ref) async => demoLastSold),
   movementSummaryProvider.overrideWith(
     (Ref ref) async => movements ?? demoMovements,
@@ -1330,21 +1337,19 @@ class DemoStore extends TenancyRepository {
   // --- people and membership ------------------------------------------------
 
   @override
-  Future<String> createKey(String businessId, BusinessRole role) async {
+  Future<BusinessKey> createKey(String businessId, BusinessRole role) async {
     final DateTime now = DateTime.now();
     final String code = 'GS-${role.name.toUpperCase()}-${100 + _next++}';
-    _keys.insert(
-      0,
-      BusinessKey(
-        id: 'k-${_next++}',
-        code: code,
-        role: role,
-        createdAt: now,
-        expiresAt: now.add(const Duration(days: 7)),
-        revoked: false,
-      ),
+    final BusinessKey key = BusinessKey(
+      id: 'k-${_next++}',
+      code: code,
+      role: role,
+      createdAt: now,
+      expiresAt: now.add(const Duration(days: 7)),
+      revoked: false,
     );
-    return code;
+    _keys.insert(0, key);
+    return key;
   }
 
   @override
