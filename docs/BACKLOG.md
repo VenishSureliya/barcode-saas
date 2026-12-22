@@ -14,6 +14,9 @@ Firestore design or UI is taken from it, and none of its defects are inherited.
 - Prices belong to the business; stock is counted per outlet.
 - The warm-paper editorial UI in `app_theme.dart`, the 60-30-10 palette and the
   palette/accessibility tests.
+- Every feature belongs to one of the four priority boxes in
+  [`docs/WORKFLOW.md`](WORKFLOW.md): sell now, run the shop, quick interruptions,
+  or later.
 
 Deliberately **not** copied from the reference: the accessibility-service key
 filter, absolute stock writes, free-text staff attribution, device-clock
@@ -642,6 +645,33 @@ destinations, the 320 px More sheet, one-tap camera opening, scan-to-basket
 from another tab, repeat scans on the till and unknown codes; the existing
 accessibility and palette tests stay green.
 
+### Sale-first search and product add-to-cart · `feat/sale-first-workflow`
+
+Classified as **Box 1 — High priority + Urgent (Sell now)** in
+[`docs/WORKFLOW.md`](WORKFLOW.md). The first workflow pass sets out the four
+priority boxes and builds the two remaining one-tap entries into the sale.
+
+- **Home-page product search.** A search bar at the top of the dashboard body
+  matches active products by name or barcode using the shared
+  `productMatchesQuery` rule. A result opens the product page with Back naming
+  Dashboard; an empty query leaves the dashboard untouched.
+- **Product page sell control.** Active products carry an Add to cart button
+  with the chosen outlet's shelf count. Once in the sale, minus and plus step
+  the quantity in place; minus at one removes the line, plus stops at shelf
+  stock, and a product with none at this outlet cannot be added.
+- **One shared sale basket.** `saleBasketProvider` and
+  `selectedSaleOutletProvider` hold the sale outside the Sales screen, so a
+  product added from search, a scan from the tab bar and the till's picker all
+  collect into the same basket; recording clears it.
+- **Workflow rule.** `docs/WORKFLOW.md` records the four boxes, the current
+  classification of key actions (including Udhar as Box 2, upcoming) and the
+  rule that every new feature is classified before implementation.
+
+`catalogue_test.dart`, `dashboard_search_test.dart` and `product_sale_test.dart`
+cover the search rule, the top-of-home search, opening a product and returning
+to Dashboard, add/step/remove, shelf limits, out-of-stock refusal, 200 % text
+and the full search → product → add → Sales basket path.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
@@ -697,6 +727,9 @@ Later, if wanted: suppliers, purchase orders, stocktakes, xlsx import.
 
 ## How we work
 
+- Every feature, fix and design request is classified into the four priority
+  boxes in `docs/WORKFLOW.md` before it is built; the box decides when it ships
+  and where it lives in the interface.
 - One branch per increment (`feat/…`), commits as the owner's address.
 - Pure logic in `packages/core` gets a failing test first; UI gets a widget test
   for its states.

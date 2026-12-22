@@ -42,6 +42,18 @@ List<String> categoryChoices(Iterable<Product> products) => _merge(<String>[
     if (product.category case final String category) category,
 ]);
 
+/// True when [product] matches a free-text [query] on its name or barcode.
+///
+/// The till, Inventory and the home-page search all use this one rule so a
+/// product a shopkeeper can find in one place is never hidden in another.
+/// A blank query matches everything.
+bool productMatchesQuery(Product product, String query) {
+  final String needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return true;
+  return product.name.toLowerCase().contains(needle) ||
+      (product.barcode?.toLowerCase().contains(needle) ?? false);
+}
+
 List<String> _merge(Iterable<String> words) {
   final Map<String, String> byLower = <String, String>{};
   for (final String word in words) {

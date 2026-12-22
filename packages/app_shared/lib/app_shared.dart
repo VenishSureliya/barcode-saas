@@ -18,6 +18,7 @@ export 'src/permissions/permission_gate.dart';
 export 'src/permissions/permission_gateway.dart';
 export 'src/permissions/permission_store.dart';
 export 'src/providers/app_providers.dart';
+export 'src/providers/sale_providers.dart';
 export 'src/screens/developer_console_screen.dart';
 export 'src/screens/onboarding_screen.dart';
 export 'src/screens/sign_in_screen.dart';

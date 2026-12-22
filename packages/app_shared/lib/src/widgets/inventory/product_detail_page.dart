@@ -18,6 +18,7 @@ import '../ui/button_label.dart';
 import '../ui/metric_figure.dart';
 import '../ui/page_scaffold.dart';
 import 'product_movements.dart';
+import 'product_sale_control.dart';
 import 'stock_breakdown.dart';
 
 /// Everything about one product, on its own page.
@@ -27,10 +28,21 @@ import 'stock_breakdown.dart';
 /// is a strip of figures, the way the reports page opens; the rest are panels
 /// whose rows are separated by a hairline rather than boxed one by one, so a
 /// page with four sections still reads as one page.
+///
+/// An active product also carries its direct sell path at the top, so a search
+/// from the home page can become a basket line without walking back to the till.
 class ProductDetailPage extends ConsumerWidget {
-  const ProductDetailPage({required this.product, super.key});
+  const ProductDetailPage({
+    required this.product,
+    this.backLabel = 'Inventory',
+    super.key,
+  });
 
   final Product product;
+
+  /// The place the back control names: Inventory, or Dashboard when the page
+  /// was opened from the home-page search.
+  final String backLabel;
 
   Product _current(List<Product>? all) {
     for (final Product candidate in all ?? const <Product>[]) {
@@ -74,9 +86,13 @@ class ProductDetailPage extends ConsumerWidget {
         : const <Widget>[];
 
     return PageScaffold(
-      leading: const AppBackButton(label: 'Inventory'),
+      leading: AppBackButton(label: backLabel),
       children: <Widget>[
         _Heading(product: current, actions: actions),
+        if (current.active) ...<Widget>[
+          const SizedBox(height: Space.lg),
+          ProductSaleControl(product: current),
+        ],
         const SizedBox(height: Space.lg),
         _Numbers(product: current, levels: levels),
         const SizedBox(height: Space.xxl),

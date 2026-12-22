@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/dashboard/activity_feed.dart';
 import '../widgets/dashboard/metric_ledger.dart';
+import '../widgets/dashboard/product_search.dart';
 import '../widgets/dashboard/restock_list.dart';
 import '../widgets/dashboard/sales_chart.dart';
 import '../widgets/ui/app_panel.dart';
@@ -52,8 +53,12 @@ class DashboardScreen extends ConsumerWidget {
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(dashboardProvider.future),
+        () => ref.read(productsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
       ]),
       children: <Widget>[
+        const ProductSearch(),
+        const SizedBox(height: Space.lg),
         AsyncContent<DashboardData>(
           value: data,
           height: 420,

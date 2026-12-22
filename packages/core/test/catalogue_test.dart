@@ -61,4 +61,23 @@ void main() {
   test('a catalogue with no categories offers none', () {
     expect(categoryChoices(<Product>[_product(id: 'p1', unit: 'pc')]), isEmpty);
   });
+
+  test('product search matches a name or barcode, ignoring case', () {
+    final Product lamp = Product(
+      id: 'p2',
+      businessId: 'b1',
+      name: 'Solstice Desk Lamp',
+      barcode: '8901234567891',
+      unit: 'pc',
+      costPaise: 90000,
+      pricePaise: 150000,
+      reorderPoint: 20,
+      active: true,
+    );
+
+    expect(productMatchesQuery(lamp, '  LAMP '), isTrue);
+    expect(productMatchesQuery(lamp, '890123'), isTrue);
+    expect(productMatchesQuery(lamp, 'keyboard'), isFalse);
+    expect(productMatchesQuery(lamp, '   '), isTrue);
+  });
 }

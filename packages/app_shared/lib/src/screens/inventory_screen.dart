@@ -148,10 +148,7 @@ class _ProductTable extends StatelessWidget {
             ? all
             : all
                   .where(
-                    (Product product) =>
-                        product.name.toLowerCase().contains(query) ||
-                        (product.barcode?.toLowerCase().contains(query) ??
-                            false),
+                    (Product product) => productMatchesQuery(product, query),
                   )
                   .toList();
 

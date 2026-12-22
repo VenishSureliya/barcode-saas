@@ -141,6 +141,9 @@ GoRouter buildAppRouter({
                       state,
                       _ProductRoute(
                         productId: state.pathParameters['productId']!,
+                        backLabel: state.extra == AppPath.dashboard
+                            ? 'Dashboard'
+                            : 'Inventory',
                       ),
                     ),
                 routes: <RouteBase>[
@@ -259,14 +262,16 @@ Page<void> _page(GoRouterState state, Widget child) {
 /// the same page. The catalogue is already in memory when a row is clicked;
 /// a cold link waits for it.
 class _ProductRoute extends StatelessWidget {
-  const _ProductRoute({required this.productId});
+  const _ProductRoute({required this.productId, required this.backLabel});
 
   final String productId;
+  final String backLabel;
 
   @override
   Widget build(BuildContext context) => _ResolvedProduct(
     productId: productId,
-    builder: (Product product) => ProductDetailPage(product: product),
+    builder: (Product product) =>
+        ProductDetailPage(product: product, backLabel: backLabel),
   );
 }
 

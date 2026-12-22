@@ -1,0 +1,166 @@
+import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/widgets/dashboard/product_search.dart';
+import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
+import 'package:app_shared/src/widgets/ui/app_back_button.dart';
+import 'package:app_shared/src/widgets/ui/app_row_button.dart';
+import 'package:app_shared/testing.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+typedef _Shell = ({GoRouter router, Widget app});
+
+/// The real router inside the real frame, so the dashboard search opens the
+/// product page and the bottom bar still leads to Sales.
+_Shell _shell() {
+  final GoRouter router = buildAppRouter(
+    session: demoSession,
+    member: demoMember,
+    initialLocation: AppPath.dashboard,
+    chrome: (BuildContext context, Widget child) =>
+        AppChrome(session: demoSession, member: demoMember, child: child),
+  );
+  return (
+    router: router,
+    app: signedInApp(
+      ShadApp.router(theme: AppTheme.light(), routerConfig: router),
+    ),
+  );
+}
+
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 1200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+Finder _result(String name) =>
+    find.descendant(of: find.byType(ProductSearch), matching: find.text(name));
+
+Finder _resultRow(String name) =>
+    find.ancestor(of: _result(name), matching: find.byType(AppRowButton));
+
+void main() {
+  testWidgets('the home page leads with product search', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProductSearch), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(ProductSearch)).top,
+      lessThan(tester.getRect(find.text('Stock on hand · list price')).top),
+    );
+    expect(find.bySemanticsLabel('Search products to sell'), findsOneWidget);
+  });
+
+  testWidgets('searching a product opens its page and Back returns home', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(_result('Basalt 65% Keyboard'), findsNothing);
+
+    await tester.tap(_resultRow('Solstice Desk Lamp'));
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.product('p2'),
+    );
+    expect(find.text('Add to cart'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBackButton),
+        matching: find.text('Dashboard'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a barcode also finds the product', (WidgetTester tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, '8901234567891');
+    await tester.pumpAndSettle();
+
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(_result('Basalt 65% Keyboard'), findsNothing);
+  });
+
+  testWidgets('a search with no match says so', (WidgetTester tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'zzz');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.textContaining('No products match'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('search, add and adjust a product, then record it in Sales', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(_resultRow('Solstice Desk Lamp'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add to cart'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
+
+    await tester.tap(
+      find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(of: find.byType(BottomBar), matching: find.text('Sales')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.sales,
+    );
+    // The same basket the product page filled is now the till's basket.
+    expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<ShadInput>(find.byType(ShadInput))
+          .last
+          .controller
+          ?.text,
+      '2',
+    );
+
+    semantics.dispose();
+  });
+}

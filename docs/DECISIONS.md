@@ -598,3 +598,27 @@ a product carrying both a margin and discount fields.
 **What would change our mind:** tax-inclusive MRP or input-credit accounting,
 which would separate GST from the selling and purchase cost figures; or a need
 to keep a manual selling price alongside the formula.
+
+---
+
+## 23. Sale actions share one basket, and every feature belongs to one priority box
+
+The app's core job is recording a sale, so every new feature is classified into
+one of four boxes in `docs/WORKFLOW.md` before work starts: **Sell now** (high
+priority, urgent), **Run the shop** (high priority, not urgent), **Quick
+interruptions** (low priority, urgent) and **Later** (low priority, not urgent).
+The box decides both build order and where the control lives: box 1 in the
+shell or home's direct sell path, box 2 in a tab or detail page, box 3 as a
+transient affordance, box 4 in the backlog.
+
+The sale basket lives once in `saleBasketProvider` (with the chosen outlet in
+`selectedSaleOutletProvider`) instead of inside the Sales screen. Scanning,
+home-page search, a product page and the till's picker are different doors into
+the same sale, so moving between them cannot lose a line or price the shelf
+from a different outlet. A product page shows Add to cart until its line
+exists, then minus and plus around the shared quantity; the shelf count is the
+ceiling and zero at the chosen outlet refuses the add.
+
+**What would change our mind:** multiple simultaneous sales held side by side
+(which would make the basket a list of named carts), or a checkout flow that
+needs its own persistent draft server-side before payment.
