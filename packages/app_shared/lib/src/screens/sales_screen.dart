@@ -85,13 +85,8 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
 
   /// The picked outlet, or the first open one so the till is never blocked by
   /// an empty selection.
-  Outlet _chosen(List<Outlet> open, [String? selected]) {
-    final String? id = selected ?? ref.read(selectedSaleOutletProvider);
-    for (final Outlet outlet in open) {
-      if (outlet.id == id) return outlet;
-    }
-    return open.first;
-  }
+  Outlet _chosen(List<Outlet> open, [String? selected]) =>
+      chosenSaleOutlet(open, selected ?? ref.read(selectedSaleOutletProvider))!;
 
   void _add(Product product) {
     if (ref
@@ -126,14 +121,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   /// still loading, when the counter cannot be told a limit it does not know.
   double? _onShelf(String productId) {
     final AsyncValue<List<StockLevel>> stock = ref.read(stockLevelsProvider);
-    final Outlet? outlet = _sellingFrom;
-    if (!stock.hasValue || outlet == null) return null;
-    for (final StockLevel level in stock.value!) {
-      if (level.outletId == outlet.id && level.productId == productId) {
-        return level.qty;
-      }
-    }
-    return 0;
+    return stockAtSaleOutlet(stock, _sellingFrom?.id, productId);
   }
 
   /// One scanned product into the basket.
@@ -255,8 +243,9 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     );
 
     setState(() => _busy = true);
+    final String saleId;
     try {
-      await ref
+      saleId = await ref
           .read(tenancyRepositoryProvider)
           .recordSale(
             // The outlet names its business, so the sale is tied to the place
@@ -274,14 +263,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                 .toList(),
             paymentMethod: null,
           );
-      ref.read(saleBasketProvider.notifier).clear();
-      setState(() => _busy = false);
-      refreshBusiness(ref);
-      _toast(
-        'Sale recorded',
-        '${formatPaise(total)} at ${outlet.name}.',
-        tone: AppToastTone.success,
-      );
     } on Object catch (error) {
       if (mounted) {
         setState(() => _busy = false);
@@ -291,7 +272,21 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
           tone: AppToastTone.error,
         );
       }
+      return;
     }
+
+    ref.read(saleBasketProvider.notifier).clear();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    refreshBusiness(ref);
+    _toast(
+      'Sale recorded',
+      '${formatPaise(total)} at ${outlet.name}.',
+      tone: AppToastTone.success,
+    );
+    // The bill is the next thing the counter needs: open it directly so the
+    // receipt PDF is one tap away, with Back returning to Sales.
+    context.go(AppPath.bill(saleId), extra: AppPath.sales);
   }
 
   @override

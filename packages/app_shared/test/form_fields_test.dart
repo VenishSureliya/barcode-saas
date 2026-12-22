@@ -48,6 +48,27 @@ void main() {
     );
   });
 
+  testWidgets('a single-line field centres its text between the strokes', (
+    WidgetTester tester,
+  ) async {
+    final TextEditingController controller = TextEditingController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _host(AppTextField(label: 'Name', controller: controller)),
+    );
+    await tester.pump();
+
+    final Rect field = tester.getRect(find.byType(ShadInput));
+    final Rect text = tester.getRect(find.byType(EditableText));
+    expect(field.height, AppTheme.controlHeight);
+    expect(
+      text.top - field.top,
+      closeTo(field.bottom - text.bottom, 0.5),
+      reason: 'the glyph line sits in the middle, not high with a tail below',
+    );
+  });
+
   group('a quantity steps with its buttons', () {
     testWidgets('plus adds one and minus takes one away', (
       WidgetTester tester,

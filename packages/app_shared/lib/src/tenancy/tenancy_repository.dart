@@ -938,13 +938,14 @@ class TenancyRepository {
     );
   });
 
-  Future<void> recordSale({
+  /// Records the sale and returns its id so the till can open its bill.
+  Future<String> recordSale({
     required String businessId,
     required String outletId,
     required List<SaleLineDraft> lines,
     String? paymentMethod,
   }) => _guard(() async {
-    await _client.rpc<dynamic>(
+    final Object? raw = await _client.rpc<dynamic>(
       'record_sale',
       params: <String, Object?>{
         'p_business': businessId,
@@ -953,6 +954,7 @@ class TenancyRepository {
         'p_payment_method': paymentMethod,
       },
     );
+    return raw as String;
   });
 
   // --- developer -------------------------------------------------------------

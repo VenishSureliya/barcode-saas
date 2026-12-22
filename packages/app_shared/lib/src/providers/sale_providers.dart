@@ -91,6 +91,35 @@ class SaleBasket extends Notifier<List<SaleBasketLine>> {
 final NotifierProvider<SaleBasket, List<SaleBasketLine>> saleBasketProvider =
     NotifierProvider<SaleBasket, List<SaleBasketLine>>(SaleBasket.new);
 
+/// The outlet a sale is being rung up at: the chosen one if it is open, else
+/// the first open outlet. Null when no outlet is open.
+Outlet? chosenSaleOutlet(Iterable<Outlet> outlets, String? selectedId) {
+  final List<Outlet> open = outlets
+      .where((Outlet outlet) => outlet.active)
+      .toList();
+  if (open.isEmpty) return null;
+  for (final Outlet outlet in open) {
+    if (outlet.id == selectedId) return outlet;
+  }
+  return open.first;
+}
+
+/// How many of [productId] the chosen outlet holds, or null while the shelf is
+/// still loading or there is no open outlet.
+double? stockAtSaleOutlet(
+  AsyncValue<List<StockLevel>> stock,
+  String? outletId,
+  String productId,
+) {
+  if (!stock.hasValue || outletId == null) return null;
+  for (final StockLevel level in stock.value!) {
+    if (level.outletId == outletId && level.productId == productId) {
+      return level.qty;
+    }
+  }
+  return 0;
+}
+
 /// The outlet the current sale leaves from.
 ///
 /// Shared for the same reason as the basket: a product page adding to the sale

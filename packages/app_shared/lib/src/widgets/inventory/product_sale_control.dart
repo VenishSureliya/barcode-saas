@@ -34,31 +34,15 @@ class ProductSaleControl extends ConsumerWidget {
         return 0;
       }),
     );
-    final List<Outlet> open =
-        (ref.watch(outletsProvider).value ?? const <Outlet>[])
-            .where((Outlet outlet) => outlet.active)
-            .toList();
-    final String? chosenId = ref.watch(selectedSaleOutletProvider);
-    Outlet? outlet;
-    for (final Outlet candidate in open) {
-      if (candidate.id == chosenId) {
-        outlet = candidate;
-        break;
-      }
-    }
-    if (outlet == null && open.isNotEmpty) outlet = open.first;
+    final List<Outlet> openOutlets =
+        ref.watch(outletsProvider).value ?? const <Outlet>[];
+    final Outlet? outlet = chosenSaleOutlet(
+      openOutlets,
+      ref.watch(selectedSaleOutletProvider),
+    );
 
     final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
-    double? onHand;
-    if (stock.hasValue && outlet != null) {
-      onHand = 0;
-      for (final StockLevel level in stock.value!) {
-        if (level.outletId == outlet.id && level.productId == product.id) {
-          onHand = level.qty;
-          break;
-        }
-      }
-    }
+    final double? onHand = stockAtSaleOutlet(stock, outlet?.id, product.id);
 
     final bool hasOutlet = outlet != null;
     final bool noneHere = hasOutlet && onHand != null && onHand <= 0;

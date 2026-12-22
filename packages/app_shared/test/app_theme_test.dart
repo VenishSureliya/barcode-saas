@@ -49,8 +49,13 @@ void main() {
           theme.inputTheme.padding,
           const EdgeInsets.symmetric(
             horizontal: Space.md,
-            vertical: Space.sm + 2,
+            vertical: AppTheme.inputVerticalPadding,
           ),
+        );
+        expect(theme.inputTheme.style?.height, AppTheme.inputLineHeight);
+        expect(
+          theme.inputTheme.placeholderStyle?.height,
+          AppTheme.inputLineHeight,
         );
         expect(theme.buttonSizesTheme.icon?.height, AppTheme.controlHeight);
         expect(theme.buttonSizesTheme.icon?.width, AppTheme.controlHeight);

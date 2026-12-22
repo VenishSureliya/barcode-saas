@@ -57,6 +57,13 @@ abstract final class AppTheme {
   /// wherever they sit on a screen. Multi-line boxes grow from here.
   static const double controlHeight = 48;
 
+  /// The text box line sits at 24 px between two 12 px paddings, so a
+  /// single-line field is exactly [controlHeight] with equal space above and
+  /// below. Without this the input's inherited 1.55 line height left a few
+  /// pixels of dead space under the glyphs.
+  static const double inputLineHeight = 24 / 14.5;
+  static const double inputVerticalPadding = (controlHeight - 24) / 2;
+
   /// Cards, panels and tiles. Softer than a control so the chrome reads as
   /// layered paper rather than a stack of boxes.
   static const double panelCorner = 20;
@@ -371,11 +378,14 @@ abstract final class AppTheme {
       ),
       inputTheme: ShadInputTheme(
         // One height and one padding for every text box: the outer box is at
-        // least [controlHeight] tall, and the text sits balanced inside it.
+        // least [controlHeight] tall, and the 24 px line sits between two
+        // equal 12 px paddings instead of floating near the top.
         padding: const EdgeInsets.symmetric(
           horizontal: Space.md,
-          vertical: Space.sm + 2,
+          vertical: inputVerticalPadding,
         ),
+        style: const TextStyle(height: inputLineHeight),
+        placeholderStyle: const TextStyle(height: inputLineHeight),
         constraints: const BoxConstraints(minHeight: controlHeight),
         decoration: _control(
           borderColor: scheme.border,

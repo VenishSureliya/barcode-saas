@@ -1,11 +1,14 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../auth/account_dialog.dart';
 import '../../auth/session.dart';
+import '../../navigation/app_paths.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/sale_providers.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
@@ -45,6 +48,17 @@ class TopBar extends ConsumerWidget {
     final bool dark = ref.watch(darkModeProvider);
     final int waiting = ref.watch(pendingApprovalsProvider);
     final bool owner = member.role == BusinessRole.owner;
+    final double cartCount = ref
+        .watch(saleBasketProvider)
+        .fold<double>(
+          0,
+          (double sum, SaleBasketLine line) =>
+              sum + (line.quantity > 0 ? line.quantity : 0),
+        );
+    final bool hasCart = cartCount > 0;
+    final String cartLabel = hasCart
+        ? 'Cart, ${formatQty(cartCount)} ${cartCount == 1 ? 'item' : 'items'}'
+        : 'Cart, empty';
 
     void toggleTheme() => ref.read(darkModeProvider.notifier).toggle();
 
@@ -67,6 +81,14 @@ class TopBar extends ConsumerWidget {
                 style: theme.cardTitle.copyWith(fontSize: 17, height: 1.2),
               ),
             ),
+          ),
+          _IconAction(
+            label: cartLabel,
+            icon: LucideIcons.shoppingCart,
+            onPressed: () => context.go(AppPath.sales),
+            badgeText: hasCart
+                ? (cartCount > 99 ? '99+' : formatQty(cartCount))
+                : null,
           ),
           _IconAction(
             label: dark ? 'Switch to light theme' : 'Switch to dark theme',
@@ -121,6 +143,7 @@ class _IconAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.badge = 0,
+    this.badgeText,
   });
 
   final String label;
@@ -131,10 +154,15 @@ class _IconAction extends StatelessWidget {
   /// pill rather than a red dot, because nothing here has failed.
   final int badge;
 
+  /// An already-formatted badge, for a count that may be fractional or capped.
+  final String? badgeText;
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
+    final String? shownBadge =
+        badgeText ?? (badge > 0 ? (badge > 9 ? '9+' : '$badge') : null);
 
     return AppPressable(
       onTap: onPressed,
@@ -167,7 +195,7 @@ class _IconAction extends StatelessWidget {
                     ? scheme.foreground
                     : scheme.mutedForeground,
               ),
-              if (badge > 0)
+              if (shownBadge != null)
                 Positioned(
                   top: -7,
                   right: -9,
@@ -185,7 +213,7 @@ class _IconAction extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      badge > 9 ? '9+' : '$badge',
+                      shownBadge,
                       style: theme.tiny.copyWith(
                         fontSize: 9.5,
                         height: 1,

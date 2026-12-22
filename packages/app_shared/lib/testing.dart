@@ -1317,7 +1317,7 @@ class DemoStore extends TenancyRepository {
   }
 
   @override
-  Future<void> recordSale({
+  Future<String> recordSale({
     required String businessId,
     required String outletId,
     required List<SaleLineDraft> lines,
@@ -1356,6 +1356,7 @@ class DemoStore extends TenancyRepository {
       paymentMethod: paymentMethod,
       lines: billLines,
     );
+    return id;
   }
 
   // --- people and membership ------------------------------------------------

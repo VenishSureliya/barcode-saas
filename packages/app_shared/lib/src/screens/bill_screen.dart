@@ -23,9 +23,17 @@ import '../widgets/ui/page_scaffold.dart';
 /// not quietly reprice it from today's catalogue. Reprinting hands the customer
 /// the same document they were given at the till.
 class BillScreen extends ConsumerStatefulWidget {
-  const BillScreen({required this.saleId, super.key});
+  const BillScreen({
+    required this.saleId,
+    this.backLabel = 'Sales history',
+    super.key,
+  });
 
   final String saleId;
+
+  /// The page Back names: history normally, Sales when just recorded at the
+  /// till.
+  final String backLabel;
 
   @override
   ConsumerState<BillScreen> createState() => _BillScreenState();
@@ -40,7 +48,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     final Bill? bill = value.value;
 
     return PageScaffold(
-      leading: const AppBackButton(label: 'Sales history'),
+      leading: AppBackButton(label: widget.backLabel),
       actions: <Widget>[
         PageAction(
           label: _printing ? 'Opening?' : 'Receipt',

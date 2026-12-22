@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/dashboard/product_search.dart';
 import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
@@ -70,6 +71,20 @@ void main() {
 
     expect(_result('Solstice Desk Lamp'), findsOneWidget);
     expect(_result('Basalt 65% Keyboard'), findsNothing);
+    // Searching takes over the page below the bar instead of pushing the
+    // dashboard down; the product row offers Add instead of a price.
+    expect(find.text('Stock on hand · list price'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text(formatPaise(150000)),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
+      findsOneWidget,
+    );
 
     await tester.tap(_resultRow('Solstice Desk Lamp'));
     await tester.pumpAndSettle();
@@ -115,6 +130,63 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('Stock on hand · list price'), findsNothing);
+
+    await tester.enterText(find.byType(ShadInput).first, '');
+    await tester.pumpAndSettle();
+    expect(find.text('Stock on hand · list price'), findsOneWidget);
+  });
+
+  testWidgets('search adds to the cart, keeps searching, and updates the bar', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    expect(find.text('Stock on hand · list price'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Add Solstice Desk Lamp to cart'));
+    await tester.pumpAndSettle();
+
+    // The results stay open, so another product can be searched immediately.
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+
+    await tester.enterText(find.byType(ShadInput).first, 'keyboard');
+    await tester.pumpAndSettle();
+    expect(_result('Basalt 65% Keyboard'), findsOneWidget);
+    expect(_result('Solstice Desk Lamp'), findsNothing);
+
+    // The keyboard has none at Main Road, so its Add control is disabled.
+    final Finder addKeyboard = find.bySemanticsLabel(
+      'Add Basalt 65% Keyboard to cart',
+    );
+    expect(addKeyboard, findsOneWidget);
+    final ShadButton addButton = tester.widget<ShadButton>(
+      find.descendant(of: addKeyboard, matching: find.byType(ShadButton)),
+    );
+    expect(addButton.enabled, isFalse);
+
+    // The top-bar cart is the way to the sale, and removing updates it.
+    await tester.tap(find.bySemanticsLabel('Cart, 1 item'));
+    await tester.pumpAndSettle();
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.sales,
+    );
+    expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Remove Solstice Desk Lamp'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Cart, empty'), findsOneWidget);
+    expect(find.text('Nothing in the basket'), findsOneWidget);
+
+    semantics.dispose();
   });
 
   testWidgets('search, add and adjust a product, then record it in Sales', (

@@ -57,26 +57,31 @@ class DashboardScreen extends ConsumerWidget {
         () => ref.read(stockLevelsProvider.future),
       ]),
       children: <Widget>[
-        const ProductSearch(),
-        const SizedBox(height: Space.lg),
-        AsyncContent<DashboardData>(
-          value: data,
-          height: 420,
-          loading: "Reading today's numbers",
-          onRetry: () => ref.invalidate(dashboardProvider),
-          builder: (DashboardData dashboard) {
-            return _Content(
-              data: dashboard,
-              owner: member?.role == BusinessRole.owner,
-              atList: atList,
-            );
-          },
-        ),
-        const SizedBox(height: Space.xl),
-        Text(
-          'All amounts in INR · prices are business-wide, stock is per outlet',
-          textAlign: TextAlign.center,
-          style: theme.tiny,
+        ProductSearch(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AsyncContent<DashboardData>(
+                value: data,
+                height: 420,
+                loading: "Reading today's numbers",
+                onRetry: () => ref.invalidate(dashboardProvider),
+                builder: (DashboardData dashboard) {
+                  return _Content(
+                    data: dashboard,
+                    owner: member?.role == BusinessRole.owner,
+                    atList: atList,
+                  );
+                },
+              ),
+              const SizedBox(height: Space.xl),
+              Text(
+                'All amounts in INR · prices are business-wide, stock is per outlet',
+                textAlign: TextAlign.center,
+                style: theme.tiny,
+              ),
+            ],
+          ),
         ),
       ],
     );

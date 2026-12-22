@@ -622,3 +622,25 @@ ceiling and zero at the chosen outlet refuses the add.
 **What would change our mind:** multiple simultaneous sales held side by side
 (which would make the basket a list of named carts), or a checkout flow that
 needs its own persistent draft server-side before payment.
+
+---
+
+## 24. Search takes over the page, and the bill follows the sale
+
+Two Box 1 patterns keep the counter fast. Typing in the home search replaces
+the content below the bar rather than pushing the dashboard down, so results
+appear where the eye already is; each result's right-hand control is Add to
+cart, and adding leaves the query in place so the next product can be found
+without going back. A cart button in the top bar shows the live basket count
+from the same `saleBasketProvider` and opens Sales.
+
+Recording a sale now returns its id and opens that sale's bill immediately;
+Back names Sales. The bill's Receipt action still builds the stored-sale PDF,
+now laid out as a cash-receipt slip (centred uppercase shop heading, star
+rules, Description/Price rows, bold total, reference rows, thank-you and a
+Code 128 barcode). All text inputs share a 24 px line box between equal 12 px
+vertical paddings so single-line controls stay 48 px with the glyph centred.
+
+**What would change our mind:** a multi-line receipt design with tendered cash
+and change fields once the till records those; today the PDF only prints the
+payment method and facts the sale actually stored.

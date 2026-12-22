@@ -24,15 +24,19 @@ main chrome, never buried behind settings, and must never lose the basket.
 
 - **Scan a barcode** — centre button in the phone tab bar; the code lands in the
   sale basket and Sales opens ready to record.
-- **Search a product from the home page** — search bar at the top of the
-  dashboard; opening a result shows the product page.
+- **Search a product from the home page** — the search bar at the top of the
+  dashboard takes over the page below it while typing (the dashboard content is
+  not pushed down); each result adds straight to the cart or opens the product
+  page, and the query stays ready for the next product.
+- **The cart is always one tap away** — a cart button in the top bar shows the
+  live item count and opens the sale/checkout page.
 - **Add to cart from the product page** — one tap adds the product to the same
   shared sale, with minus and plus to step the quantity without leaving the page.
 - **Basket** — choose the outlet, adjust quantities, see the shelf limit and
   record the sale.
-- **Generate the bill right after selling** — the receipt/bill step immediately
-  after Record sale. This is the next gap to close on the urgent path: today the
-  sale is recorded and the receipt is reached from sales history.
+- **Record the sale, then generate the bill** — Record sale opens the bill page
+  directly; its Receipt action builds the PDF cash receipt and shares or saves
+  it. No hunting through sales history after a sale.
 - **Recover from a blocked scan** — an unknown barcode offers "Add it", and a
   product with no stock at the chosen outlet is refused before it reaches the
   basket.
@@ -88,8 +92,9 @@ into another box first.
 ```
 Home search ─┐
              ├─▶ Product page ─▶ Add to cart / − + ─┐
-Nav Scan ────┘                                      ├─▶ One sale basket ─▶ Record sale ─▶ Bill/receipt
+Nav Scan ────┘                                      ├─▶ One sale basket ─▶ Record sale ─▶ Bill + PDF receipt
 Sales picker ───────────────────────────────────────┘
+Top-bar cart ───────────────────────────────────────┘
 ```
 
 - **One way to sell, many ways in.** Scan, home search and the Sales picker all
@@ -120,7 +125,7 @@ Sales picker ──────────────────────�
 
 | Box | Work |
 |---|---|
-| 1 — Sell now | Scan to basket; home product search; product page add-to-cart with − / +; shared basket and outlet; Record sale; **next: bill immediately after selling** |
+| 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; product page add-to-cart with − / +; top-bar live cart button; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
 | 2 — Run the shop | Pricing config and bulk prices; stock ledger and transfers; import; labels; restock; reports; Team/Outlets; **Udhar (upcoming, not now)** |
 | 3 — Quick interruptions | Owner approvals; update chip; low-stock/error feedback; account/business switch |
 | 4 — Later | Exports; advanced settings; remembered filters; optional polish |

@@ -30,7 +30,7 @@ class _FakeRepository extends TenancyRepository {
   String? refusal;
 
   @override
-  Future<void> recordSale({
+  Future<String> recordSale({
     required String businessId,
     required String outletId,
     required List<SaleLineDraft> lines,
@@ -39,6 +39,7 @@ class _FakeRepository extends TenancyRepository {
     final String? message = refusal;
     if (message != null) throw TenancyFailure(message);
     sent.add((outletId: outletId, lines: lines));
+    return 'sale-0001';
   }
 }
 
@@ -170,6 +171,28 @@ void main() {
 
     expect(repository.sent, hasLength(1));
     expect(repository.sent.single.lines.single.qty, 2);
+  });
+
+  testWidgets('recording a sale opens its bill ready for the receipt', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(
+      routedApp(AppPath.sales, repository: store, store: store),
+    );
+    await tester.pumpAndSettle();
+
+    await _add(tester, 'Solstice Desk Lamp');
+    await tester.tap(find.text('Record sale'));
+    await tester.pumpAndSettle();
+
+    // The till clears into the sale's own page, where Receipt makes the PDF.
+    expect(find.text('Receipt'), findsOneWidget);
+    expect(find.textContaining('Receipt sale-'), findsOneWidget);
+    expect(find.text('Solstice Desk Lamp'), findsWidgets);
+    expect(find.text('Lines'), findsOneWidget);
+    expect(find.text('Record sale'), findsNothing);
   });
 
   testWidgets('a refusal from the database is shown, not swallowed', (

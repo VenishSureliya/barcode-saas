@@ -97,7 +97,12 @@ GoRouter buildAppRouter({
                 pageBuilder: (BuildContext context, GoRouterState state) =>
                     _page(
                       state,
-                      BillScreen(saleId: state.pathParameters['saleId']!),
+                      BillScreen(
+                        saleId: state.pathParameters['saleId']!,
+                        backLabel: state.extra == AppPath.sales
+                            ? 'Sales'
+                            : 'Sales history',
+                      ),
                     ),
               ),
             ],

@@ -672,6 +672,41 @@ cover the search rule, the top-of-home search, opening a product and returning
 to Dashboard, add/step/remove, shelf limits, out-of-stock refusal, 200 % text
 and the full search → product → add → Sales basket path.
 
+### Search takeover, top-bar cart and the cash-receipt PDF · `feat/search-cart-bill`
+
+Classified as **Box 1 — High priority + Urgent (Sell now)** in
+[`docs/WORKFLOW.md`](WORKFLOW.md).
+
+- **Inputs sit balanced.** The text box line is 24 px between two 12 px
+  paddings, so single-line fields are exactly 48 px with equal space above and
+  below the glyphs instead of a few pixels hanging at the bottom.
+- **Search takes over the home page.** While a query is present the results
+  replace the dashboard below the search bar (the phone reference pattern)
+  instead of inserting a panel above the stock hero; clearing the query brings
+  the dashboard back.
+- **Search results add straight to the cart.** The right side of each result is
+  an Add button (disabled for no outlet, no stock or shelf ceiling) instead of a
+  price. Adding keeps the results and query in place so the next product can be
+  searched immediately; tapping the row still opens the product page.
+- **Top-bar cart.** A cart button in the top bar shows the live total item
+  count (fractional units included, capped display at 99+) and opens Sales.
+  It updates on every add, remove, quantity edit, scan and sale.
+- **Record sale opens the bill.** `recordSale` returns the new sale id; the till
+  navigates straight to its bill with Back naming Sales, so the receipt is one
+  tap away. Employees still see the bill without cost or margin.
+- **Cash-receipt PDF layout.** The receipt PDF now follows the supplied slip
+  design: centred uppercase business heading with outlet line, star rules,
+  `CASH RECEIPT` title, `Description` / `Price` item list with quantity, bold
+  total with item/payment details, sale reference block, `THANK YOU!`, and a
+  Code 128 barcode at the bottom. It still prints the stored sale, never a
+  fresh repricing.
+
+`form_fields_test.dart`, `app_theme_test.dart`, `dashboard_search_test.dart`
+and `sales_test.dart` cover the input centring, the search takeover and direct
+Add, the top-bar cart and removal count, and recording a sale opening its bill
+with the receipt action; `receipt_test.dart` and `bills_test.dart` keep the PDF
+and bill page covered.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
