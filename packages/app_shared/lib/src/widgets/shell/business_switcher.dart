@@ -84,7 +84,7 @@ Future<void> showBusinessDialog(
   required Session session,
   required Membership current,
 }) {
-  return showShadDialog<void>(
+  return showAppDialog<void>(
     context: context,
     builder: (BuildContext context) => AppDialog(
       title: Semantics(header: true, child: const Text('Your businesses')),

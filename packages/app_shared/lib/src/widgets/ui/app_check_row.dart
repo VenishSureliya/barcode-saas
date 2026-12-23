@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/motion.dart';
 import 'app_pressable.dart';
 
 /// A checkbox with its words beside it, and the whole row as the target.
@@ -48,6 +49,7 @@ class AppCheckRow extends StatelessWidget {
                   IgnorePointer(
                     child: ShadCheckbox(
                       value: value,
+                      duration: Motion.of(context, Motion.fast),
                       onChanged: enabled ? (_) {} : null,
                     ),
                   ),

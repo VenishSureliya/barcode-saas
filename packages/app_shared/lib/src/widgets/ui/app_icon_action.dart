@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/motion.dart';
 
 /// A compact page action shown as an icon, keeping the 48 px target.
 ///
@@ -83,8 +84,16 @@ class AppIconAction extends StatelessWidget {
     );
 
     if (!showTooltip) return action;
+    final bool reduced = Motion.reduced(context);
     return ShadTooltip(
       builder: (BuildContext context) => Text(tooltip ?? label),
+      effects: reduced
+          ? const <AnimateEffect<dynamic>>[]
+          : const <AnimateEffect<dynamic>>[
+              FadeEffect(duration: Motion.base, curve: Motion.standard),
+            ],
+      duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
       child: action,
     );
   }

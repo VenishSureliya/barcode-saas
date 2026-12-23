@@ -25,7 +25,7 @@ Future<WordPromptResult?> showWordPrompt(
   String? placeholder,
   bool offerConfigure = false,
 }) {
-  return showShadDialog<WordPromptResult>(
+  return showAppDialog<WordPromptResult>(
     context: context,
     builder: (BuildContext context) => _WordPrompt(
       title: title,

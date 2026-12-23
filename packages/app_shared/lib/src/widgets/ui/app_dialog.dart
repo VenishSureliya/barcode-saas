@@ -2,8 +2,58 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/motion.dart';
 import 'app_surface.dart';
 import 'dialog_close_button.dart';
+
+/// Opens one of the app's dialogs with the shared motion contract.
+///
+/// shadcn's default dialog always fades and scales for 200 ms, even when the
+/// platform asks for reduced motion. Every dialog in the app goes through here
+/// instead: 180 ms fade and a 2 % settle normally, and no transition at all
+/// under reduced motion.
+Future<T?> showAppDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  final bool reduced = Motion.reduced(context);
+  final List<AnimateEffect<dynamic>> animateIn = reduced
+      ? const <AnimateEffect<dynamic>>[]
+      : const <AnimateEffect<dynamic>>[
+          FadeEffect(duration: Motion.base, curve: Motion.standard),
+          ScaleEffect(
+            begin: Offset(.98, .98),
+            end: Offset(1, 1),
+            duration: Motion.base,
+            curve: Motion.standard,
+          ),
+        ];
+  final List<AnimateEffect<dynamic>> animateOut = reduced
+      ? const <AnimateEffect<dynamic>>[]
+      : const <AnimateEffect<dynamic>>[
+          FadeEffect(
+            begin: 1,
+            end: 0,
+            duration: Motion.fast,
+            curve: Motion.standard,
+          ),
+          ScaleEffect(
+            begin: Offset(1, 1),
+            end: Offset(.98, .98),
+            duration: Motion.fast,
+            curve: Motion.standard,
+          ),
+        ];
+
+  return showShadDialog<T>(
+    context: context,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    animateIn: animateIn,
+    animateOut: animateOut,
+  );
+}
 
 /// The app's dialog shell.
 ///

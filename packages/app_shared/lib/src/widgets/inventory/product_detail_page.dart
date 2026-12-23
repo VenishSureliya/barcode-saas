@@ -156,7 +156,7 @@ class ProductDetailPage extends ConsumerWidget {
   ) async {
     final bool owner = ref.read(roleProvider) == BusinessRole.owner;
     final bool confirmed =
-        await showShadDialog<bool>(
+        await showAppDialog<bool>(
           context: context,
           builder: (BuildContext context) => AppDialog(
             title: Semantics(

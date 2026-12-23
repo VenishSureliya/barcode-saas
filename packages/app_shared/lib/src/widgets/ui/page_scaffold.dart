@@ -136,46 +136,43 @@ class PageScaffold extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxWidth),
               child: RevealGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (bar case final Widget widget) ...<Widget>[
-                      widget,
-                      // A hairline closes the action row, with a short blue
-                      // segment drawing across it: the one decorative mark on a
-                      // page.
-                      const SizedBox(height: Space.md),
-                      SizedBox(
-                        height: 2,
-                        child: Stack(
-                          children: <Widget>[
-                            Positioned.fill(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: theme.colorScheme.border,
+                child: Reveal(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (bar case final Widget widget) ...<Widget>[
+                        widget,
+                        // A hairline closes the action row, with a short blue
+                        // segment drawing across it: the one decorative mark on
+                        // a page.
+                        const SizedBox(height: Space.md),
+                        SizedBox(
+                          height: 2,
+                          child: Stack(
+                            children: <Widget>[
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: theme.colorScheme.border,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            RuleReveal(
-                              width: 64,
-                              color: theme.colorScheme.primary,
-                              order: 1,
-                            ),
-                          ],
+                              RuleReveal(
+                                width: 64,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: Space.xl),
+                        const SizedBox(height: Space.xl),
+                      ],
+                      ...children,
                     ],
-                    for (int i = 0; i < children.length; i++)
-                      Reveal(
-                        order: i + (bar == null ? 1 : 2),
-                        child: children[i],
-                      ),
-                  ],
+                  ),
                 ),
               ),
             ),

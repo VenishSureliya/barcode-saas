@@ -92,8 +92,16 @@ class _ChoiceFieldState extends State<ChoiceField> {
               ? math.min(constraints.maxWidth, 340)
               : 280;
 
+          final bool reduced = Motion.reduced(context);
+
           return ShadPopover(
             controller: _popover,
+            effects: reduced
+                ? const <AnimateEffect<dynamic>>[]
+                : const <AnimateEffect<dynamic>>[
+                    FadeEffect(duration: Motion.base, curve: Motion.standard),
+                  ],
+            reverseDuration: Motion.of(context, Motion.fast),
             padding: EdgeInsets.zero,
             // shadcn paints a second surface behind the popover's child: its
             // own rounded border and a painted outward border. Left on, the

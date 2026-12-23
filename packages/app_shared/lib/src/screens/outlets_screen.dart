@@ -8,6 +8,7 @@ import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
@@ -70,7 +71,7 @@ class OutletsScreen extends ConsumerWidget {
   }
 
   Future<void> _openOutletForm(BuildContext context, [Outlet? outlet]) {
-    return showShadDialog<void>(
+    return showAppDialog<void>(
       context: context,
       builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
     );
@@ -300,14 +301,14 @@ class _OutletList extends ConsumerWidget {
   }
 
   Future<void> _openForm(BuildContext context, Outlet outlet) {
-    return showShadDialog<void>(
+    return showAppDialog<void>(
       context: context,
       builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
     );
   }
 
   Future<void> _openTransfer(BuildContext context, Outlet from) {
-    return showShadDialog<void>(
+    return showAppDialog<void>(
       context: context,
       builder: (BuildContext context) => _TransferDialog(from: from),
     );
@@ -460,6 +461,7 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
                 label: 'Outlet is open',
                 child: ShadSwitch(
                   value: _active,
+                  duration: Motion.of(context, Motion.fast),
                   onChanged: _busy
                       ? null
                       : (bool value) => setState(() => _active = value),

@@ -15,7 +15,7 @@ Future<bool> showPermissionDialog(
   BuildContext context,
   AppPermission permission,
 ) async {
-  final bool? allowed = await showShadDialog<bool>(
+  final bool? allowed = await showAppDialog<bool>(
     context: context,
     builder: (BuildContext context) => AppDialog(
       title: Semantics(header: true, child: Text(permission.title)),

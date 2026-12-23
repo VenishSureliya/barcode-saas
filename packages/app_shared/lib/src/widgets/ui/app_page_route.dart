@@ -14,9 +14,8 @@ Widget appPageTransition(
 ) {
   if (Motion.reduced(context)) return child;
 
-  final Animation<double> eased = CurvedAnimation(
-    parent: animation,
-    curve: Motion.standard,
+  final Animation<double> eased = animation.drive(
+    CurveTween(curve: Motion.standard),
   );
   return FadeTransition(
     opacity: eased,

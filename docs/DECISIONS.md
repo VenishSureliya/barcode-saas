@@ -664,3 +664,29 @@ the chip. Top-bar cart, bottom-bar Scan and the chip all lead to the same cart.
 **What would change our mind:** a checkout that needs a multi-step flow
 (payment method, Udhar ledger, customer details), which would make the cart a
 stepped page instead of one panel.
+
+---
+
+## 26. One minimal launch screen, and one motion vocabulary
+
+The launch state is now the same on every surface: warm paper, one centered
+GStock brand mark and, once Flutter owns the screen, a short status line. The
+old splash drew a rule across the brand, staggered its children and stacked a
+label underneath; that read as decoration performing before the shop opened.
+`SplashScreen` now fades only the whole lockup once over 260 ms, and under
+reduced motion it is drawn immediately. The web shell shows the same static
+lockup in `index.html` and removes it on `flutter-first-frame`; Android uses the
+same paper and mark for both the pre-12 launch drawable and Android 12's system
+splash, and the web manifest background matches the paper.
+
+The motion audit restored the three documented timings in `Motion`: 100 ms
+feedback, 180 ms state changes and 260 ms entrances. Page reveals run as one
+260 ms settle per page rather than a long section-by-section stagger. Dialogs,
+toasts, popovers, tooltips, switches and checkboxes now go through shared
+helpers or pass `Motion` durations, so they honor reduced motion instead of
+keeping shadcn's default 150-200 ms animations. The chart and pull-to-refresh
+controls also settle immediately if reduced motion is switched on mid-animation.
+
+**What would change our mind:** a documented interaction that needs a fourth
+duration, or a launch surface that needs to communicate progress rather than
+brand while the app boots.

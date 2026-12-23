@@ -57,7 +57,7 @@ class BottomBar extends ConsumerWidget {
     BuildContext context,
     List<NavDestination> overflow,
   ) async {
-    final NavSection? picked = await showShadDialog<NavSection>(
+    final NavSection? picked = await showAppDialog<NavSection>(
       context: context,
       builder: (BuildContext context) {
         final ShadThemeData theme = ShadTheme.of(context);

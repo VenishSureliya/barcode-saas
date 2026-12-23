@@ -154,8 +154,16 @@ class _IconAction extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool enabled = onTap != null;
     final String label = subject.isEmpty ? verb : '$verb $subject';
+    final bool reduced = Motion.reduced(context);
     return ShadTooltip(
       builder: (BuildContext context) => Text(verb),
+      effects: reduced
+          ? const <AnimateEffect<dynamic>>[]
+          : const <AnimateEffect<dynamic>>[
+              FadeEffect(duration: Motion.base, curve: Motion.standard),
+            ],
+      duration: Motion.of(context, Motion.base),
+      reverseDuration: Motion.of(context, Motion.fast),
       child: AppPressable(
         enabled: enabled,
         onTap: onTap ?? () {},

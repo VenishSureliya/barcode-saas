@@ -43,16 +43,69 @@
 
   <title>GStock</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#07366E">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #F7F3EB;
+    }
+    #gstock-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: grid;
+      place-items: center;
+      background: #F7F3EB;
+      color: #101A24;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    #gstock-splash.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .gstock-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -0.3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #gstock-splash { transition: none; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <!-- The first paint, before Flutter's engine is ready. It carries the same
+       paper and lockup as the in-app SplashScreen, then fades out on Flutter's
+       first frame. Kept static on purpose: a launch screen should not perform. -->
+  <div id="gstock-splash" role="status" aria-label="GStock is starting">
+    <div class="gstock-lockup" aria-hidden="true">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <rect width="40" height="40" rx="12" fill="#07366E"/>
+        <g transform="translate(10 10) scale(0.8333333)" stroke="#FFFDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/>
+          <path d="m7 16.5-4.74-2.85"/>
+          <path d="m7 16.5 5-3"/>
+          <path d="M7 16.5v5.17"/>
+          <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/>
+          <path d="m17 16.5-5-3"/>
+          <path d="m17 16.5 4.74-2.85"/>
+          <path d="M17 16.5v5.17"/>
+          <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/>
+          <path d="M12 8 7.26 5.15"/>
+          <path d="m12 8 4.74-2.85"/>
+          <path d="M12 13.5V8"/>
+        </g>
+      </svg>
+      <span>GStock</span>
+    </div>
+  </div>
+  <script src="splash.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

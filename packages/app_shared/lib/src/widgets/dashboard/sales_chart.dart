@@ -38,9 +38,8 @@ class _SalesChartState extends State<SalesChart>
     vsync: this,
     duration: Motion.slow,
   );
-  late final Animation<double> _grow = CurvedAnimation(
-    parent: _entrance,
-    curve: Motion.emphasized,
+  late final Animation<double> _grow = _entrance.drive(
+    CurveTween(curve: Motion.emphasized),
   );
   bool _started = false;
 
@@ -58,11 +57,10 @@ class _SalesChartState extends State<SalesChart>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
     if (Motion.reduced(context)) {
       _entrance.value = 1;
-    } else {
+    } else if (!_started) {
+      _started = true;
       _entrance.forward();
     }
   }

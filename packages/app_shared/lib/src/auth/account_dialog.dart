@@ -25,7 +25,7 @@ import 'session.dart';
 /// so a person can add or swap an account from wherever they happen to be - and
 /// it works for an account with no business, which is what a developer login
 /// looks like.
-Future<void> showAccountDialog(BuildContext context) => showShadDialog<void>(
+Future<void> showAccountDialog(BuildContext context) => showAppDialog<void>(
   context: context,
   builder: (BuildContext context) => const AccountDialog(),
 );

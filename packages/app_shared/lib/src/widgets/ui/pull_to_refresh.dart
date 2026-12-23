@@ -73,7 +73,20 @@ class _PullToRefreshState extends State<PullToRefresh>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = Motion.reduced(context);
+    final bool reduced = Motion.reduced(context);
+    if (reduced) {
+      if (_dots.isAnimating) _dots.stop();
+      if (_settle.isAnimating) {
+        // Reduced motion can be switched on mid-settle. Snap to the target
+        // instead of leaving the page frozen between two offsets.
+        _settle.stop();
+        _offset = _to;
+        if (_to == 0) _refreshing = false;
+      }
+    } else if (_refreshing && !_dots.isAnimating) {
+      _dots.repeat();
+    }
+    _reduced = reduced;
   }
 
   @override
@@ -84,7 +97,7 @@ class _PullToRefreshState extends State<PullToRefresh>
   }
 
   void _onSettleTick() {
-    final double t = Curves.easeOutCubic.transform(_settle.value);
+    final double t = Motion.standard.transform(_settle.value);
     setState(() => _offset = _from + (_to - _from) * t);
   }
 

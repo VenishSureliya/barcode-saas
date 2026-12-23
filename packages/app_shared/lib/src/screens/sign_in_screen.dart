@@ -154,7 +154,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   padding: const EdgeInsets.all(Space.xl),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 380),
-                    child: RevealGroup(child: form),
+                    child: RevealGroup(child: Reveal(child: form)),
                   ),
                 ),
               );
@@ -187,7 +187,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 420),
-                        child: RevealGroup(child: form),
+                        child: RevealGroup(child: Reveal(child: form)),
                       ),
                     ),
                   ),
@@ -221,19 +221,16 @@ class _Cover extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(64, 56, 48, 48),
       child: RevealGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Reveal(
-              child: SizedBox(width: 220, child: BrandMark(size: 38)),
-            ),
-            const Spacer(),
-            Reveal(order: 1, child: Text(eyebrow, style: theme.eyebrow)),
-            const SizedBox(height: Space.md),
-            Reveal(
-              order: 2,
-              child: Text(
+        child: Reveal(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              const SizedBox(width: 220, child: BrandMark(size: 38)),
+              const Spacer(),
+              Text(eyebrow, style: theme.eyebrow),
+              const SizedBox(height: Space.md),
+              Text(
                 statement,
                 style: theme.display.copyWith(
                   fontSize: 58,
@@ -241,20 +238,10 @@ class _Cover extends StatelessWidget {
                   letterSpacing: -2.4,
                 ),
               ),
-            ),
-            const SizedBox(height: Space.lg),
-            Reveal(
-              order: 3,
-              child: RuleReveal(
-                width: 72,
-                color: theme.colorScheme.primary,
-                order: 3,
-              ),
-            ),
-            const SizedBox(height: Space.lg),
-            Reveal(
-              order: 4,
-              child: ConstrainedBox(
+              const SizedBox(height: Space.lg),
+              RuleReveal(width: 72, color: theme.colorScheme.primary),
+              const SizedBox(height: Space.lg),
+              ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Text(
                   body,
@@ -263,16 +250,13 @@ class _Cover extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-            const Spacer(),
-            Reveal(
-              order: 5,
-              child: Text(
+              const Spacer(),
+              Text(
                 'Prices are business-wide. Stock is per outlet.',
                 style: theme.tiny,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -38,6 +38,9 @@
 /flutter_bootstrap.js
   Cache-Control: no-cache, must-revalidate
 
+/splash.js
+  Cache-Control: no-cache, must-revalidate
+
 /flutter_service_worker.js
   Cache-Control: no-cache, must-revalidate
 

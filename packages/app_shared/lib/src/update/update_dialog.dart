@@ -10,7 +10,7 @@ import 'update_service.dart';
 
 /// The update prompt: what is new, how big it is, and one button that
 /// downloads and hands the APK to Android.
-Future<void> showUpdateDialog(BuildContext context) => showShadDialog<void>(
+Future<void> showUpdateDialog(BuildContext context) => showAppDialog<void>(
   context: context,
   builder: (BuildContext context) => AppDialog(
     title: Semantics(header: true, child: const Text('Update available')),

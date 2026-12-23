@@ -4,9 +4,9 @@ import '../../theme/motion.dart';
 
 /// Runs one entrance for every [Reveal] beneath it.
 ///
-/// A page with twelve sections should not own twelve tickers. One controller
-/// drives them all, and each child takes a slice of it, so the stagger costs a
-/// single animation and stops as soon as the page has settled.
+/// A page with twelve sections should not own twelve tickers or twelve
+/// staggered delays. One short controller drives the whole page once, and
+/// stops as soon as it has settled.
 class RevealGroup extends StatefulWidget {
   const RevealGroup({required this.child, super.key});
 
@@ -20,7 +20,7 @@ class _RevealGroupState extends State<RevealGroup>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: Motion.reveal,
+    duration: Motion.slow,
   );
 
   @override
@@ -60,19 +60,13 @@ class _RevealScope extends InheritedWidget {
 
 /// Fades and lifts its child once, when the page first appears.
 ///
-/// [order] sets its place in the stagger; leave it out for a section that
-/// should arrive with the page rather than after it. Under reduced motion the
-/// child is drawn immediately.
+/// One reveal per page: every [Reveal] in the same [RevealGroup] rises
+/// together, with no stagger. Under reduced motion the child is drawn
+/// immediately.
 class Reveal extends StatelessWidget {
-  const Reveal({
-    required this.child,
-    this.order = 0,
-    this.distance = 14,
-    super.key,
-  });
+  const Reveal({required this.child, this.distance = 8, super.key});
 
   final Widget child;
-  final int order;
 
   /// How far the child travels, in logical pixels. Small: this is a settle,
   /// not a slide.
@@ -83,13 +77,10 @@ class Reveal extends StatelessWidget {
     final Animation<double>? controller = _RevealScope.maybeOf(context);
     if (controller == null || Motion.reduced(context)) return child;
 
-    final double start = (order * 0.055).clamp(0.0, 0.5);
-    final Interval interval = Interval(start, 1, curve: Motion.ground);
-
     return AnimatedBuilder(
       animation: controller,
       builder: (BuildContext context, Widget? child) {
-        final double t = interval.transform(controller.value);
+        final double t = Motion.standard.transform(controller.value);
         return Opacity(
           opacity: t,
           child: Transform.translate(
@@ -113,14 +104,12 @@ class RuleReveal extends StatelessWidget {
     required this.width,
     required this.color,
     this.thickness = 2,
-    this.order = 0,
     super.key,
   });
 
   final double width;
   final Color color;
   final double thickness;
-  final int order;
 
   @override
   Widget build(BuildContext context) {
@@ -128,12 +117,10 @@ class RuleReveal extends StatelessWidget {
     if (controller == null || Motion.reduced(context)) {
       return _bar(1);
     }
-    final double start = (order * 0.055).clamp(0.0, 0.5);
-    final Interval interval = Interval(start, 1, curve: Motion.ground);
     return AnimatedBuilder(
       animation: controller,
       builder: (BuildContext context, Widget? child) {
-        return _bar(interval.transform(controller.value));
+        return _bar(Motion.standard.transform(controller.value));
       },
     );
   }

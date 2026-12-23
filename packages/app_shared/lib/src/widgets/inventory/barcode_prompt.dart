@@ -30,7 +30,7 @@ Future<BarcodePromptResult?> showMissingBarcodePrompt(
   required String productName,
   bool always = false,
 }) {
-  return showShadDialog<BarcodePromptResult>(
+  return showAppDialog<BarcodePromptResult>(
     context: context,
     builder: (BuildContext context) =>
         _MissingBarcodeDialog(productName: productName, always: always),

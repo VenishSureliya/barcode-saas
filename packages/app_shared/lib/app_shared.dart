@@ -36,6 +36,7 @@ export 'src/widgets/brand_mark.dart';
 export 'src/widgets/scan_field.dart';
 export 'src/widgets/scan_history_list.dart';
 export 'src/widgets/shell/nav_destination.dart';
+export 'src/widgets/splash_screen.dart';
 export 'src/widgets/ui/app_dialog.dart';
 export 'src/widgets/ui/app_panel.dart';
 export 'src/widgets/ui/app_pressable.dart';

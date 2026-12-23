@@ -8,6 +8,7 @@ import '../feedback.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_surface.dart';
@@ -209,7 +210,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     required String body,
     required String confirm,
   }) {
-    return showShadDialog<bool>(
+    return showAppDialog<bool>(
       context: context,
       builder: (BuildContext context) => AppDialog(
         title: Semantics(header: true, child: Text(title)),
@@ -438,6 +439,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                             label: 'Can work, ${member.fullName}',
                             child: ShadSwitch(
                               value: member.active,
+                              duration: Motion.of(context, Motion.fast),
                               onChanged: (bool active) =>
                                   _setActive(member, active),
                             ),

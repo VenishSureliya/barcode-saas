@@ -2,33 +2,26 @@ import 'package:flutter/widgets.dart';
 
 /// Motion tokens for the whole app.
 ///
-/// The vocabulary is small on purpose: feedback is immediate, transitions are
-/// quick, and the one long duration is reserved for a page's single entrance.
-/// Nothing decorative runs on every rebuild, and everything collapses to an
-/// instant swap when the platform asks for reduced motion.
+/// Durations follow Material 3 and the interaction rules in
+/// `docs/DECISIONS.md`: 100 ms for direct feedback, 180 ms for transitions and
+/// 260 ms for entrances. Nothing decorative runs on every rebuild, nothing
+/// staggers, and everything collapses to an instant swap when the platform
+/// asks for reduced motion.
 abstract final class Motion {
   /// Press, hover and toggle feedback.
-  static const Duration fast = Duration(milliseconds: 120);
+  static const Duration fast = Duration(milliseconds: 100);
 
   /// Default transition: nav switches, chip changes, fades.
-  static const Duration base = Duration(milliseconds: 220);
+  static const Duration base = Duration(milliseconds: 180);
 
-  /// One-off entrances such as a chart drawing itself, or a control settling.
-  static const Duration slow = Duration(milliseconds: 340);
-
-  /// A page's staggered reveal. Long enough to be felt, short enough that a
-  /// person never waits for the interface.
-  static const Duration reveal = Duration(milliseconds: 680);
+  /// One-off entrances such as a chart drawing itself or a page settling.
+  static const Duration slow = Duration(milliseconds: 260);
 
   /// Small utility easing, matching the Material 3 standard curve.
   static const Curve standard = Cubic(0.2, 0, 0, 1);
 
   /// Entrances that should settle rather than snap.
   static const Curve emphasized = Cubic(0.05, 0.7, 0.1, 1);
-
-  /// A slow, symmetric ground curve: no overshoot, no bounce. Used for reveals
-  /// and for anything that travels a distance.
-  static const Curve ground = Cubic(0.45, 0, 0.55, 1);
 
   /// True when the OS or browser asks for reduced motion.
   ///

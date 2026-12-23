@@ -82,6 +82,7 @@ consume navigation space or home-page attention until it is promoted.
 
 - Catalogue and stock exports, PDF extras and advanced settings.
 - Remembered table sorting/filters and history conveniences.
+- Launch-screen and motion polish.
 - Visual experiments and optional integrations.
 
 **UX rule:** backlog only. If it becomes important, reclassify it explicitly
@@ -130,4 +131,4 @@ Top-bar cart / floating chip ─────────────────
 | 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; product page add-to-cart with − / +; top-bar live cart button; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
 | 2 — Run the shop | Pricing config and bulk prices; stock ledger and transfers; import; labels; restock; reports; Team/Outlets; **Udhar (upcoming, not now)** |
 | 3 — Quick interruptions | Owner approvals; update chip; low-stock/error feedback; account/business switch |
-| 4 — Later | Exports; advanced settings; remembered filters; optional polish |
+| 4 — Later | Exports; advanced settings; remembered filters; launch-screen and motion polish |

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/motion.dart';
 import 'app_surface.dart';
 
 /// What a toast is telling the person.
@@ -28,6 +29,7 @@ void showAppToast(
   AppToastTone tone = AppToastTone.info,
 }) {
   final bool error = tone == AppToastTone.error;
+  final bool reduced = Motion.reduced(context);
   final double width = MediaQuery.sizeOf(context).width;
 
   ShadToaster.of(context).show(
@@ -36,6 +38,27 @@ void showAppToast(
       // way of the page.
       alignment: width < 640 ? Alignment.bottomCenter : Alignment.bottomRight,
       duration: error ? const Duration(seconds: 7) : const Duration(seconds: 4),
+      animateIn: reduced
+          ? const <AnimateEffect<dynamic>>[]
+          : const <AnimateEffect<dynamic>>[
+              FadeEffect(duration: Motion.base, curve: Motion.standard),
+              SlideEffect(
+                begin: Offset(0, .06),
+                end: Offset.zero,
+                duration: Motion.base,
+                curve: Motion.standard,
+              ),
+            ],
+      animateOut: reduced
+          ? const <AnimateEffect<dynamic>>[]
+          : const <AnimateEffect<dynamic>>[
+              FadeEffect(
+                begin: 1,
+                end: 0,
+                duration: Motion.fast,
+                curve: Motion.standard,
+              ),
+            ],
       // The wrapper paints the surface, so the toast's own chrome steps aside.
       padding: EdgeInsets.zero,
       backgroundColor: const Color(0x00000000),

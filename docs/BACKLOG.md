@@ -793,6 +793,24 @@ cover the focused Sales page, the cart chip lifecycle, cart checkout, searching
 and adding, scanner handoff, unknown codes and the recent-sales filters and
 sorting.
 
+### Minimal launch screen and motion audit — `polish/launch-motion`
+
+- **Minimal splash.** The launch state is paper, the centered GStock brand
+  lockup and one short fade; the drawing rule and staggered children are gone.
+  The web HTML shell and Android launch drawables/system splash use the same
+  paper and mark, so launch no longer flashes white.
+- **One motion vocabulary.** `Motion` is back to the documented 100 ms feedback,
+  180 ms transitions and 260 ms entrances. Page reveals run as one short settle
+  per page with no section stagger.
+- **Reduced motion everywhere.** Dialogs, toasts, popovers, tooltips, switches
+  and checkboxes now share the motion helpers and honor reduced motion. The
+  chart and pull-to-refresh settle immediately if reduced motion is switched on
+  while they are animating.
+
+`motion_test.dart` covers the timings, the minimal splash, reduced-motion
+splash, dialogs and page entrance; `pull_to_refresh_test.dart` covers the
+reduced-motion refresh settle.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

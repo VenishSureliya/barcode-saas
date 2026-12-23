@@ -232,9 +232,8 @@ Page<void> _tabPage(GoRouterState state, Widget child) {
           Widget child,
         ) {
           if (Motion.reduced(context)) return child;
-          final Animation<double> eased = CurvedAnimation(
-            parent: animation,
-            curve: Motion.emphasized,
+          final Animation<double> eased = animation.drive(
+            CurveTween(curve: Motion.emphasized),
           );
           return FadeTransition(
             opacity: eased,
