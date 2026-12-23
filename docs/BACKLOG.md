@@ -719,6 +719,9 @@ and bill page covered.
 - **No pointer tooltip on quantity buttons.** `AppIconAction` can now suppress
   its tooltip (`showTooltip: false`); both product-page and search steppers keep
   their screen-reader labels but no longer pop "Increase"/"Decrease" on press.
+- **Stepper proportions.** The minus and plus are 40 px visual controls with a
+  full 48 px tap target around each, separated from the quantity and each other
+  by a wider 12 px gap.
 
 `dashboard_search_test.dart` and `product_sale_test.dart` cover the box-free
 results list, the Add → stepper swap with +/− updates, and the absence of a

@@ -1,5 +1,4 @@
 import 'package:app_shared/src/widgets/inventory/product_sale_control.dart';
-import 'package:app_shared/src/widgets/ui/app_icon_action.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,14 +97,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('3 in basket'), findsOneWidget);
-    final AppIconAction action = tester.widget<AppIconAction>(
-      find.byWidgetPredicate(
-        (Widget widget) =>
-            widget is AppIconAction &&
-            widget.label == 'Increase quantity of Solstice Desk Lamp',
-      ),
-    );
-    expect(action.onPressed, isNull);
+    // The visual button is smaller, but its tap target stays 48 x 48.
+    final Rect target = tester.getRect(plus);
+    expect(target.width, greaterThanOrEqualTo(48));
+    expect(target.height, greaterThanOrEqualTo(48));
+
+    // At the shelf ceiling the plus does nothing.
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('3 in basket'), findsOneWidget);
     expect(find.textContaining('3 pc at Main Road'), findsOneWidget);
 
     semantics.dispose();
