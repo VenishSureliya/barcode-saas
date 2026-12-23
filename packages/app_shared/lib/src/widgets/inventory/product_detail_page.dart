@@ -17,6 +17,7 @@ import '../ui/async_content.dart';
 import '../ui/button_label.dart';
 import '../ui/metric_figure.dart';
 import '../ui/page_scaffold.dart';
+import 'product_barcode.dart';
 import 'product_movements.dart';
 import 'product_sale_control.dart';
 import 'stock_breakdown.dart';
@@ -61,6 +62,9 @@ class ProductDetailPage extends ConsumerWidget {
     final AsyncValue<List<StockMovement>> movements = ref.watch(
       stockMovementsProvider(current.id),
     );
+    final String? barcode = current.barcode?.trim();
+    final bool hasBarcode =
+        barcode != null && barcode.isNotEmpty && canPrintBarcode(barcode);
     final List<Widget> actions = current.active
         ? <Widget>[
             AppIconAction(
@@ -133,6 +137,14 @@ class ProductDetailPage extends ConsumerWidget {
             ),
           ),
         ),
+        if (hasBarcode) ...<Widget>[
+          const SizedBox(height: Space.lg),
+          AppPanel(
+            title: 'Barcode',
+            subtitle: 'The same code on the label, ready to scan at the till.',
+            child: Center(child: ProductBarcode(code: barcode)),
+          ),
+        ],
       ],
     );
   }

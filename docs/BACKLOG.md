@@ -727,6 +727,20 @@ and bill page covered.
 results list, the Add → stepper swap with +/− updates, and the absence of a
 tooltip inside the sale control.
 
+### Scannable barcode at the end of the product page · `feat/product-page-barcode`
+
+- **Code 128 strip at the very bottom.** After the stock history panel, a
+  product with a printable barcode now ends with a scannable barcode strip and
+  its digits, using the same encoder as labels and receipts.
+- **Always ink on a light plate.** The strip stays white with dark bars in both
+  themes so a physical scanner can read it; it carries a spoken
+  `Barcode <code>` label for screen readers.
+- **No barcode, no strip.** Products without a printable barcode do not get an
+  empty bottom panel.
+
+`product_barcode_test.dart` covers the bottom placement, the barcode semantics
+and code, the no-barcode case and 200 % text on a phone.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
