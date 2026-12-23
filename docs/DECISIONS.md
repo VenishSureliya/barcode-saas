@@ -644,3 +644,23 @@ vertical paddings so single-line controls stay 48 px with the glyph centred.
 **What would change our mind:** a multi-line receipt design with tendered cash
 and change fields once the till records those; today the PDF only prints the
 payment method and facts the sale actually stored.
+
+---
+
+## 25. The basket is a floating chip and checkout is its own page
+
+The Sales page is for finding the next product and reviewing previous sales, so
+it holds the shared search bar and the recent-sales list with period, outlet and
+sort filters — not a basket panel that disappears while searching or a
+thousand-row catalogue. Checkout moves to `/sales/cart`: the selling outlet,
+basket lines, quantities and Record sale.
+
+A floating cart chip sits over the app frame whenever the basket has items, the
+way a food-ordering app keeps the cart one tap away from any screen. It shows
+the live item count and total, opens the cart page and offers an X dismissal;
+because dismissal stores the exact basket snapshot, any later change restores
+the chip. Top-bar cart, bottom-bar Scan and the chip all lead to the same cart.
+
+**What would change our mind:** a checkout that needs a multi-step flow
+(payment method, Udhar ledger, customer details), which would make the cart a
+stepped page instead of one panel.

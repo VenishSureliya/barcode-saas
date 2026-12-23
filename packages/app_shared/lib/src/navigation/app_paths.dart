@@ -9,6 +9,7 @@ import '../widgets/shell/nav_destination.dart';
 abstract final class AppPath {
   static const String dashboard = '/dashboard';
   static const String sales = '/sales';
+  static const String cart = '/sales/cart';
   static const String salesHistory = '/sales/history';
   static String bill(String saleId) => '/sales/bill/$saleId';
 
@@ -51,7 +52,7 @@ abstract final class AppPath {
   /// Back.
   static String parentOf(String path) {
     if (path == dashboard) return dashboard;
-    if (path == salesHistory) return sales;
+    if (path == salesHistory || path == cart) return sales;
     if (path.startsWith('$sales/bill/')) return salesHistory;
     if (path == newProduct ||
         path == catalogueImport ||
@@ -86,6 +87,7 @@ abstract final class AppPath {
     if (path == dashboard) return 'Dashboard';
     if (path == restock) return 'Restock plan';
     if (path == sales) return 'Sales';
+    if (path == cart) return 'Cart';
     if (path == salesHistory) return 'Sales history';
     if (path.startsWith('$sales/bill/')) return 'Bill';
     if (path == inventory) return 'Inventory';

@@ -765,6 +765,34 @@ cover the shared search bar, Add/stepper at the till, no duplicate camera
 button, unknown-code row, scans into the basket and the basket returning under
 the bar.
 
+### Cart chip overlay, a focused Sales page and recent-sales filters · `refactor/sales-cart-chip`
+
+- **Sales is search and history only.** The Sales page now opens with the home
+  search bar and shows search results while typing, or recent sales when the
+  query is empty. The basket panel and Selling from outlet choice moved out of
+  this page entirely.
+- **A separate Cart page.** `/sales/cart` holds the outlet choice, basket lines,
+  quantities, shelf notes and Record sale. The top-bar cart button, the floating
+  cart chip and bottom-bar Scan all reach it; Back names Sales; recording opens
+  the bill as before.
+- **Persistent Zomato-style cart chip.** While the basket has items, a floating
+  pill sits over the page body across the app (above the phone bottom bar,
+  bottom-right on desktop), showing the live item count and total with a View
+  cart action. Its X dismisses it; any add, remove or quantity change brings it
+  back, and it is hidden on the Cart page itself.
+- **More breathing room for results.** The gap between the search bar and its
+  results increased so the list no longer feels crowded against the field.
+- **Recent sales sorting and filters.** The recent-sales panel now has Period
+  (All, Today, 7 days, 30 days), Outlet (All outlets and each outlet) and Sort
+  (Newest, Oldest, Highest, Lowest) choices, with an empty-match state when a
+  filter combination finds nothing.
+
+`cart_chip_test.dart`, `sales_recent_test.dart`, `sales_test.dart`,
+`dashboard_search_test.dart`, `bottom_bar_test.dart` and `routing_test.dart`
+cover the focused Sales page, the cart chip lifecycle, cart checkout, searching
+and adding, scanner handoff, unknown codes and the recent-sales filters and
+sorting.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

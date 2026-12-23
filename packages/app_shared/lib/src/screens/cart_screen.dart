@@ -1,0 +1,627 @@
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../feedback.dart';
+import '../navigation/app_paths.dart';
+import '../providers/app_providers.dart';
+import '../providers/sale_providers.dart';
+import '../tenancy/tenancy_providers.dart';
+import '../tenancy/tenancy_repository.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_row_button.dart';
+import '../widgets/ui/app_toast.dart';
+import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
+import '../widgets/ui/choice_chips.dart';
+import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/page_scaffold.dart';
+
+/// The cart and checkout page: the outlet, the basket and Record sale.
+///
+/// Products are added from the Sales search, home search, product pages and
+/// scans; this page is where the sale is finished. Keeping the basket here lets
+/// the Sales page stay a search-and-recent-sales screen without a long list
+/// pushing the checkout controls down.
+class CartScreen extends ConsumerStatefulWidget {
+  const CartScreen({super.key});
+
+  @override
+  ConsumerState<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends ConsumerState<CartScreen> {
+  bool _busy = false;
+
+  /// A code that arrived at the till and is not in the catalogue, kept so the
+  /// picker can offer the way to add it instead of only complaining.
+  String? _unknown;
+
+  /// Camera and gun both feed this one stream, so the till reads a barcode the
+  /// same way whichever device produced it.
+  StreamSubscription<ScanEvent>? _scans;
+
+  /// Codes the bottom-bar scanner queued before this screen mounted, and the
+  /// catalogue they wait on. The queue is drained into the basket as soon as
+  /// the catalogue has arrived.
+  late final ProviderSubscription<List<SaleScanIntent>> _pendingScans;
+  late final ProviderSubscription<AsyncValue<List<Product>>> _catalogue;
+
+  @override
+  void initState() {
+    super.initState();
+    _scans = ref.read(scanServiceProvider).scans.listen(_onScan);
+    _pendingScans = ref.listenManual<List<SaleScanIntent>>(
+      pendingSaleScansProvider,
+      (_, _) => _drainPendingScans(),
+    );
+    _catalogue = ref.listenManual<AsyncValue<List<Product>>>(productsProvider, (
+      _,
+      AsyncValue<List<Product>> next,
+    ) {
+      if (next.hasValue) _drainPendingScans();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _drainPendingScans());
+  }
+
+  @override
+  void dispose() {
+    _pendingScans.close();
+    _catalogue.close();
+    _scans?.cancel();
+    super.dispose();
+  }
+
+  /// The picked outlet, or the first open one so the till is never blocked by
+  /// an empty selection.
+  Outlet _chosen(List<Outlet> open, [String? selected]) =>
+      chosenSaleOutlet(open, selected ?? ref.read(selectedSaleOutletProvider))!;
+
+  void _toast(
+    String title,
+    String message, {
+    AppToastTone tone = AppToastTone.info,
+  }) {
+    showAppToast(context, title: title, description: message, tone: tone);
+  }
+
+  /// The outlet this sale is being rung up at, or null before the list arrives.
+  Outlet? get _sellingFrom {
+    final List<Outlet> open =
+        (ref.read(outletsProvider).value ?? const <Outlet>[])
+            .where((Outlet outlet) => outlet.active)
+            .toList();
+    return open.isEmpty ? null : _chosen(open);
+  }
+
+  /// How many of [productId] the chosen outlet holds, or null while the shelf is
+  /// still loading, when the counter cannot be told a limit it does not know.
+  double? _onShelf(String productId) {
+    final AsyncValue<List<StockLevel>> stock = ref.read(stockLevelsProvider);
+    return stockAtSaleOutlet(stock, _sellingFrom?.id, productId);
+  }
+
+  /// One scanned or already-keyed product into the basket.
+  ///
+  /// A scan is an increment, not a repeat of the tap: a counter scanning the
+  /// same item four times wants four of it. The shelf is the ceiling, and the
+  /// line says so rather than letting the basket go over and withholding Record
+  /// afterwards.
+  void _scan(Product product) {
+    final double? onShelf = _onShelf(product.id);
+    if (onShelf != null && onShelf <= 0) {
+      _toast(
+        'None at this outlet',
+        '${product.name} has none here. Sell it from an outlet that holds it.',
+        tone: AppToastTone.error,
+      );
+      return;
+    }
+
+    final List<SaleBasketLine> lines = ref.read(saleBasketProvider);
+    final int index = lines.indexWhere(
+      (SaleBasketLine line) => line.product.id == product.id,
+    );
+    if (index < 0) {
+      ref.read(saleBasketProvider.notifier).add(product);
+      if (_unknown != null) setState(() => _unknown = null);
+      return;
+    }
+
+    final SaleBasketLine line = lines[index];
+    final double next = line.quantity + 1;
+    if (onShelf != null && next > onShelf) {
+      _toast(
+        'Only ${formatQty(onShelf)} at this outlet',
+        '${product.name} has ${formatQty(onShelf)} here, and all of it is in '
+            'the basket.',
+        tone: AppToastTone.error,
+      );
+      return;
+    }
+
+    ref.read(saleBasketProvider.notifier).setQuantity(product.id, next);
+    if (_unknown != null) setState(() => _unknown = null);
+  }
+
+  /// Moves any queued bottom-bar scan into the basket once the catalogue has
+  /// loaded. Unknown and out-of-stock codes follow the same path as a gun scan.
+  void _drainPendingScans() {
+    if (!mounted) return;
+    final List<SaleScanIntent> pending = ref.read(pendingSaleScansProvider);
+    if (pending.isEmpty) return;
+    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
+    if (!catalogue.hasValue) return;
+    final List<SaleScanIntent> batch = pending;
+    ref.read(pendingSaleScansProvider.notifier).clear();
+    for (final SaleScanIntent intent in batch) {
+      _routeScan(intent.value, catalogue.value!);
+    }
+  }
+
+  /// A barcode from the camera or a gun.
+  ///
+  /// An unknown code is not an error about the sale: it means the shop has not
+  /// catalogued the item yet, so the till offers the form that does.
+  void _onScan(ScanEvent event) {
+    if (!mounted) return;
+    final AsyncValue<List<Product>> catalogue = ref.read(productsProvider);
+    // While the catalogue is still arriving, a scan cannot be called unknown:
+    // the next trigger will find it.
+    if (!catalogue.hasValue) return;
+    _routeScan(event.value, catalogue.value!);
+  }
+
+  /// Puts one scanned code through the catalogue: matches add or increment a
+  /// basket line, misses stay visible with the way to add the product.
+  void _routeScan(String value, List<Product> all) {
+    for (final Product product in all) {
+      if (!product.active) continue;
+      if (normaliseBarcode(product.barcode ?? '') != value) continue;
+      _scan(product);
+      return;
+    }
+
+    setState(() => _unknown = value);
+    _toast(
+      'Not in the catalogue',
+      'Nothing here carries $value. Add the product, then scan it again.',
+    );
+  }
+
+  Future<void> _record(Outlet outlet) async {
+    if (_busy) return;
+
+    final List<SaleBasketLine> lines = ref.read(saleBasketProvider);
+    final List<SaleBasketLine> valid = lines
+        .where((SaleBasketLine line) => line.quantity > 0)
+        .toList();
+    if (valid.isEmpty) {
+      _toast('Nothing to sell', 'Add at least one item with a quantity.');
+      return;
+    }
+
+    final int total = valid.fold<int>(
+      0,
+      (int sum, SaleBasketLine line) => sum + line.totalPaise,
+    );
+
+    setState(() => _busy = true);
+    final String saleId;
+    try {
+      saleId = await ref
+          .read(tenancyRepositoryProvider)
+          .recordSale(
+            // The outlet names its business, so the sale is tied to the place
+            // it leaves from even while the session is still resolving.
+            businessId: outlet.businessId,
+            outletId: outlet.id,
+            lines: valid
+                .map(
+                  (SaleBasketLine line) => SaleLineDraft(
+                    productId: line.product.id,
+                    qty: line.quantity,
+                    unitPricePaise: line.product.pricePaise,
+                  ),
+                )
+                .toList(),
+            paymentMethod: null,
+          );
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _busy = false);
+        _toast(
+          'The sale was not recorded',
+          failureMessage(error),
+          tone: AppToastTone.error,
+        );
+      }
+      return;
+    }
+
+    ref.read(saleBasketProvider.notifier).clear();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    refreshBusiness(ref);
+    _toast(
+      'Sale recorded',
+      '${formatPaise(total)} at ${outlet.name}.',
+      tone: AppToastTone.success,
+    );
+    // The bill is the next thing the counter needs: open it directly so the
+    // receipt PDF is one tap away, with Back returning to Sales.
+    context.go(AppPath.bill(saleId), extra: AppPath.sales);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
+    final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
+    final List<SaleBasketLine> basketLines = ref.watch(saleBasketProvider);
+    final String? selectedOutletId = ref.watch(selectedSaleOutletProvider);
+    final int totalPaise = basketLines.fold<int>(
+      0,
+      (int sum, SaleBasketLine line) => sum + line.totalPaise,
+    );
+
+    return PageScaffold(
+      leading: const AppBackButton(label: 'Sales'),
+      onRefresh: () => reloadBusiness(ref, <PageRead>[
+        () => ref.read(outletsProvider.future),
+        () => ref.read(productsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
+      ]),
+      children: <Widget>[
+        AsyncContent<List<Outlet>>(
+          value: outlets,
+          height: 96,
+          loading: 'Opening the till',
+          onRetry: () => ref.invalidate(outletsProvider),
+          builder: (List<Outlet> all) {
+            final List<Outlet> open = all
+                .where((Outlet outlet) => outlet.active)
+                .toList();
+            if (open.isEmpty) {
+              return const EmptyState(
+                title: 'No open outlet',
+                body: 'An owner has to open an outlet before anything can be sold.',
+                icon: LucideIcons.store,
+              );
+            }
+            final Outlet chosen = _chosen(open, selectedOutletId);
+            final bool shelfKnown = stock.hasValue;
+            final Map<String, double> onHand = <String, double>{
+              for (final StockLevel level
+                  in stock.value ?? const <StockLevel>[])
+                if (level.outletId == chosen.id) level.productId: level.qty,
+            };
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text('Selling from', style: ShadTheme.of(context).eyebrow),
+                const SizedBox(height: Space.sm),
+                ChoiceChips<Outlet>(
+                  values: open,
+                  selected: chosen,
+                  labelOf: (Outlet outlet) => outlet.name,
+                  onChoose: (Outlet outlet) => ref
+                      .read(selectedSaleOutletProvider.notifier)
+                      .choose(outlet.id),
+                ),
+                if (_unknown case final String code) ...<Widget>[
+                  const SizedBox(height: Space.md),
+                  _UnknownCodeNotice(
+                    code: code,
+                    onAdd: () => context.go(
+                      AppPath.newProduct,
+                      // Back returns to the cart the counter was working on.
+                      extra: AppPath.cart,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Space.lg),
+                _Basket(
+                  lines: basketLines,
+                  totalPaise: totalPaise,
+                  busy: _busy,
+                  onHand: onHand,
+                  shelfKnown: shelfKnown,
+                  onRemove: (SaleBasketLine line) => ref
+                      .read(saleBasketProvider.notifier)
+                      .remove(line.product.id),
+                  onQuantity: (SaleBasketLine line, double quantity) => ref
+                      .read(saleBasketProvider.notifier)
+                      .setQuantity(line.product.id, quantity),
+                  onRecord: () => _record(chosen),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// A scanned code that matched no product: keep it visible with a way to add
+/// the product instead of only complaining.
+class _UnknownCodeNotice extends StatelessWidget {
+  const _UnknownCodeNotice({required this.code, required this.onAdd});
+
+  final String code;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return AppRowButton(
+      minHeight: 48,
+      label: '$code is not in the catalogue. Add it in Inventory.',
+      excludeSemantics: true,
+      onPressed: onAdd,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            LucideIcons.circlePlus,
+            size: 16,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: Space.sm),
+          Expanded(
+            child: Text(
+              '$code is not in the catalogue',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.tiny,
+            ),
+          ),
+          Text(
+            'Add it',
+            style: theme.tiny.copyWith(color: theme.colorScheme.primary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Basket extends StatelessWidget {
+  const _Basket({
+    required this.lines,
+    required this.totalPaise,
+    required this.busy,
+    required this.onHand,
+    required this.shelfKnown,
+    required this.onRemove,
+    required this.onQuantity,
+    required this.onRecord,
+  });
+
+  final List<SaleBasketLine> lines;
+  final int totalPaise;
+  final bool busy;
+
+  /// Stock at the chosen outlet, keyed by product id.
+  final Map<String, double> onHand;
+
+  /// False while the shelf is still loading: the limit is then unknown, so the
+  /// basket says nothing and the database is the guard.
+  final bool shelfKnown;
+
+  final ValueChanged<SaleBasketLine> onRemove;
+  final void Function(SaleBasketLine line, double quantity) onQuantity;
+  final VoidCallback onRecord;
+
+  /// How many of this line the outlet holds.
+  double _available(SaleBasketLine line) => onHand[line.product.id] ?? 0;
+
+  /// True when the line asks for more than is on the shelf here.
+  bool _over(SaleBasketLine line) =>
+      shelfKnown && line.quantity > _available(line);
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool oversold = lines.any(_over);
+    final bool canRecord = !busy && totalPaise > 0 && !oversold;
+
+    return AppPanel(
+      title: 'Basket',
+      eyebrow: lines.length == 1 ? '1 item' : '${lines.length} items',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (lines.isEmpty)
+            const EmptyState(
+              title: 'Nothing in the basket',
+              body: 'Search products from Sales to add them, then record the sale.',
+              icon: LucideIcons.shoppingCart,
+            )
+          else ...<Widget>[
+            for (int i = 0; i < lines.length; i++) ...<Widget>[
+              if (i > 0)
+                const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+              _BasketLine(
+                key: ValueKey<String>(lines[i].product.id),
+                line: lines[i],
+                available: _available(lines[i]),
+                over: _over(lines[i]),
+                shelfKnown: shelfKnown,
+                busy: busy,
+                onQuantity: (double quantity) => onQuantity(lines[i], quantity),
+                onRemove: () => onRemove(lines[i]),
+              ),
+            ],
+            const SizedBox(height: Space.sm),
+            Row(
+              children: <Widget>[
+                Expanded(child: Text('Total', style: theme.bodyStrong)),
+                Text(
+                  formatPaise(totalPaise),
+                  style: theme.metric.copyWith(fontSize: 22),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            ShadButton(
+              height: 48,
+              // A line the shelf cannot fill is not a sale to offer. The line
+              // itself says which one and by how much, and `enabled` is what
+              // dims the button and tells a screen reader it is unavailable —
+              // `onPressed: null` alone leaves it looking ready.
+              enabled: canRecord,
+              onPressed: canRecord ? onRecord : null,
+              child: ButtonLabel(busy ? 'Recording…' : 'Record sale'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One item in the basket: name, the shelf note, an editable quantity.
+class _BasketLine extends StatefulWidget {
+  const _BasketLine({
+    required this.line,
+    required this.available,
+    required this.over,
+    required this.shelfKnown,
+    required this.busy,
+    required this.onQuantity,
+    required this.onRemove,
+    super.key,
+  });
+
+  final SaleBasketLine line;
+
+  /// How many the chosen outlet holds.
+  final double available;
+
+  /// True when the line asks for more than [available].
+  final bool over;
+
+  /// False while the shelf is loading, when [available] means nothing.
+  final bool shelfKnown;
+
+  final bool busy;
+  final ValueChanged<double> onQuantity;
+  final VoidCallback onRemove;
+
+  @override
+  State<_BasketLine> createState() => _BasketLineState();
+}
+
+class _BasketLineState extends State<_BasketLine> {
+  late final TextEditingController _qty = TextEditingController(
+    text: formatQty(widget.line.quantity),
+  );
+  double? _lastSent;
+
+  @override
+  void didUpdateWidget(_BasketLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.line.quantity != oldWidget.line.quantity) {
+      if (widget.line.quantity != _lastSent) {
+        final String text = formatQty(widget.line.quantity);
+        _qty.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+      _lastSent = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final SaleBasketLine line = widget.line;
+    final String price = '${formatPaise(line.product.pricePaise)} each';
+    final String? note = !widget.shelfKnown
+        ? null
+        : widget.over
+        ? 'Only ${formatQty(widget.available)} at this outlet'
+        : '${formatQty(widget.available)} at this outlet';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  line.product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyStrong,
+                ),
+                Text(
+                  note == null ? price : '$price · $note',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: widget.over
+                      ? theme.tiny.copyWith(color: theme.dangerText)
+                      : theme.tiny,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          SizedBox(
+            width: 76,
+            child: FieldSemantics(
+              label: 'Quantity of ${line.product.name}',
+              child: ShadInput(
+                controller: _qty,
+                textAlign: TextAlign.end,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                onChanged: (String text) {
+                  final double quantity = double.tryParse(text.trim()) ?? 0;
+                  _lastSent = quantity;
+                  widget.onQuantity(quantity);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.xs),
+          Semantics(
+            label: 'Remove ${line.product.name}',
+            child: ShadIconButton.ghost(
+              width: 48,
+              height: 48,
+              icon: Icon(
+                LucideIcons.x,
+                size: 16,
+                color: theme.colorScheme.mutedForeground,
+              ),
+              onPressed: widget.busy ? null : widget.onRemove,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

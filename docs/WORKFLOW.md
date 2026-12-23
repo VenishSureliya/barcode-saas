@@ -92,13 +92,16 @@ into another box first.
 ```
 Home search ─┐
 Sales search ─┼─▶ Product page ─▶ Add to cart / − + ─┐
-Nav Scan ────┘                                      ├─▶ One sale basket ─▶ Record sale ─▶ Bill + PDF receipt
-Top-bar cart ───────────────────────────────────────┘
+Nav Scan ────┘                                      ├─▶ One sale basket ─▶ Cart page ─▶ Record sale ─▶ Bill + PDF
+Top-bar cart / floating chip ───────────────────────┘
 ```
 
-- **One way to sell, many ways in.** Scan, home search, Sales search and the
-  top-bar cart all work with the same basket. Moving between tabs or opening a
-  product page never loses what is already in the sale.
+- **One way to sell, many ways in.** Scan, home search, Sales search, the
+  top-bar cart and the floating cart chip all work with the same basket. Moving
+  between tabs or opening a product page never loses what is already in the
+  sale. The chip is dismissible and returns when the basket changes.
+- **Sales stays quick.** Sales shows the shared product search and recent sales
+  with period/outlet filters and sorting; checkout lives on its own Cart page.
 - **One outlet for the sale.** The chosen outlet is shared with the product page
   so its stock check is the same shelf the till will sell from.
 - **One search rule.** Name and barcode matching live in

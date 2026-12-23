@@ -274,6 +274,7 @@ void main() {
     expect(AppPath.sectionOf(AppPath.product('p2')), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.editProduct('p2')), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.bill('s1')), NavSection.sales);
+    expect(AppPath.sectionOf(AppPath.cart), NavSection.sales);
     expect(AppPath.sectionOf(AppPath.restock), NavSection.dashboard);
     // A sibling path is not the tab: `/inventory-report` is not Inventory.
     expect(AppPath.sectionOf('/inventory-report'), isNot(NavSection.inventory));
@@ -286,6 +287,7 @@ void main() {
     expect(AppPath.parentOf(AppPath.editProduct('p2')), AppPath.product('p2'));
     expect(AppPath.parentOf(AppPath.productStock('p2')), AppPath.product('p2'));
     expect(AppPath.parentOf(AppPath.bill('s1')), AppPath.salesHistory);
+    expect(AppPath.parentOf(AppPath.cart), AppPath.sales);
     expect(AppPath.parentOf(AppPath.restock), AppPath.dashboard);
     expect(AppPath.parentOf(AppPath.inventory), AppPath.dashboard);
 
@@ -316,6 +318,7 @@ void main() {
     expect(AppPath.titleOf(AppPath.editProduct('p2')), 'Edit product');
     expect(AppPath.titleOf(AppPath.productStock('p2')), 'Stock');
     expect(AppPath.titleOf(AppPath.bill('s1')), 'Bill');
+    expect(AppPath.titleOf(AppPath.cart), 'Cart');
     expect(AppPath.titleOf(AppPath.salesHistory), 'Sales history');
     expect(AppPath.titleOf(AppPath.newProduct), 'Add a product');
 

@@ -514,6 +514,7 @@ Widget signedInApp(
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
+  List<Map<String, dynamic>>? mySales,
 }) => _signedInScope(
   home,
   session: session,
@@ -535,6 +536,7 @@ Widget signedInApp(
   movements: movements,
   priceChanges: priceChanges,
   outletSnapshots: outletSnapshots,
+  mySales: mySales,
 );
 
 /// A page mounted at its real address inside the app's real router.
@@ -563,6 +565,7 @@ Widget routedApp(
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
+  List<Map<String, dynamic>>? mySales,
 }) => _signedInScope(
   ShadApp.router(
     theme: AppTheme.light(),
@@ -589,6 +592,7 @@ Widget routedApp(
   deadStock: deadStock,
   movements: movements,
   priceChanges: priceChanges,
+  mySales: mySales,
 );
 
 Widget _signedInScope(
@@ -612,6 +616,7 @@ Widget _signedInScope(
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
+  List<Map<String, dynamic>>? mySales,
 }) => ProviderScope(
   overrides: [
     accountProvider.overrideWith(
@@ -644,6 +649,7 @@ Widget _signedInScope(
       priceChanges: priceChanges,
       store: store,
       outletSnapshots: outletSnapshots,
+      mySales: mySales,
     ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
@@ -734,6 +740,7 @@ List<Override> _emptyReads({
   List<PriceChange>? priceChanges,
   DemoStore? store,
   List<OutletSnapshot>? outletSnapshots,
+  List<Map<String, dynamic>>? mySales,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith(
@@ -782,7 +789,7 @@ List<Override> _emptyReads({
         store?.priceChangeList ?? priceChanges ?? demoPriceChanges,
   ),
   mySalesProvider.overrideWith(
-    (Ref ref) async => const <Map<String, dynamic>>[],
+    (Ref ref) async => mySales ?? const <Map<String, dynamic>>[],
   ),
   developerDirectoryProvider.overrideWith(
     (Ref ref) async => const <BusinessDirectoryEntry>[],

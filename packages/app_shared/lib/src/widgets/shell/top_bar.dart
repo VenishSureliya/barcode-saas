@@ -85,7 +85,7 @@ class TopBar extends ConsumerWidget {
           _IconAction(
             label: cartLabel,
             icon: LucideIcons.shoppingCart,
-            onPressed: () => context.go(AppPath.sales),
+            onPressed: () => context.go(AppPath.cart),
             badgeText: hasCart
                 ? (cartCount > 99 ? '99+' : formatQty(cartCount))
                 : null,

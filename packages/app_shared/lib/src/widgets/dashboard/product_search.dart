@@ -149,7 +149,7 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
           notice,
         ],
         if (query.isNotEmpty) ...<Widget>[
-          const SizedBox(height: Space.xs),
+          const SizedBox(height: Space.md),
           results,
         ] else ...<Widget>[const SizedBox(height: Space.lg), widget.child],
       ],

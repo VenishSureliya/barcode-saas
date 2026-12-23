@@ -1,5 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/widgets/sales/sale_quantity_stepper.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,9 +43,12 @@ class _FakeRepository extends TenancyRepository {
   }
 }
 
-/// The till at its own address, in the app's router: the recent sales open
-/// bills, so the page needs somewhere to go.
+/// The checkout page where the basket lives, at its own address.
 Widget _till(_FakeRepository repository) =>
+    routedApp(AppPath.cart, repository: repository);
+
+/// The Sales page: product search and recent sales.
+Widget _sales(_FakeRepository repository) =>
     routedApp(AppPath.sales, repository: repository);
 
 void _sized(WidgetTester tester) {
@@ -56,13 +60,8 @@ void _sized(WidgetTester tester) {
 /// The till search box, which is the home page's product search.
 Finder get _searchField => find.byType(ShadInput).first;
 
-Future<void> _add(WidgetTester tester, String name) async {
-  await tester.enterText(_searchField, name);
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(ShadButton, 'Add'));
-  await tester.pumpAndSettle();
-  // Clear the search so the basket is back under the search bar.
-  await tester.enterText(_searchField, '');
+Future<void> _scanLamp(WidgetTester tester) async {
+  _scanner(tester).reportGunScan('8901234567891');
   await tester.pumpAndSettle();
 }
 
@@ -86,28 +85,54 @@ Future<void> _betweenScans(WidgetTester tester) => tester.runAsync(
 );
 
 void main() {
-  testWidgets(
-    'the till uses the home search bar and drops the add-items panel',
-    (WidgetTester tester) async {
-      _sized(tester);
-      await tester.pumpWidget(_till(_FakeRepository()));
-      await tester.pumpAndSettle();
+  testWidgets('the sales page has the home search bar and no basket panel', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Add items'), findsNothing);
-      expect(find.text('Search products to sell'), findsOneWidget);
-      expect(find.text('Scan'), findsNothing);
-      expect(tester.getSize(_searchField).height, AppTheme.controlHeight);
-      final Rect search = tester.getRect(_searchField);
-      final Rect basket = tester.getRect(find.text('Basket'));
-      expect(basket.top, greaterThan(search.bottom));
-    },
-  );
+    expect(find.text('Add items'), findsNothing);
+    expect(find.text('Search products to sell'), findsOneWidget);
+    expect(find.text('Scan'), findsNothing);
+    expect(find.text('Selling from'), findsNothing);
+    expect(find.text('Basket'), findsNothing);
+    expect(find.text('Your recent sales'), findsOneWidget);
+    expect(tester.getSize(_searchField).height, AppTheme.controlHeight);
+    final Rect search = tester.getRect(_searchField);
+    final Rect recent = tester.getRect(find.text('Your recent sales'));
+    expect(recent.top, greaterThan(search.bottom));
+  });
+
+  testWidgets('searching in Sales adds to the cart with breathing room', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(_searchField, 'lamp');
+    await tester.pumpAndSettle();
+    expect(find.text('Solstice Desk Lamp'), findsOneWidget);
+    final Rect search = tester.getRect(_searchField);
+    final Rect row = tester.getRect(find.text('Solstice Desk Lamp'));
+    expect(row.top - search.bottom, greaterThanOrEqualTo(12));
+
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SaleQuantityStepper), findsOneWidget);
+
+    await tester.enterText(_searchField, '');
+    await tester.pumpAndSettle();
+    expect(find.text('Your recent sales'), findsOneWidget);
+    expect(find.text('Basket'), findsNothing);
+  });
 
   testWidgets('an item with none at this outlet cannot go in the basket', (
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_till(_FakeRepository()));
+    await tester.pumpWidget(_sales(_FakeRepository()));
     await tester.pumpAndSettle();
 
     // The keyboard has nothing at Main Road in the demo shelf.
@@ -115,17 +140,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('None at Main Road'), findsOneWidget);
-    final Finder addFinder = find.widgetWithText(ShadButton, 'Add');
-    final ShadButton add = tester.widget<ShadButton>(addFinder);
+    final ShadButton add = tester.widget<ShadButton>(
+      find.widgetWithText(ShadButton, 'Add'),
+    );
     expect(add.enabled, isFalse);
     expect(add.onPressed, isNull);
-
-    await tester.tap(addFinder);
-    await tester.pumpAndSettle();
-    await tester.enterText(_searchField, '');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Nothing in the basket'), findsOneWidget);
   });
 
   testWidgets('the basket says how many are on the shelf', (
@@ -135,7 +154,7 @@ void main() {
     await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
-    await _add(tester, 'Solstice Desk Lamp');
+    await _scanLamp(tester);
 
     // Three at Main Road, said on the line itself so the limit is visible
     // before Record is pressed.
@@ -150,7 +169,7 @@ void main() {
     await tester.pumpWidget(_till(repository));
     await tester.pumpAndSettle();
 
-    await _add(tester, 'Solstice Desk Lamp');
+    await _scanLamp(tester);
     expect(_recordButton(tester).onPressed, isNotNull);
 
     await tester.enterText(find.byType(ShadInput).last, '5');
@@ -188,11 +207,11 @@ void main() {
     _sized(tester);
     final DemoStore store = DemoStore();
     await tester.pumpWidget(
-      routedApp(AppPath.sales, repository: store, store: store),
+      routedApp(AppPath.cart, repository: store, store: store),
     );
     await tester.pumpAndSettle();
 
-    await _add(tester, 'Solstice Desk Lamp');
+    await _scanLamp(tester);
     await tester.tap(find.text('Record sale'));
     await tester.pumpAndSettle();
 
@@ -214,7 +233,7 @@ void main() {
     await tester.pumpWidget(_till(repository));
     await tester.pumpAndSettle();
 
-    await _add(tester, 'Solstice Desk Lamp');
+    await _scanLamp(tester);
     await tester.tap(find.text('Record sale'));
     await tester.pumpAndSettle();
 
@@ -236,9 +255,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    // The search box stays empty: the code was a scan, not a query to clear.
-    expect(_searchField, findsOneWidget);
-    expect(tester.widget<ShadInput>(_searchField).controller?.text, isEmpty);
     expect(
       tester
           .widgetList<ShadInput>(find.byType(ShadInput))
@@ -294,7 +310,7 @@ void main() {
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_till(_FakeRepository()));
+    await tester.pumpWidget(_sales(_FakeRepository()));
     await tester.pumpAndSettle();
 
     // The scanner page offers "type it instead"; typing the code into the
@@ -304,17 +320,14 @@ void main() {
     expect(find.text('Solstice Desk Lamp'), findsOneWidget);
     await tester.tap(find.widgetWithText(ShadButton, 'Add'));
     await tester.pumpAndSettle();
-    await tester.enterText(_searchField, '');
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+    expect(find.byType(SaleQuantityStepper), findsOneWidget);
   });
 
   testWidgets('Enter on a search is a search, not an unknown barcode', (
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_till(_FakeRepository()));
+    await tester.pumpWidget(_sales(_FakeRepository()));
     await tester.pumpAndSettle();
 
     await tester.enterText(_searchField, 'desk lamp');
@@ -340,8 +353,8 @@ void main() {
     _scanner(tester).reportGunScan('0000000000000');
     await tester.pumpAndSettle();
 
-    // The picker says which code it was and where it can be added, and the
-    // catalogue is back in full rather than filtered by the code that missed.
+    // The cart says which code it was and where it can be added, and the
+    // basket is still empty until the product exists.
     expect(
       find.textContaining('0000000000000 is not in the catalogue'),
       findsOneWidget,

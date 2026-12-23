@@ -7,7 +7,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../auth/session.dart';
 import '../navigation/app_paths.dart';
 import '../navigation/app_router.dart';
+import '../theme/app_theme.dart';
 import 'shell/bottom_bar.dart';
+import 'shell/cart_chip.dart';
 import 'shell/nav_destination.dart';
 import 'shell/sidebar.dart';
 import 'shell/top_bar.dart';
@@ -116,6 +118,7 @@ class AppChrome extends StatelessWidget {
     final GoRouterState state = GoRouterState.of(context);
     final NavSection selected = AppPath.sectionOf(state.uri.path);
     final String title = AppPath.titleOf(state.uri.path);
+    final bool hideCartChip = state.uri.path == AppPath.cart;
 
     void select(NavSection section) {
       context.go(AppPath.roots[section] ?? AppPath.dashboard);
@@ -155,7 +158,13 @@ class AppChrome extends StatelessWidget {
                             member: member,
                             onOpenApprovals: () => select(NavSection.team),
                           ),
-                          Expanded(child: child),
+                          Expanded(
+                            child: _CartOverlayFrame(
+                              wide: true,
+                              hideCart: hideCartChip,
+                              child: child,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -172,7 +181,13 @@ class AppChrome extends StatelessWidget {
                     member: member,
                     onOpenApprovals: () => select(NavSection.team),
                   ),
-                  Expanded(child: child),
+                  Expanded(
+                    child: _CartOverlayFrame(
+                      wide: false,
+                      hideCart: hideCartChip,
+                      child: child,
+                    ),
+                  ),
                   BottomBar(
                     destinations: destinations,
                     selected: selected,
@@ -184,6 +199,39 @@ class AppChrome extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Places the floating cart chip over the page body, above the bottom bar on a
+/// phone and in the bottom-right corner on a desk.
+class _CartOverlayFrame extends StatelessWidget {
+  const _CartOverlayFrame({
+    required this.wide,
+    required this.hideCart,
+    required this.child,
+  });
+
+  final bool wide;
+  final bool hideCart;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(child: child),
+        if (!hideCart)
+          Positioned(
+            left: Space.md,
+            right: Space.md,
+            bottom: Space.md,
+            child: Align(
+              alignment: wide ? Alignment.bottomRight : Alignment.bottomCenter,
+              child: const CartChip(),
+            ),
+          ),
+      ],
     );
   }
 }

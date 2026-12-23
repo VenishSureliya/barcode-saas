@@ -205,7 +205,7 @@ void main() {
 
       expect(
         shell.router.routerDelegate.currentConfiguration.uri.path,
-        AppPath.sales,
+        AppPath.cart,
       );
       expect(find.text('Basket'), findsOneWidget);
       // The lamp's label is on the package and three are on the shelf at Main
@@ -265,7 +265,7 @@ void main() {
 
     expect(
       shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.sales,
+      AppPath.cart,
     );
     expect(
       find.textContaining('0000000000000 is not in the catalogue'),

@@ -1,7 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/dashboard/product_search.dart';
-import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
 import 'package:app_shared/src/widgets/ui/app_back_button.dart';
 import 'package:app_shared/src/widgets/ui/app_row_button.dart';
 import 'package:app_shared/testing.dart';
@@ -205,7 +204,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.sales,
+      AppPath.cart,
     );
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
 
@@ -241,16 +240,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(of: find.byType(BottomBar), matching: find.text('Sales')),
-    );
+    await tester.tap(find.bySemanticsLabel('Cart, 2 items'));
     await tester.pumpAndSettle();
 
     expect(
       shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.sales,
+      AppPath.cart,
     );
-    // The same basket the product page filled is now the till's basket.
+    // The same basket the product page filled is now the cart's basket.
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
     expect(
       tester

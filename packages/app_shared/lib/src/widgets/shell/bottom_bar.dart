@@ -48,8 +48,8 @@ class BottomBar extends ConsumerWidget {
     // The till reads from this queue once the catalogue is ready, so the scan
     // is not lost while the Sales route is opening or loading.
     ref.read(pendingSaleScansProvider.notifier).offer(code);
-    if (GoRouterState.of(context).uri.path != AppPath.sales) {
-      context.go(AppPath.sales);
+    if (GoRouterState.of(context).uri.path != AppPath.cart) {
+      context.go(AppPath.cart);
     }
   }
 

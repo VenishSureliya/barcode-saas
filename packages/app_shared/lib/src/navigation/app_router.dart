@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../auth/session.dart';
 import '../screens/bill_screen.dart';
 import '../screens/bills_screen.dart';
+import '../screens/cart_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/import_screen.dart';
 import '../screens/inventory_screen.dart';
@@ -87,6 +88,11 @@ GoRouter buildAppRouter({
             pageBuilder: (BuildContext context, GoRouterState state) =>
                 _tabPage(state, const SalesScreen()),
             routes: <RouteBase>[
+              GoRoute(
+                path: 'cart',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const CartScreen()),
+              ),
               GoRoute(
                 path: 'history',
                 pageBuilder: (BuildContext context, GoRouterState state) =>

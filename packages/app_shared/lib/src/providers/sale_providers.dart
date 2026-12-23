@@ -91,6 +91,24 @@ class SaleBasket extends Notifier<List<SaleBasketLine>> {
 final NotifierProvider<SaleBasket, List<SaleBasketLine>> saleBasketProvider =
     NotifierProvider<SaleBasket, List<SaleBasketLine>>(SaleBasket.new);
 
+/// The basket snapshot a person dismissed from the floating cart chip.
+///
+/// Stored as the exact list instance: every add, remove or quantity change
+/// makes a new list, so the chip returns on the next change instead of staying
+/// hidden forever. Clearing the sale makes the basket empty, which hides it
+/// until something is added again.
+class DismissedCart extends Notifier<List<SaleBasketLine>?> {
+  @override
+  List<SaleBasketLine>? build() => null;
+
+  void dismiss(List<SaleBasketLine> lines) => state = lines;
+}
+
+final NotifierProvider<DismissedCart, List<SaleBasketLine>?>
+dismissedCartProvider = NotifierProvider<DismissedCart, List<SaleBasketLine>?>(
+  DismissedCart.new,
+);
+
 /// The outlet a sale is being rung up at: the chosen one if it is open, else
 /// the first open outlet. Null when no outlet is open.
 Outlet? chosenSaleOutlet(Iterable<Outlet> outlets, String? selectedId) {
