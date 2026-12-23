@@ -146,7 +146,9 @@ GoRouter buildAppRouter({
                       state,
                       _ProductRoute(
                         productId: state.pathParameters['productId']!,
-                        backLabel: state.extra == AppPath.dashboard
+                        backLabel: state.extra == AppPath.sales
+                            ? 'Sales'
+                            : state.extra == AppPath.dashboard
                             ? 'Dashboard'
                             : 'Inventory',
                       ),

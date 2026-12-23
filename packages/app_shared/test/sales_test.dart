@@ -1,6 +1,5 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
-import 'package:app_shared/src/widgets/ui/app_row_button.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,13 +53,16 @@ void _sized(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// The picker row for [name]. The basket line is not a button, so this finds
-/// the row a cashier taps.
-Finder _pickerRow(String name) =>
-    find.ancestor(of: find.text(name), matching: find.byType(AppRowButton));
+/// The till search box, which is the home page's product search.
+Finder get _searchField => find.byType(ShadInput).first;
 
 Future<void> _add(WidgetTester tester, String name) async {
-  await tester.tap(_pickerRow(name));
+  await tester.enterText(_searchField, name);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+  await tester.pumpAndSettle();
+  // Clear the search so the basket is back under the search bar.
+  await tester.enterText(_searchField, '');
   await tester.pumpAndSettle();
 }
 
@@ -84,19 +86,22 @@ Future<void> _betweenScans(WidgetTester tester) => tester.runAsync(
 );
 
 void main() {
-  testWidgets('the scan button is the same height as the scan field', (
-    WidgetTester tester,
-  ) async {
-    _sized(tester);
-    await tester.pumpWidget(_till(_FakeRepository()));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'the till uses the home search bar and drops the add-items panel',
+    (WidgetTester tester) async {
+      _sized(tester);
+      await tester.pumpWidget(_till(_FakeRepository()));
+      await tester.pumpAndSettle();
 
-    final Finder field = find.byType(ShadInput).first;
-    final Finder scan = find.widgetWithText(ShadButton, 'Scan');
-    expect(scan, findsOneWidget);
-    expect(tester.getSize(field).height, AppTheme.controlHeight);
-    expect(tester.getSize(scan).height, AppTheme.controlHeight);
-  });
+      expect(find.text('Add items'), findsNothing);
+      expect(find.text('Search products to sell'), findsOneWidget);
+      expect(find.text('Scan'), findsNothing);
+      expect(tester.getSize(_searchField).height, AppTheme.controlHeight);
+      final Rect search = tester.getRect(_searchField);
+      final Rect basket = tester.getRect(find.text('Basket'));
+      expect(basket.top, greaterThan(search.bottom));
+    },
+  );
 
   testWidgets('an item with none at this outlet cannot go in the basket', (
     WidgetTester tester,
@@ -106,14 +111,18 @@ void main() {
     await tester.pumpAndSettle();
 
     // The keyboard has nothing at Main Road in the demo shelf.
-    expect(find.text('None at this outlet'), findsOneWidget);
-    expect(
-      tester.widget<AppRowButton>(_pickerRow('Basalt 65% Keyboard')).onPressed,
-      isNull,
-      reason: 'a row with no stock is not a button',
-    );
+    await tester.enterText(_searchField, 'keyboard');
+    await tester.pumpAndSettle();
 
-    await tester.tap(_pickerRow('Basalt 65% Keyboard'));
+    expect(find.text('None at Main Road'), findsOneWidget);
+    final Finder addFinder = find.widgetWithText(ShadButton, 'Add');
+    final ShadButton add = tester.widget<ShadButton>(addFinder);
+    expect(add.enabled, isFalse);
+    expect(add.onPressed, isNull);
+
+    await tester.tap(addFinder);
+    await tester.pumpAndSettle();
+    await tester.enterText(_searchField, '');
     await tester.pumpAndSettle();
 
     expect(find.text('Nothing in the basket'), findsOneWidget);
@@ -227,9 +236,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    // And the list is the whole catalogue again: the code was a scan, not a
-    // search the counter has to clear by hand.
-    expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
+    // The search box stays empty: the code was a scan, not a query to clear.
+    expect(_searchField, findsOneWidget);
+    expect(tester.widget<ShadInput>(_searchField).controller?.text, isEmpty);
     expect(
       tester
           .widgetList<ShadInput>(find.byType(ShadInput))
@@ -281,18 +290,21 @@ void main() {
     expect(find.textContaining('None at this outlet'), findsWidgets);
   });
 
-  testWidgets('a barcode typed into the field is a scan too', (
+  testWidgets('a typed barcode finds the product ready to add', (
     WidgetTester tester,
   ) async {
     _sized(tester);
     await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
-    // The scanner page offers "type it instead"; this is the keyboard path the
-    // same field carries, so a broken camera never stops a sale.
-    await tester.enterText(find.byType(ShadInput).first, '8901234567891');
+    // The scanner page offers "type it instead"; typing the code into the
+    // search box finds the same product, ready to add.
+    await tester.enterText(_searchField, '8901234567891');
     await tester.pumpAndSettle();
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(find.text('Solstice Desk Lamp'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_searchField, '');
     await tester.pumpAndSettle();
 
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
@@ -305,7 +317,7 @@ void main() {
     await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(ShadInput).first, 'desk lamp');
+    await tester.enterText(_searchField, 'desk lamp');
     await tester.pumpAndSettle();
     expect(find.text('Solstice Desk Lamp'), findsOneWidget);
 

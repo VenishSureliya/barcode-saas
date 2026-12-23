@@ -21,10 +21,25 @@ import '../ui/field_semantics.dart';
 /// the way a store search takes over its page, instead of pushing the
 /// dashboard down. Clearing the query brings the dashboard back.
 class ProductSearch extends ConsumerStatefulWidget {
-  const ProductSearch({required this.child, super.key});
+  const ProductSearch({
+    required this.child,
+    this.notice,
+    this.productBackPath = AppPath.dashboard,
+    this.onQueryChanged,
+    super.key,
+  });
 
-  /// What the home page shows while the search is empty.
+  /// What the page shows while the search is empty.
   final Widget child;
+
+  /// Optional strip under the search field, such as an unknown scanned code.
+  final Widget? notice;
+
+  /// The page the product page's Back names when a result is opened.
+  final String productBackPath;
+
+  /// Called with every query change, so a page can clear a stale notice.
+  final ValueChanged<String>? onQueryChanged;
 
   @override
   ConsumerState<ProductSearch> createState() => _ProductSearchState();
@@ -101,6 +116,7 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
               outlet: outlet,
               onHand: stockAtSaleOutlet(stock, outlet?.id, matches[i].id),
               inCart: _quantityIn(basket, matches[i].id),
+              backPath: widget.productBackPath,
               onAdd: () =>
                   ref.read(saleBasketProvider.notifier).increment(matches[i]),
             ),
@@ -121,9 +137,17 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
               child: Text('Search products to sell'),
             ),
             textInputAction: TextInputAction.search,
-            onChanged: (String value) => setState(() => _query = value),
+            // The same search bar as the home page.
+            onChanged: (String value) {
+              setState(() => _query = value);
+              widget.onQueryChanged?.call(value);
+            },
           ),
         ),
+        if (widget.notice case final Widget notice) ...<Widget>[
+          const SizedBox(height: Space.sm),
+          notice,
+        ],
         if (query.isNotEmpty) ...<Widget>[
           const SizedBox(height: Space.xs),
           results,
@@ -139,6 +163,7 @@ class _ResultRow extends StatelessWidget {
     required this.outlet,
     required this.onHand,
     required this.inCart,
+    required this.backPath,
     required this.onAdd,
   });
 
@@ -150,6 +175,9 @@ class _ResultRow extends StatelessWidget {
 
   /// How many of this product are already in the sale.
   final double inCart;
+
+  /// Where Back returns from the product page.
+  final String backPath;
 
   final VoidCallback onAdd;
 
@@ -194,7 +222,7 @@ class _ResultRow extends StatelessWidget {
               onPressed: () => context.go(
                 AppPath.product(product.id),
                 // Back returns to the page the search was typed on.
-                extra: AppPath.dashboard,
+                extra: backPath,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

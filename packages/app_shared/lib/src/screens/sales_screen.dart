@@ -14,8 +14,7 @@ import '../providers/sale_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
-import '../widgets/inventory/barcode_scan_button.dart';
-import '../widgets/scan_field.dart';
+import '../widgets/dashboard/product_search.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
@@ -39,8 +38,6 @@ class SalesScreen extends ConsumerStatefulWidget {
 }
 
 class _SalesScreenState extends ConsumerState<SalesScreen> {
-  final TextEditingController _search = TextEditingController();
-  String _query = '';
   bool _busy = false;
 
   /// A code that arrived at the till and is not in the catalogue, kept so the
@@ -79,7 +76,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     _pendingScans.close();
     _catalogue.close();
     _scans?.cancel();
-    _search.dispose();
     super.dispose();
   }
 
@@ -87,18 +83,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   /// an empty selection.
   Outlet _chosen(List<Outlet> open, [String? selected]) =>
       chosenSaleOutlet(open, selected ?? ref.read(selectedSaleOutletProvider))!;
-
-  void _add(Product product) {
-    if (ref
-        .read(saleBasketProvider)
-        .any((SaleBasketLine line) => line.product.id == product.id)) {
-      _toast('Already in this sale', 'Change its quantity in the basket.');
-      return;
-    }
-    ref.read(saleBasketProvider.notifier).add(product);
-    setState(() => _query = '');
-    _search.clear();
-  }
 
   void _toast(
     String title,
@@ -147,11 +131,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     );
     if (index < 0) {
       ref.read(saleBasketProvider.notifier).add(product);
-      setState(() {
-        _query = '';
-        _unknown = null;
-      });
-      _search.clear();
+      if (_unknown != null) setState(() => _unknown = null);
       return;
     }
 
@@ -168,11 +148,7 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
     }
 
     ref.read(saleBasketProvider.notifier).setQuantity(product.id, next);
-    setState(() {
-      _query = '';
-      _unknown = null;
-    });
-    _search.clear();
+    if (_unknown != null) setState(() => _unknown = null);
   }
 
   /// Moves any queued bottom-bar scan into the basket once the catalogue has
@@ -206,11 +182,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   /// Puts one scanned code through the catalogue: matches add or increment a
   /// basket line, misses stay visible with the way to add the product.
   void _routeScan(String value, List<Product> all) {
-    // The text that produced this was a code, not a search: the catalogue goes
-    // back to the whole list instead of staying filtered by a barcode.
-    _search.clear();
-    setState(() => _query = '');
-
     for (final Product product in all) {
       if (!product.active) continue;
       if (normaliseBarcode(product.barcode ?? '') != value) continue;
@@ -292,7 +263,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
-    final AsyncValue<List<Product>> products = ref.watch(productsProvider);
     final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
     final List<SaleBasketLine> basketLines = ref.watch(saleBasketProvider);
     final String? selectedOutletId = ref.watch(selectedSaleOutletProvider);
@@ -344,14 +314,10 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                       .choose(outlet.id),
                 ),
                 const SizedBox(height: Space.lg),
-                LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) {
-                    final bool wide = constraints.maxWidth >= 900;
-                    // What the chosen outlet holds, keyed by product. The picker
-                    // already reads this for its own rows; the basket needs the
-                    // same numbers to show the limit on each line. While the
-                    // shelf is still loading the basket stays quiet and the
-                    // database remains the guard.
+                Builder(
+                  builder: (BuildContext context) {
+                    // What the chosen outlet holds, keyed by product. The
+                    // basket needs these numbers to show the limit on each line.
                     final bool shelfKnown = stock.hasValue;
                     final Map<String, double> onHand = <String, double>{
                       for (final StockLevel level
@@ -359,33 +325,6 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                         if (level.outletId == chosen.id)
                           level.productId: level.qty,
                     };
-                    final Widget picker = _ProductPicker(
-                      products: products,
-                      stock: stock,
-                      outletId: chosen.id,
-                      query: _query,
-                      onQuery: (String value) => setState(() {
-                        _query = value.trim().toLowerCase();
-                        // Typing is a search, and an old unknown code has
-                        // nothing to do with the new one.
-                        _unknown = null;
-                      }),
-                      search: _search,
-                      onAdd: _add,
-                      onCameraScan: (String code) =>
-                          ref.read(scanServiceProvider).reportCameraScan(code),
-                      unknown: _unknown,
-                      onAddUnknown: () => context.go(
-                        AppPath.newProduct,
-                        // Back returns to the till the counter was working on.
-                        extra: AppPath.sales,
-                      ),
-                      readyToScan: wide,
-                      onRetry: () {
-                        ref.invalidate(productsProvider);
-                        ref.invalidate(stockLevelsProvider);
-                      },
-                    );
                     final Widget basket = _Basket(
                       lines: basketLines,
                       totalPaise: totalPaise,
@@ -401,23 +340,29 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
                       onRecord: () => _record(chosen),
                     );
 
-                    if (!wide) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          picker,
-                          const SizedBox(height: Space.md),
-                          basket,
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(flex: 6, child: picker),
-                        const SizedBox(width: Space.md + 4),
-                        Expanded(flex: 5, child: basket),
-                      ],
+                    // The same search bar as the home page takes over the
+                    // page below it while typing; the basket shows underneath
+                    // when the query is empty. The scan button is already in
+                    // the tab bar, so there is no second camera control here.
+                    return ProductSearch(
+                      productBackPath: AppPath.sales,
+                      onQueryChanged: (String value) {
+                        if (_unknown != null) {
+                          setState(() => _unknown = null);
+                        }
+                      },
+                      notice: _unknown == null
+                          ? null
+                          : _UnknownCodeNotice(
+                              code: _unknown!,
+                              onAdd: () => context.go(
+                                AppPath.newProduct,
+                                // Back returns to the till the counter was
+                                // working on.
+                                extra: AppPath.sales,
+                              ),
+                            ),
+                      child: basket,
                     );
                   },
                 ),
@@ -432,223 +377,42 @@ class _SalesScreenState extends ConsumerState<SalesScreen> {
   }
 }
 
-class _ProductPicker extends StatelessWidget {
-  const _ProductPicker({
-    required this.products,
-    required this.stock,
-    required this.outletId,
-    required this.query,
-    required this.onQuery,
-    required this.search,
-    required this.onAdd,
-    required this.onCameraScan,
-    required this.unknown,
-    required this.onAddUnknown,
-    required this.onRetry,
-    required this.readyToScan,
-  });
+/// A scanned code that matched no product: keep it visible with a way to
+/// add the product instead of only complaining.
+class _UnknownCodeNotice extends StatelessWidget {
+  const _UnknownCodeNotice({required this.code, required this.onAdd});
 
-  final AsyncValue<List<Product>> products;
-  final AsyncValue<List<StockLevel>> stock;
-  final String outletId;
-  final String query;
-  final ValueChanged<String> onQuery;
-  final TextEditingController search;
-  final ValueChanged<Product> onAdd;
-
-  /// Hands the camera's code to the same pipeline the gun uses.
-  final ValueChanged<String> onCameraScan;
-
-  /// A scanned code that belongs to no product, or null.
-  final String? unknown;
-
-  /// Opens the form that puts [unknown] in the catalogue.
-  final VoidCallback onAddUnknown;
-
-  final VoidCallback onRetry;
-
-  /// Whether the scan field takes focus on open.
-  ///
-  /// True beside the basket, where a physical keyboard is already on screen and
-  /// a gun should need no tap. False when the panels are stacked, because
-  /// autofocus there raises the phone's soft keyboard over the item list the
-  /// counter is about to tap.
-  final bool readyToScan;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final Map<String, double> here = <String, double>{
-      for (final StockLevel level in stock.value ?? const <StockLevel>[])
-        if (level.outletId == outletId) level.productId: level.qty,
-    };
-
-    return AppPanel(
-      title: 'Add items',
-      subtitle: 'Scan a barcode, tap an item, or search for it',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: ScanField(
-                  controller: search,
-                  onChanged: onQuery,
-                  autofocus: readyToScan,
-                ),
-              ),
-              const SizedBox(width: Space.sm),
-              BarcodeScanButton(onScanned: onCameraScan),
-            ],
-          ),
-          if (unknown case final String code) ...<Widget>[
-            const SizedBox(height: Space.sm),
-            AppRowButton(
-              minHeight: 48,
-              label: '$code is not in the catalogue. Add it in Inventory.',
-              // The label above says it all; announcing "Add it" again would
-              // read the row twice.
-              excludeSemantics: true,
-              onPressed: onAddUnknown,
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    LucideIcons.circlePlus,
-                    size: 16,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: Text(
-                      '$code is not in the catalogue',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.tiny,
-                    ),
-                  ),
-                  Text(
-                    'Add it',
-                    style: theme.tiny.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: Space.sm),
-          AsyncContent<List<Product>>(
-            value: products,
-            height: 260,
-            loading: 'Reading the catalogue',
-            onRetry: onRetry,
-            builder: (List<Product> all) {
-              final List<Product> shown =
-                  (query.isEmpty
-                          ? all
-                          : all
-                                .where(
-                                  (Product product) =>
-                                      productMatchesQuery(product, query),
-                                )
-                                .toList())
-                      .where((Product product) => product.active)
-                      .toList();
-
-              if (shown.isEmpty) {
-                return EmptyState(
-                  title: all.isEmpty ? 'No products yet' : 'Nothing matches',
-                  body: all.isEmpty
-                      ? 'Add a product from Inventory first.'
-                      : 'Try a different name or barcode.',
-                  icon: LucideIcons.searchX,
-                );
-              }
-
-              return Column(
-                children: <Widget>[
-                  for (int i = 0; i < shown.length; i++) ...<Widget>[
-                    if (i > 0)
-                      const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-                    _PickerRow(
-                      product: shown[i],
-                      onHand: here[shown[i].id] ?? 0,
-                      onAdd: () => onAdd(shown[i]),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PickerRow extends StatelessWidget {
-  const _PickerRow({
-    required this.product,
-    required this.onHand,
-    required this.onAdd,
-  });
-
-  final Product product;
-  final double onHand;
+  final String code;
   final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final bool empty = onHand <= 0;
 
     return AppRowButton(
-      // A plain ShadButton would shrink-wrap the row: it lays its child out with
-      // unbounded width, so the expanded name and the trailing price collapse
-      // into each other. This keeps the row full width and tappable.
-      minHeight: 56,
-      // Nothing on the shelf here means nothing to add: a disabled row says so
-      // before the tap, instead of filling the basket with what cannot leave.
-      onPressed: empty ? null : onAdd,
+      minHeight: 48,
+      label: '$code is not in the catalogue. Add it in Inventory.',
+      excludeSemantics: true,
+      onPressed: onAdd,
       child: Row(
         children: <Widget>[
+          Icon(
+            LucideIcons.circlePlus,
+            size: 16,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: Space.sm),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  product.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.bodyStrong,
-                ),
-                Text(
-                  empty
-                      ? 'None at this outlet'
-                      : '${formatQty(onHand)} at this outlet',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: empty
-                      ? theme.tiny.copyWith(color: theme.dangerText)
-                      : theme.tiny,
-                ),
-              ],
+            child: Text(
+              '$code is not in the catalogue',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.tiny,
             ),
           ),
-          const SizedBox(width: Space.sm),
           Text(
-            formatPaise(product.pricePaise),
-            style: theme.figure.copyWith(fontSize: 14),
-          ),
-          const SizedBox(width: Space.sm),
-          Icon(
-            LucideIcons.plus,
-            size: 16,
-            color: empty
-                ? theme.colorScheme.mutedForeground
-                : theme.colorScheme.primary,
+            'Add it',
+            style: theme.tiny.copyWith(color: theme.colorScheme.primary),
           ),
         ],
       ),

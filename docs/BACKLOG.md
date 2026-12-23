@@ -741,6 +741,30 @@ tooltip inside the sale control.
 `product_barcode_test.dart` covers the bottom placement, the barcode semantics
 and code, the no-barcode case and 200 % text on a phone.
 
+### One search bar at the till and the basket straight underneath · `refactor/sales-search-basket`
+
+- **The home search bar replaces the Sales picker.** The Sales page now uses the
+  same `ProductSearch` control as the home page: search by name or barcode,
+  Add, and step the quantity with the shared − / + stepper. The old "Add items"
+  panel, long full-catalogue list and the extra camera button beside the field
+  are gone; the centre Scan button in the navigation bar is the only scanner
+  control.
+- **The basket sits directly below.** With the query empty the basket is right
+  under the search bar instead of after a thousand-product list. Typing takes
+  over the area below the bar with matching results, and clearing the query
+  brings the basket back.
+- **Unknown scans still have a way out.** A code that matches no product shows a
+  compact "not in the catalogue — Add it" row under the search field and opens
+  the product form with Back returning to the till.
+- **Results open the product page with Back naming Sales.** `ProductSearch`
+  takes the page it is embedded in and the product route names Sales rather than
+  Inventory when opened from the till.
+
+`dashboard_search_test.dart`, `sales_test.dart` and `bottom_bar_test.dart`
+cover the shared search bar, Add/stepper at the till, no duplicate camera
+button, unknown-code row, scans into the basket and the basket returning under
+the bar.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something
