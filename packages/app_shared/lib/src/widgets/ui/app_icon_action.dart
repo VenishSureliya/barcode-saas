@@ -14,6 +14,7 @@ class AppIconAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.tooltip,
+    this.showTooltip = true,
     this.destructive = false,
     this.primary = false,
     super.key,
@@ -27,6 +28,10 @@ class AppIconAction extends StatelessWidget {
 
   /// Short pointer label; defaults to [label].
   final String? tooltip;
+
+  /// Whether hovering or long-pressing opens the pointer tooltip. Stepper
+  /// controls keep their screen-reader label but stay quiet on press.
+  final bool showTooltip;
 
   final bool destructive;
 
@@ -77,6 +82,7 @@ class AppIconAction extends StatelessWidget {
             ),
     );
 
+    if (!showTooltip) return action;
     return ShadTooltip(
       builder: (BuildContext context) => Text(tooltip ?? label),
       child: action,

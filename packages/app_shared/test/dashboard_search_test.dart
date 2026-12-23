@@ -85,6 +85,14 @@ void main() {
       find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.byType(AppSurface),
+      ),
+      findsNothing,
+      reason: 'results sit on the page, not in another card',
+    );
 
     await tester.tap(_resultRow('Solstice Desk Lamp'));
     await tester.pumpAndSettle();
@@ -153,8 +161,28 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Add Solstice Desk Lamp to cart'));
     await tester.pumpAndSettle();
 
-    // The results stay open, so another product can be searched immediately.
+    // The Add button becomes the same - quantity + control as the product
+    // page, and the results stay open for the next search.
     expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
+      findsNothing,
+    );
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+
+    await tester.tap(
+      find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cart, 2 items'), findsOneWidget);
+
+    await tester.tap(
+      find.bySemanticsLabel('Decrease quantity of Solstice Desk Lamp'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
     expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
 
     await tester.enterText(find.byType(ShadInput).first, 'keyboard');

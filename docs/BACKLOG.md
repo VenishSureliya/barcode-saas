@@ -707,6 +707,23 @@ Add, the top-bar cart and removal count, and recording a sale opening its bill
 with the receipt action; `receipt_test.dart` and `bills_test.dart` keep the PDF
 and bill page covered.
 
+### Search results without a card, a shared quantity stepper and quiet +/− controls · `polish/search-results-stepper`
+
+- **Results sit on the page.** The home search results are a plain list with
+  hairlines, not a rounded surface card; searching still takes over the page
+  below the search bar.
+- **Add becomes − quantity +.** Once a product has a line in the basket, its
+  Add button in the search results is replaced by the same quantity stepper as
+  the product page, updating the top-bar cart count live. Stepping to zero
+  brings Add back.
+- **No pointer tooltip on quantity buttons.** `AppIconAction` can now suppress
+  its tooltip (`showTooltip: false`); both product-page and search steppers keep
+  their screen-reader labels but no longer pop "Increase"/"Decrease" on press.
+
+`dashboard_search_test.dart` and `product_sale_test.dart` cover the box-free
+results list, the Add → stepper swap with +/− updates, and the absence of a
+tooltip inside the sale control.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

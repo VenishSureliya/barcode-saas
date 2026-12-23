@@ -6,7 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../providers/sale_providers.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
-import '../ui/app_icon_action.dart';
+import '../sales/sale_quantity_stepper.dart';
 import '../ui/app_surface.dart';
 import '../ui/button_label.dart';
 
@@ -79,37 +79,10 @@ class ProductSaleControl extends ConsumerWidget {
 
     final Widget control;
     if (quantity > 0) {
-      control = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          AppIconAction(
-            label: 'Decrease quantity of ${product.name}',
-            tooltip: 'Decrease',
-            icon: LucideIcons.minus,
-            onPressed: () =>
-                ref.read(saleBasketProvider.notifier).decrement(product.id),
-          ),
-          const SizedBox(width: Space.sm),
-          Semantics(
-            label: '${formatQty(quantity)} in basket',
-            liveRegion: true,
-            excludeSemantics: true,
-            child: Text(
-              formatQty(quantity),
-              style: theme.figure.copyWith(fontSize: 18),
-            ),
-          ),
-          const SizedBox(width: Space.sm),
-          AppIconAction(
-            label: 'Increase quantity of ${product.name}',
-            tooltip: 'Increase',
-            icon: LucideIcons.plus,
-            primary: true,
-            onPressed: canAddMore
-                ? () => ref.read(saleBasketProvider.notifier).increment(product)
-                : null,
-          ),
-        ],
+      control = SaleQuantityStepper(
+        product: product,
+        quantity: quantity,
+        canIncrement: canAddMore,
       );
     } else {
       control = ShadButton(

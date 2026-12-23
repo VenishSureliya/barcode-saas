@@ -51,6 +51,11 @@ void main() {
       find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: _sale, matching: find.byType(ShadTooltip)),
+      findsNothing,
+      reason: 'the quantity controls do not pop a tooltip',
+    );
 
     await tester.tap(
       find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),

@@ -9,8 +9,8 @@ import '../../navigation/app_paths.dart';
 import '../../providers/sale_providers.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
+import '../sales/sale_quantity_stepper.dart';
 import '../ui/app_row_button.dart';
-import '../ui/app_surface.dart';
 import '../ui/button_label.dart';
 import '../ui/field_semantics.dart';
 
@@ -125,8 +125,8 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
           ),
         ),
         if (query.isNotEmpty) ...<Widget>[
-          const SizedBox(height: Space.sm),
-          AppSurface(padding: EdgeInsets.zero, clip: true, child: results),
+          const SizedBox(height: Space.xs),
+          results,
         ] else ...<Widget>[const SizedBox(height: Space.lg), widget.child],
       ],
     );
@@ -220,20 +220,27 @@ class _ResultRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Space.sm),
-          Semantics(
-            button: true,
-            enabled: canAdd,
-            label: 'Add ${product.name} to cart',
-            onTap: canAdd ? onAdd : null,
-            excludeSemantics: true,
-            child: ShadButton(
-              height: AppTheme.controlHeight,
+          if (inCart > 0)
+            SaleQuantityStepper(
+              product: product,
+              quantity: inCart,
+              canIncrement: canAdd,
+            )
+          else
+            Semantics(
+              button: true,
               enabled: canAdd,
-              leading: const Icon(LucideIcons.shoppingCart, size: 15),
-              onPressed: canAdd ? onAdd : null,
-              child: const ButtonLabel('Add'),
+              label: 'Add ${product.name} to cart',
+              onTap: canAdd ? onAdd : null,
+              excludeSemantics: true,
+              child: ShadButton(
+                height: AppTheme.controlHeight,
+                enabled: canAdd,
+                leading: const Icon(LucideIcons.shoppingCart, size: 15),
+                onPressed: canAdd ? onAdd : null,
+                child: const ButtonLabel('Add'),
+              ),
             ),
-          ),
         ],
       ),
     );
