@@ -811,6 +811,22 @@ sorting.
 splash, dialogs and page entrance; `pull_to_refresh_test.dart` covers the
 reduced-motion refresh settle.
 
+### Wide cart strip with inline remove confirmation - `feat/cart-chip-remove`
+
+- **Full-width cart strip.** The floating chip now fills the available phone
+  width (capped on desktop) as a bottom strip, with the live sale summary on
+  the left, a filled View cart pill and the X on the right.
+- **Confirmation in the same chip.** Tapping X slides the strip left and
+  reveals a destructive Remove action in place, matching the reference
+  interaction. Tapping X again cancels, changing the basket resets it, and
+  Remove clears the current sale.
+- **No dismiss-only state.** The old snapshot dismissal is gone; the strip is
+  visible whenever the sale has items outside the Cart page.
+
+`cart_chip_test.dart` covers the full-width layout, the three strip zones, the
+slide-to-confirm cancel and remove flow, resetting on basket changes, opening
+the Cart page and 200 % text on a 320 px phone.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

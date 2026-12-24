@@ -690,3 +690,24 @@ controls also settle immediately if reduced motion is switched on mid-animation.
 **What would change our mind:** a documented interaction that needs a fourth
 duration, or a launch surface that needs to communicate progress rather than
 brand while the app boots.
+
+---
+
+## 27. The cart strip spans the width and confirms removal in place
+
+The floating cart chip is now a bottom strip, not a compact pill: it fills the
+available phone width between the page gutters (capped on desktop like the rest
+of the app) and keeps the reference's three zones - sale summary, primary View
+cart action and X. The summary reads "In cart" with the live item count and
+total; both the summary and the filled View cart button open `/sales/cart`.
+
+Tapping X no longer hides the strip immediately. The strip slides left in place
+and reveals a destructive Remove action in the same chip; tapping X again
+cancels, changing the basket resets it, and confirming Remove clears the sale
+basket. This replaces the old dismiss-only `DismissedCart` snapshot: the chip
+is visible whenever the sale has items (outside the Cart page), and removing it
+means removing what is in it. Motion uses the shared 180 ms standard transition
+and collapses to an instant swap under reduced motion.
+
+**What would change our mind:** a reason to hide the chip while keeping the
+sale alive, which would bring back a separate dismiss state alongside Remove.

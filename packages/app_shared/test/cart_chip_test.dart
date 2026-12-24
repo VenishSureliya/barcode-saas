@@ -1,6 +1,7 @@
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/dashboard/product_search.dart';
 import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
+import 'package:app_shared/src/widgets/shell/cart_chip.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,7 +36,7 @@ Finder _inBar(String label) =>
     find.descendant(of: find.byType(BottomBar), matching: find.text(label));
 
 void main() {
-  testWidgets('the floating cart chip follows the app and can be dismissed', (
+  testWidgets('the cart strip fills the width and confirms removal in place', (
     WidgetTester tester,
   ) async {
     _phone(tester);
@@ -52,31 +53,66 @@ void main() {
     await tester.enterText(find.byType(ShadInput).first, '');
     await tester.pumpAndSettle();
 
+    expect(find.text('In cart'), findsOneWidget);
     expect(find.text('View cart'), findsOneWidget);
-    expect(find.textContaining('1 item · '), findsOneWidget);
+    expect(find.textContaining('1 item \u00b7 '), findsOneWidget);
+
+    // The strip fills the phone gutters rather than shrinking around its text.
+    final Size chip = tester.getSize(find.byType(CartChip));
+    expect(chip.width, closeTo(390 - Space.md * 2, .5));
+    expect(chip.height, greaterThanOrEqualTo(64));
 
     // It stays over other pages.
     await tester.tap(_inBar('Inventory'));
     await tester.pumpAndSettle();
     expect(find.text('View cart'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Dismiss cart'));
+    // The first X tap slides the strip left and reveals Remove in the same chip.
+    final double viewLeft = tester.getTopLeft(find.text('View cart')).dx;
+    await tester.tap(find.bySemanticsLabel('Remove cart'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
+    expect(find.text('View cart'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('View cart')).dx, lessThan(viewLeft));
+
+    // X again cancels the confirmation and slides the strip back.
+    await tester.tap(find.bySemanticsLabel('Cancel removing cart'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsNothing);
+    expect(tester.getTopLeft(find.text('View cart')).dx, closeTo(viewLeft, .5));
+
+    // Confirm Remove clears the sale and hides the chip.
+    await tester.tap(find.bySemanticsLabel('Remove cart'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Remove cart and all items'));
     await tester.pumpAndSettle();
     expect(find.text('View cart'), findsNothing);
+    expect(find.text('In cart'), findsNothing);
+    expect(find.bySemanticsLabel('Cart, empty'), findsOneWidget);
 
-    // Any change to the basket brings it back.
+    // A new item starts a fresh sale and brings the chip back in its normal
+    // state.
     await tester.tap(_inBar('Dashboard'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(ShadInput).first, 'lamp');
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('In cart'), findsOneWidget);
+    expect(find.textContaining('1 item \u00b7 '), findsOneWidget);
+
+    // Changing the basket while the confirmation is open cancels it.
+    await tester.tap(find.bySemanticsLabel('Remove cart'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
     await tester.tap(
       find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('View cart'), findsOneWidget);
-    expect(find.textContaining('2 items · '), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsNothing);
+    expect(find.textContaining('2 items \u00b7 '), findsOneWidget);
 
-    // Tapping it opens the cart page, where the chip is not repeated.
+    // Tapping View cart opens the Cart page, where the chip is not repeated.
     await tester.tap(find.text('View cart'));
     await tester.pumpAndSettle();
     expect(
@@ -84,6 +120,7 @@ void main() {
       AppPath.cart,
     );
     expect(find.text('View cart'), findsNothing);
+    expect(find.text('In cart'), findsNothing);
     expect(find.byType(ProductSearch), findsNothing);
     expect(
       tester
@@ -93,5 +130,33 @@ void main() {
           ?.text,
       '2',
     );
+  });
+
+  testWidgets('the cart strip survives 200% text on a 320 px phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final Size chip = tester.getSize(find.byType(CartChip));
+    expect(chip.width, closeTo(320 - Space.md * 2, .5));
+
+    await tester.tap(find.bySemanticsLabel('Remove cart'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
   });
 }

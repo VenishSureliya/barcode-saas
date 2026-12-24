@@ -30,6 +30,9 @@ main chrome, never buried behind settings, and must never lose the basket.
   page, and the query stays ready for the next product.
 - **The cart is always one tap away** — a cart button in the top bar shows the
   live item count and opens the sale/checkout page.
+- **The floating cart strip confirms in place** - a full-width strip on the
+  phone shows the sale summary, View cart and X; tapping X slides the strip to
+  reveal Remove in the same chip, and confirming clears the current sale.
 - **Add to cart from the product page** — one tap adds the product to the same
   shared sale, with minus and plus to step the quantity without leaving the page.
 - **Basket** — choose the outlet, adjust quantities, see the shelf limit and
@@ -100,7 +103,8 @@ Top-bar cart / floating chip ─────────────────
 - **One way to sell, many ways in.** Scan, home search, Sales search, the
   top-bar cart and the floating cart chip all work with the same basket. Moving
   between tabs or opening a product page never loses what is already in the
-  sale. The chip is dismissible and returns when the basket changes.
+  sale. The floating cart strip spans the phone width and asks for confirmation
+  in place before removing the sale; the top bar and Cart page stay available.
 - **Sales stays quick.** Sales shows the shared product search and recent sales
   with period/outlet filters and sorting; checkout lives on its own Cart page.
 - **One outlet for the sale.** The chosen outlet is shared with the product page
@@ -128,7 +132,7 @@ Top-bar cart / floating chip ─────────────────
 
 | Box | Work |
 |---|---|
-| 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; product page add-to-cart with − / +; top-bar live cart button; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
+| 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; product page add-to-cart with − / +; top-bar live cart button; full-width floating cart strip with inline remove confirmation; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
 | 2 — Run the shop | Pricing config and bulk prices; stock ledger and transfers; import; labels; restock; reports; Team/Outlets; **Udhar (upcoming, not now)** |
 | 3 — Quick interruptions | Owner approvals; update chip; low-stock/error feedback; account/business switch |
 | 4 — Later | Exports; advanced settings; remembered filters; launch-screen and motion polish |

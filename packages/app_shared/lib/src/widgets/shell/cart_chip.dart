@@ -7,22 +7,64 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../navigation/app_paths.dart';
 import '../../providers/sale_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
 import '../ui/app_surface.dart';
 
+/// Width of the primary View cart pill.
+const double _viewCartWidth = 104;
+
+/// Width of the confirmation slot that slides in from the right.
+const double _removeSlotWidth = 108;
+
 /// The persistent floating cart chip, shown across the app while the sale has
-/// items. Tapping it opens the cart/checkout page; the X dismisses it until the
-/// basket changes again.
-class CartChip extends ConsumerWidget {
+/// items.
+///
+/// It fills the available phone width like a bottom cart strip: the sale
+/// summary and View cart action sit on the left, with the X on the right.
+/// Tapping X does not dismiss the chip immediately; the row slides left in
+/// place to reveal a Remove confirmation in the same chip, and confirming
+/// clears the current sale. Tapping X again cancels.
+class CartChip extends ConsumerStatefulWidget {
   const CartChip({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CartChip> createState() => _CartChipState();
+}
+
+class _CartChipState extends ConsumerState<CartChip> {
+  bool _confirming = false;
+  bool _removeMounted = false;
+
+  void _setConfirming(bool value) {
+    if (value == _confirming) return;
+    setState(() {
+      _confirming = value;
+      if (value) _removeMounted = true;
+    });
+  }
+
+  void _resetConfirmation() {
+    if (!_confirming && !_removeMounted) return;
+    setState(() {
+      _confirming = false;
+      _removeMounted = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Adding or changing something in the sale while the confirmation is open
+    // is a new intent: put the chip back in its normal state.
+    ref.listen<List<SaleBasketLine>>(saleBasketProvider, (
+      List<SaleBasketLine>? previous,
+      List<SaleBasketLine> next,
+    ) {
+      if (!identical(previous, next)) _resetConfirmation();
+    });
+
     final List<SaleBasketLine> lines = ref.watch(saleBasketProvider);
-    final List<SaleBasketLine>? dismissed = ref.watch(dismissedCartProvider);
-    if (lines.isEmpty || identical(dismissed, lines)) {
-      return const SizedBox.shrink();
-    }
+    if (lines.isEmpty) return const SizedBox.shrink();
 
     final double count = lines.fold<double>(
       0,
@@ -39,93 +81,344 @@ class CartChip extends ConsumerWidget {
         : '${formatQty(count)} items';
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
+    final Duration slide = Motion.of(context, Motion.base);
+
+    void openCart() {
+      _resetConfirmation();
+      context.go(AppPath.cart);
+    }
+
+    void remove() {
+      _resetConfirmation();
+      ref.read(saleBasketProvider.notifier).clear();
+    }
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: AppSurface(
-        padding: EdgeInsets.zero,
-        color: scheme.card,
-        borderColor: scheme.border,
-        radius: BorderRadius.circular(999),
-        clip: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Flexible(
-              child: AppPressable(
-                onTap: () => context.go(AppPath.cart),
-                label: 'View cart, $countText, ${formatPaise(total)}',
-                excludeSemantics: true,
-                builder: (BuildContext context, PressableState state) {
-                  return Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                    color: state.hovered ? scheme.accent : null,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          LucideIcons.shoppingCart,
-                          size: 18,
-                          color: theme.link,
-                        ),
-                        const SizedBox(width: Space.sm),
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                'View cart',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.bodyStrong.copyWith(
-                                  color: theme.link,
-                                ),
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: SizedBox(
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double width = constraints.maxWidth;
+            final double shift = _removeSlotWidth / width;
+
+            return AppSurface(
+              padding: EdgeInsets.zero,
+              color: scheme.card,
+              borderColor: scheme.border,
+              radius: BorderRadius.circular(999),
+              clip: true,
+              child: Stack(
+                children: <Widget>[
+                  AnimatedSlide(
+                    duration: slide,
+                    curve: Motion.standard,
+                    offset: Offset(_confirming ? -shift : 0, 0),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 64),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _CartSummary(
+                              countText: countText,
+                              total: formatPaise(total),
+                              onTap: openCart,
+                            ),
+                          ),
+                          const SizedBox(width: Space.sm),
+                          _ViewCartButton(
+                            countText: countText,
+                            total: total,
+                            onTap: openCart,
+                          ),
+                          const SizedBox(width: Space.xs),
+                          _DismissButton(
+                            confirming: _confirming,
+                            onTap: () => _setConfirming(!_confirming),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_removeMounted)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: _removeSlotWidth,
+                      child: IgnorePointer(
+                        ignoring: !_confirming,
+                        child: ExcludeSemantics(
+                          excluding: !_confirming,
+                          child: AnimatedSlide(
+                            duration: slide,
+                            curve: Motion.standard,
+                            offset: Offset(_confirming ? 0 : 1, 0),
+                            onEnd: () {
+                              if (!_confirming && _removeMounted && mounted) {
+                                setState(() => _removeMounted = false);
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: Space.sm,
+                                right: 6,
+                                bottom: Space.sm,
                               ),
-                              Text(
-                                '$countText · ${formatPaise(total)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.tiny,
-                              ),
-                            ],
+                              child: _RemoveButton(onPressed: remove),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: Space.xs),
-                        Icon(
-                          LucideIcons.chevronRight,
-                          size: 15,
-                          color: scheme.mutedForeground,
-                        ),
-                      ],
+                      ),
                     ),
-                  );
-                },
+                ],
               ),
-            ),
-            AppPressable(
-              onTap: () =>
-                  ref.read(dismissedCartProvider.notifier).dismiss(lines),
-              label: 'Dismiss cart',
-              excludeSemantics: true,
-              builder: (BuildContext context, PressableState state) {
-                return Container(
-                  width: 48,
-                  height: 56,
-                  alignment: Alignment.center,
-                  color: state.hovered ? scheme.accent : null,
-                  child: Icon(
-                    LucideIcons.x,
-                    size: 18,
-                    color: scheme.mutedForeground,
-                  ),
-                );
-              },
-            ),
-          ],
+            );
+          },
         ),
       ),
+    );
+  }
+}
+
+/// The left-hand side of the strip: what is in the sale and how much it comes
+/// to. Tapping it opens the same Cart page as the primary button.
+class _CartSummary extends StatelessWidget {
+  const _CartSummary({
+    required this.countText,
+    required this.total,
+    required this.onTap,
+  });
+
+  final String countText;
+  final String total;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onTap,
+      label: 'Open cart, $countText, $total',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return Container(
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.only(
+            left: 14,
+            right: Space.xs,
+            top: Space.sm,
+            bottom: Space.sm,
+          ),
+          color: state.hovered ? scheme.accent : null,
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: theme.wash,
+                  shape: AppTheme.squircle(radius: BorderRadius.circular(10)),
+                ),
+                child: Icon(
+                  LucideIcons.shoppingCart,
+                  size: 17,
+                  color: theme.link,
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'In cart',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.bodyStrong.copyWith(fontSize: 14),
+                    ),
+                    Text(
+                      '$countText · $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.tiny,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The filled action that opens the Cart page, matching the primary button in
+/// the reference strip.
+class _ViewCartButton extends StatelessWidget {
+  const _ViewCartButton({
+    required this.countText,
+    required this.total,
+    required this.onTap,
+  });
+
+  final String countText;
+  final int total;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onTap,
+      label: 'View cart, $countText, ${formatPaise(total)}',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        final Color fill = state.pressed
+            ? Color.lerp(scheme.primary, scheme.foreground, .14) ??
+                  scheme.primary
+            : state.hovered
+            ? Color.lerp(scheme.primary, scheme.foreground, .08) ??
+                  scheme.primary
+            : scheme.primary;
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          width: _viewCartWidth,
+          height: 48,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'View cart',
+              maxLines: 1,
+              softWrap: false,
+              style: theme.bodyStrong.copyWith(
+                color: scheme.primaryForeground,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The X at the end of the strip. Its first tap reveals the Remove confirmation;
+/// while the confirmation is open it cancels it.
+class _DismissButton extends StatelessWidget {
+  const _DismissButton({required this.confirming, required this.onTap});
+
+  final bool confirming;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onTap,
+      label: confirming ? 'Cancel removing cart' : 'Remove cart',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.standard,
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: state.hovered || confirming
+                    ? scheme.accent
+                    : theme.quiet,
+                shape: AppTheme.squircle(
+                  radius: BorderRadius.circular(999),
+                  color: scheme.border,
+                ),
+              ),
+              child: Icon(
+                LucideIcons.x,
+                size: 18,
+                color: confirming ? scheme.foreground : scheme.mutedForeground,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The destructive confirmation that slides into the chip after the first X
+/// tap. Pressing it clears the sale and hides the chip.
+class _RemoveButton extends StatelessWidget {
+  const _RemoveButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return AppPressable(
+      onTap: onPressed,
+      label: 'Remove cart and all items',
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        final Color fill = state.pressed
+            ? Color.lerp(scheme.destructive, scheme.foreground, .14) ??
+                  scheme.destructive
+            : state.hovered
+            ? Color.lerp(scheme.destructive, scheme.foreground, .08) ??
+                  scheme.destructive
+            : scheme.destructive;
+        return AnimatedContainer(
+          duration: Motion.of(context, Motion.fast),
+          curve: Motion.standard,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: Text(
+              'Remove',
+              maxLines: 1,
+              softWrap: false,
+              style: theme.bodyStrong.copyWith(
+                color: scheme.destructiveForeground,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
