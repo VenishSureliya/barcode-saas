@@ -113,9 +113,10 @@ Top-bar cart / floating strip ────────────────�
   sale. The floating cart strip spans the phone width and asks for confirmation
   in place before removing the sale; the top bar and Cart page stay available.
 - **Cart is the sell page.** The Cart page carries the shared product search
-  above the outlet choice and basket, so adding another item and checking out
-  happen in one place. There is no separate Sales page or Sales tab; the full
-  sales history is one action from Reports.
+  above the outlet choice and an unboxed basket with the shared - / + quantity
+  stepper, so adding another item and checking out happen in one place. There is
+  no separate Sales page or Sales tab; the full sales history is one action from
+  Reports.
 - **Manage runs the shop.** People, keys, outlets and approval queues are one
   owner-only destination with the waiting count on its nav icon.
 - **Account is a page.** The top-right account button opens a full Account page

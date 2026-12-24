@@ -209,14 +209,7 @@ void main() {
       // The lamp's label is on the package and three are on the shelf at Main
       // Road, so the scanned line is in the basket with its shelf note.
       expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-      expect(
-        tester
-            .widgetList<ShadInput>(find.byType(ShadInput))
-            .last
-            .controller
-            ?.text,
-        '1',
-      );
+      expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
       expect(find.text('Record sale'), findsOneWidget);
     },
   );
@@ -236,14 +229,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    expect(
-      tester
-          .widgetList<ShadInput>(find.byType(ShadInput))
-          .last
-          .controller
-          ?.text,
-      '2',
-    );
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
   });
 
   testWidgets('a scan the shop does not know lands on the till with Add it', (

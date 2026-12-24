@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,14 +14,12 @@ import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/product_search.dart';
-import '../widgets/ui/app_back_button.dart';
-import '../widgets/ui/app_panel.dart';
+import '../widgets/sales/sale_quantity_stepper.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
-import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
 
 /// The single sell-and-checkout page: product search, the outlet, the basket
@@ -275,7 +272,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
 
     return PageScaffold(
-      leading: const AppBackButton(),
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(outletsProvider.future),
         () => ref.read(productsProvider.future),
@@ -346,9 +342,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     onRemove: (SaleBasketLine line) => ref
                         .read(saleBasketProvider.notifier)
                         .remove(line.product.id),
-                    onQuantity: (SaleBasketLine line, double quantity) => ref
-                        .read(saleBasketProvider.notifier)
-                        .setQuantity(line.product.id, quantity),
                     onRecord: () => _record(chosen),
                   ),
                 ],
@@ -412,7 +405,6 @@ class _Basket extends StatelessWidget {
     required this.onHand,
     required this.shelfKnown,
     required this.onRemove,
-    required this.onQuantity,
     required this.onRecord,
   });
 
@@ -428,7 +420,6 @@ class _Basket extends StatelessWidget {
   final bool shelfKnown;
 
   final ValueChanged<SaleBasketLine> onRemove;
-  final void Function(SaleBasketLine line, double quantity) onQuantity;
   final VoidCallback onRecord;
 
   /// How many of this line the outlet holds.
@@ -444,70 +435,76 @@ class _Basket extends StatelessWidget {
     final bool oversold = lines.any(_over);
     final bool canRecord = !busy && totalPaise > 0 && !oversold;
 
-    return AppPanel(
-      title: 'Basket',
-      eyebrow: lines.length == 1 ? '1 item' : '${lines.length} items',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (lines.isEmpty)
-            const EmptyState(
-              title: 'Nothing in the basket',
-              body: 'Search products above to add them, then record the sale.',
-              icon: LucideIcons.shoppingCart,
-            )
-          else ...<Widget>[
-            for (int i = 0; i < lines.length; i++) ...<Widget>[
-              if (i > 0)
-                const ShadSeparator.horizontal(margin: EdgeInsets.zero),
-              _BasketLine(
-                key: ValueKey<String>(lines[i].product.id),
-                line: lines[i],
-                available: _available(lines[i]),
-                over: _over(lines[i]),
-                shelfKnown: shelfKnown,
-                busy: busy,
-                onQuantity: (double quantity) => onQuantity(lines[i], quantity),
-                onRemove: () => onRemove(lines[i]),
-              ),
-            ],
-            const SizedBox(height: Space.sm),
-            Row(
-              children: <Widget>[
-                Expanded(child: Text('Total', style: theme.bodyStrong)),
-                Text(
-                  formatPaise(totalPaise),
-                  style: theme.metric.copyWith(fontSize: 22),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.md),
-            ShadButton(
-              height: 48,
-              // A line the shelf cannot fill is not a sale to offer. The line
-              // itself says which one and by how much, and `enabled` is what
-              // dims the button and tells a screen reader it is unavailable —
-              // `onPressed: null` alone leaves it looking ready.
-              enabled: canRecord,
-              onPressed: canRecord ? onRecord : null,
-              child: ButtonLabel(busy ? 'Recording…' : 'Record sale'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(child: Text('Basket', style: theme.eyebrow)),
+            Text(
+              lines.length == 1 ? '1 item' : '${lines.length} items',
+              style: theme.tiny,
             ),
           ],
+        ),
+        const SizedBox(height: Space.sm),
+        if (lines.isEmpty)
+          const EmptyState(
+            title: 'Nothing in the basket',
+            body: 'Search products above to add them, then record the sale.',
+            icon: LucideIcons.shoppingCart,
+          )
+        else ...<Widget>[
+          for (int i = 0; i < lines.length; i++) ...<Widget>[
+            if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+            _BasketLine(
+              key: ValueKey<String>(lines[i].product.id),
+              line: lines[i],
+              available: _available(lines[i]),
+              over: _over(lines[i]),
+              shelfKnown: shelfKnown,
+              busy: busy,
+              onRemove: () => onRemove(lines[i]),
+            ),
+          ],
+          const SizedBox(height: Space.md),
+          const ShadSeparator.horizontal(margin: EdgeInsets.zero),
+          const SizedBox(height: Space.lg),
+          Row(
+            children: <Widget>[
+              Expanded(child: Text('Total', style: theme.bodyStrong)),
+              Text(
+                formatPaise(totalPaise),
+                style: theme.metric.copyWith(fontSize: 22),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.lg),
+          ShadButton(
+            height: 48,
+            // A line the shelf cannot fill is not a sale to offer. The line
+            // itself says which one and by how much, and `enabled` is what
+            // dims the button and tells a screen reader it is unavailable -
+            // `onPressed: null` alone leaves it looking ready.
+            enabled: canRecord,
+            onPressed: canRecord ? onRecord : null,
+            child: ButtonLabel(busy ? 'Recording...' : 'Record sale'),
+          ),
         ],
-      ),
+      ],
     );
   }
 }
 
-/// One item in the basket: name, the shelf note, an editable quantity.
-class _BasketLine extends StatefulWidget {
+/// One item in the basket: name, shelf note, the shared quantity stepper and
+/// a remove control.
+class _BasketLine extends StatelessWidget {
   const _BasketLine({
     required this.line,
     required this.available,
     required this.over,
     required this.shelfKnown,
     required this.busy,
-    required this.onQuantity,
     required this.onRemove,
     super.key,
   });
@@ -524,53 +521,22 @@ class _BasketLine extends StatefulWidget {
   final bool shelfKnown;
 
   final bool busy;
-  final ValueChanged<double> onQuantity;
   final VoidCallback onRemove;
-
-  @override
-  State<_BasketLine> createState() => _BasketLineState();
-}
-
-class _BasketLineState extends State<_BasketLine> {
-  late final TextEditingController _qty = TextEditingController(
-    text: formatQty(widget.line.quantity),
-  );
-  double? _lastSent;
-
-  @override
-  void didUpdateWidget(_BasketLine oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.line.quantity != oldWidget.line.quantity) {
-      if (widget.line.quantity != _lastSent) {
-        final String text = formatQty(widget.line.quantity);
-        _qty.value = TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        );
-      }
-      _lastSent = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _qty.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final SaleBasketLine line = widget.line;
     final String price = '${formatPaise(line.product.pricePaise)} each';
-    final String? note = !widget.shelfKnown
+    final String? note = !shelfKnown
         ? null
-        : widget.over
-        ? 'Only ${formatQty(widget.available)} at this outlet'
-        : '${formatQty(widget.available)} at this outlet';
+        : over
+        ? 'Only ${formatQty(available)} at this outlet'
+        : '${formatQty(available)} at this outlet';
+    final bool canIncrement =
+        !busy && (!shelfKnown || line.quantity < available);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.sm),
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -587,7 +553,7 @@ class _BasketLineState extends State<_BasketLine> {
                   note == null ? price : '$price · $note',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: widget.over
+                  style: over
                       ? theme.tiny.copyWith(color: theme.dangerText)
                       : theme.tiny,
                 ),
@@ -595,26 +561,10 @@ class _BasketLineState extends State<_BasketLine> {
             ),
           ),
           const SizedBox(width: Space.sm),
-          SizedBox(
-            width: 76,
-            child: FieldSemantics(
-              label: 'Quantity of ${line.product.name}',
-              child: ShadInput(
-                controller: _qty,
-                textAlign: TextAlign.end,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                ],
-                onChanged: (String text) {
-                  final double quantity = double.tryParse(text.trim()) ?? 0;
-                  _lastSent = quantity;
-                  widget.onQuantity(quantity);
-                },
-              ),
-            ),
+          SaleQuantityStepper(
+            product: line.product,
+            quantity: line.quantity,
+            canIncrement: canIncrement,
           ),
           const SizedBox(width: Space.xs),
           Semantics(
@@ -627,7 +577,7 @@ class _BasketLineState extends State<_BasketLine> {
                 size: 16,
                 color: theme.colorScheme.mutedForeground,
               ),
-              onPressed: widget.busy ? null : widget.onRemove,
+              onPressed: busy ? null : onRemove,
             ),
           ),
         ],

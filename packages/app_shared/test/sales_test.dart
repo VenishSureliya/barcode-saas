@@ -93,6 +93,13 @@ void main() {
     expect(find.text('Selling from'), findsOneWidget);
     expect(find.text('Basket'), findsOneWidget);
     expect(find.text('Your recent sales'), findsNothing);
+    // The Cart page no longer opens with a back-button row, and the basket
+    // sits directly on the paper instead of inside a surface card.
+    expect(find.text('Back'), findsNothing);
+    expect(
+      find.ancestor(of: find.text('Basket'), matching: find.byType(AppSurface)),
+      findsNothing,
+    );
     expect(tester.getSize(_searchField).height, AppTheme.controlHeight);
     final Rect search = tester.getRect(_searchField);
     final Rect basket = tester.getRect(find.text('Selling from'));
@@ -165,21 +172,64 @@ void main() {
     expect(add.onPressed, isNull);
   });
 
-  testWidgets('the basket says how many are on the shelf', (
+  testWidgets(
+    'the basket says how many are on the shelf and uses the stepper',
+    (WidgetTester tester) async {
+      _sized(tester);
+      await tester.pumpWidget(_till(_FakeRepository()));
+      await tester.pumpAndSettle();
+
+      await _scanLamp(tester);
+
+      // Three at Main Road, said on the line itself so the limit is visible
+      // before Record is pressed.
+      expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Decrease quantity of Solstice Desk Lamp'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
+
+      await tester.tap(
+        find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
+
+      await tester.tap(
+        find.bySemanticsLabel('Decrease quantity of Solstice Desk Lamp'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
+    },
+  );
+
+  testWidgets('the cart basket survives 200% text on a small phone', (
     WidgetTester tester,
   ) async {
-    _sized(tester);
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     await _scanLamp(tester);
 
-    // Three at Main Road, said on the line itself so the limit is visible
-    // before Record is pressed.
-    expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(
+      find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+      findsOneWidget,
+    );
+    expect(find.text('Record sale'), findsOneWidget);
   });
 
-  testWidgets('a quantity over the shelf is stopped before it is sent', (
+  testWidgets('the stepper stops at the shelf limit before recording', (
     WidgetTester tester,
   ) async {
     _sized(tester);
@@ -190,27 +240,29 @@ void main() {
     await _scanLamp(tester);
     expect(_recordButton(tester).onPressed, isNotNull);
 
-    await tester.enterText(find.byType(ShadInput).last, '5');
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Only 3 at this outlet'), findsOneWidget);
-    expect(
-      _recordButton(tester).onPressed,
-      isNull,
-      reason: 'the till does not offer a sale the shelf cannot fill',
+    final Finder plus = find.bySemanticsLabel(
+      'Increase quantity of Solstice Desk Lamp',
     );
-    expect(
-      _recordButton(tester).enabled,
-      isFalse,
-      reason: 'and it looks unavailable, not just inert',
-    );
-
-    await tester.enterText(find.byType(ShadInput).last, '2');
+    await tester.tap(plus);
     await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('3 in basket'), findsOneWidget);
+    expect(find.textContaining('3 at this outlet'), findsOneWidget);
 
+    // Another tap cannot go past the shelf; it stays at three.
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('3 in basket'), findsOneWidget);
     expect(find.textContaining('Only 3 at this outlet'), findsNothing);
     expect(_recordButton(tester).onPressed, isNotNull);
     expect(_recordButton(tester).enabled, isTrue);
+
+    await tester.tap(
+      find.bySemanticsLabel('Decrease quantity of Solstice Desk Lamp'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
 
     await tester.tap(find.text('Record sale'));
     await tester.pumpAndSettle();
@@ -273,14 +325,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    expect(
-      tester
-          .widgetList<ShadInput>(find.byType(ShadInput))
-          .last
-          .controller
-          ?.text,
-      '1',
-    );
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
   });
 
   testWidgets('scanning the same item again makes it two, not a refusal', (
@@ -299,14 +344,7 @@ void main() {
     // One line, two of it: a scan is an increment. Tapping the row twice is a
     // different gesture and still says the item is already in the basket.
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    expect(
-      tester
-          .widgetList<ShadInput>(find.byType(ShadInput))
-          .last
-          .controller
-          ?.text,
-      '2',
-    );
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
   });
 
   testWidgets('a scan of something the outlet does not hold is refused', (

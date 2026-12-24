@@ -249,14 +249,7 @@ void main() {
     );
     // The same basket the product page filled is now on the Cart page.
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
-    expect(
-      tester
-          .widgetList<ShadInput>(find.byType(ShadInput))
-          .last
-          .controller
-          ?.text,
-      '2',
-    );
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
     // The Cart page carries the same product search for adding another item.
     expect(find.text('Search products to sell'), findsOneWidget);
 

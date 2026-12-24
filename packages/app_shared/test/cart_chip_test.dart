@@ -124,14 +124,7 @@ void main() {
     // The cart page now carries the same product search as the home page.
     expect(find.byType(ProductSearch), findsOneWidget);
     expect(find.text('Search products to sell'), findsOneWidget);
-    expect(
-      tester
-          .widgetList<ShadInput>(find.byType(ShadInput))
-          .last
-          .controller
-          ?.text,
-      '2',
-    );
+    expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
   });
 
   testWidgets('the cart strip lifts above the on-screen keyboard', (

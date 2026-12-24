@@ -853,6 +853,22 @@ the Cart page, lifting above an open keyboard and 200 % text on a 320 px phone.
 and `team_screen_test.dart` cover the new navigation, redirects, Manage merge,
 account page, cart search, approve-chip badge and theme control.
 
+### A freer Cart page - `polish/cart-free-basket`
+
+- **No redundant back row.** The Cart page no longer draws its own Back button
+  and blue rule under the app bar; the app bar title names the page and the
+  system/browser back handles navigation, leaving the search field first.
+- **Shared quantity stepper in the basket.** Each basket line now uses the same
+  minus / live quantity / plus `SaleQuantityStepper` as search and the product
+  page, with the plus stopping at the chosen outlet's shelf limit. The X still
+  removes a line.
+- **Basket on the paper.** The basket is no longer wrapped in an `AppPanel`
+  card: its eyebrow heading, item count, hairline rows, total and Record sale
+  button sit directly on the page background.
+
+`sales_test.dart` covers the removed back row, the box-free basket, the shared
+stepper and its shelf ceiling, and 200% text on a 320 px phone.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

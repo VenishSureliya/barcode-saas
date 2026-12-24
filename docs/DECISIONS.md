@@ -746,3 +746,25 @@ carries only the page title, cart and account controls.
 cart while browsing a catalogue page (which would justify a separate Sales list
 again), or enough daily staff/outlet actions that Manage needs its own internal
 tabs.
+
+---
+
+## 29. The Cart page drops redundant chrome and borrows the shared stepper
+
+The Cart page used a `PageScaffold` leading action, which drew a Back button,
+a blue rule and an extra gap under the app bar even though the app bar already
+named the page and platform/browser Back works from any route. The page now
+starts with the product search (and, when editing quantities, the shared
+`SaleQuantityStepper`), reclaiming that whole row.
+
+Basket lines no longer carry a bare 76 px text input for quantity. They reuse
+`SaleQuantityStepper` exactly as the home search and product page do: minus,
+live quantity and plus, with plus disabled once the line reaches the chosen
+outlet's shelf limit. The line keeps its X remove control. With no other panel
+sharing the basket, its `AppPanel` card was pure chrome, so the basket now sits
+directly on the paper: an eyebrow heading with the item count, hairline row
+separators, the total and the full-width Record sale button.
+
+**What would change our mind:** a Cart page that gains additional panels
+(payment details, Udhar customer selection), where grouping the basket into a
+surface would help separate it from the new sections.
