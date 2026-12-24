@@ -41,6 +41,7 @@ class PageAction extends StatelessWidget {
     this.primary = false,
     this.destructive = false,
     this.tooltip,
+    this.semanticsLabel,
     super.key,
   }) : assert(!(primary && destructive));
 
@@ -57,12 +58,16 @@ class PageAction extends StatelessWidget {
   /// Short pointer label; defaults to [label].
   final String? tooltip;
 
+  /// Full screen-reader name when [label] is a short desk button, such as
+  /// "Remove" for a product whose name the icon must still announce.
+  final String? semanticsLabel;
+
   @override
   Widget build(BuildContext context) {
     final bool active = enabled && onPressed != null;
     if (PageActionScope.compactOf(context)) {
       return AppIconAction(
-        label: label,
+        label: semanticsLabel ?? label,
         tooltip: tooltip ?? label,
         icon: icon,
         onPressed: active ? onPressed : null,

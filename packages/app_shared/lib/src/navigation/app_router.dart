@@ -247,10 +247,15 @@ Page<void> _tabPage(GoRouterState state, Widget child) {
 }
 
 /// A page inside a tab: the app's own push transition, unchanged.
+///
+/// The system back gesture is handled here as well as by the shell because a
+/// nested page can carry an opener hint (a product opened from dashboard
+/// search returns to the dashboard, not to Inventory). Registering the scope
+/// on the page route keeps that hint with the page it belongs to.
 Page<void> _page(GoRouterState state, Widget child) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    child: child,
+    child: _BackScope(path: state.uri.path, extra: state.extra, child: child),
     transitionDuration: Motion.base,
     reverseTransitionDuration: Motion.base,
     transitionsBuilder:
@@ -263,6 +268,30 @@ Page<void> _page(GoRouterState state, Widget child) {
           return appPageTransition(context, animation, child);
         },
   );
+}
+
+class _BackScope extends StatelessWidget {
+  const _BackScope({
+    required this.path,
+    required this.extra,
+    required this.child,
+  });
+
+  final String path;
+  final Object? extra;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        context.go(AppPath.backTarget(path, extra));
+      },
+      child: child,
+    );
+  }
 }
 
 /// Resolves the product in the address.

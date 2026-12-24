@@ -1,19 +1,33 @@
 name: Patch Android
 
-# Tier 1: a Dart-only fix for an APK that is already installed.
+# Tier 1: a Dart-only change for an installed release.
 #
-# Merge the fix to main, then run this workflow with the version the phone is
-# running (the header shows `0.1.0+8`). Shorebird builds a patch against that
-# release's native artifacts; the phone downloads it on one launch and applies
-# it on the next. Native changes (plugins, permissions, engine, assets) are not
-# patches - those need a new tag and the tier-2 updater.
+# Merging Dart/UI work to main runs this automatically against the release
+# version in apps/mobile/pubspec.yaml. Shorebird builds a patch matched to that
+# release's native artifacts; the phone downloads it in the background and runs
+# it on the next cold start. No APK is downloaded, so nothing is reinstalled.
+#
+# A Release commit (a version bump) is skipped because its APK release must be
+# built first; run this workflow by hand with that version afterwards if it
+# still needs a patch. Native changes (plugins, permissions, Android classes,
+# engine, shorebird.yaml) always need a new tag and the in-app APK updater.
+# That full install is the catch-up; patches resume from the new release.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - packages/**
+      - apps/mobile/lib/**
+      - apps/mobile/pubspec.yaml
+      - pubspec.yaml
+      - pubspec.lock
+      - .github/workflows/patch-android.yml
   workflow_dispatch:
     inputs:
       release_version:
-        description: 'Installed release to patch, e.g. 0.1.0+8'
-        required: true
+        description: 'Installed release to patch, e.g. 0.1.0+8 (blank uses pubspec)'
+        required: false
         type: string
       notes:
         description: 'What changed, recorded in the job summary'
@@ -29,7 +43,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: patch-android-${{ inputs.release_version }}
+  group: patch-android-${{ inputs.release_version || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -39,25 +53,34 @@ env:
 
 jobs:
   patch:
+    # Release bumps are the base APK for a new version; they have no Shorebird
+    # release to patch until the tag workflow has built it.
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message || '', 'Release ') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Check the version looks like a release
+      - name: Resolve the release to patch
+        id: release
         env:
-          VERSION: ${{ inputs.release_version }}
+          INPUT_VERSION: ${{ inputs.release_version }}
         run: |
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'; then
-            echo "::error::release_version must look like 0.1.0+8."
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            version="$(grep '^version:' apps/mobile/pubspec.yaml | awk '{print $2}')"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'; then
+            echo "::error::release_version must look like 0.1.0+8 (got '$version')."
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
         run: |
           # The patch is built into the same signed app the release shipped, so
           # it needs the same key. Without key.properties the Gradle guard stops
@@ -81,8 +104,7 @@ jobs:
         working-directory: apps/mobile
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-          VERSION: ${{ inputs.release_version }}
-          NOTES: ${{ inputs.notes }}
+          VERSION: ${{ steps.release.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ -z "$SHOREBIRD_TOKEN" ]; then
@@ -110,7 +132,7 @@ jobs:
       - name: Write the result to the job summary
         if: success()
         env:
-          VERSION: ${{ inputs.release_version }}
+          VERSION: ${{ steps.release.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
           NOTES: ${{ inputs.notes }}
         run: |
@@ -120,7 +142,7 @@ jobs:
             {
               echo "Patch uploaded for $VERSION."
               echo ""
-              echo "It applies on the launch after the one that downloads it."
+              echo "Phones download it in the background and run it on the next cold start; no APK is reinstalled."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           # `shorebird patch` has no note flag; keep the deployment record here.

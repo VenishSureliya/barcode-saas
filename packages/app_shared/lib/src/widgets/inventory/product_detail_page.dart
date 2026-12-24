@@ -10,12 +10,12 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
 import '../ui/app_dialog.dart';
-import '../ui/app_icon_action.dart';
 import '../ui/app_panel.dart';
 import '../ui/app_toast.dart';
 import '../ui/async_content.dart';
 import '../ui/button_label.dart';
 import '../ui/metric_figure.dart';
+import '../ui/page_action.dart';
 import '../ui/page_scaffold.dart';
 import 'product_barcode.dart';
 import 'product_movements.dart';
@@ -67,21 +67,21 @@ class ProductDetailPage extends ConsumerWidget {
         barcode != null && barcode.isNotEmpty && canPrintBarcode(barcode);
     final List<Widget> actions = current.active
         ? <Widget>[
-            AppIconAction(
-              label: 'Stock for ${current.name}',
-              tooltip: 'Stock',
+            PageAction(
+              label: 'Stock',
+              semanticsLabel: 'Stock for ${current.name}',
               icon: LucideIcons.plus,
               onPressed: () => context.go(AppPath.productStock(current.id)),
             ),
-            AppIconAction(
-              label: 'Edit ${current.name}',
-              tooltip: 'Edit',
+            PageAction(
+              label: 'Edit',
+              semanticsLabel: 'Edit ${current.name}',
               icon: LucideIcons.pencil,
               onPressed: () => context.go(AppPath.editProduct(current.id)),
             ),
-            AppIconAction(
-              label: 'Remove ${current.name}',
-              tooltip: 'Remove',
+            PageAction(
+              label: 'Remove',
+              semanticsLabel: 'Remove ${current.name}',
               icon: LucideIcons.trash2,
               destructive: true,
               onPressed: () => _remove(context, ref, current),
@@ -91,8 +91,9 @@ class ProductDetailPage extends ConsumerWidget {
 
     return PageScaffold(
       leading: AppBackButton(label: backLabel),
+      actions: actions,
       children: <Widget>[
-        _Heading(product: current, actions: actions),
+        _Heading(product: current),
         if (current.active) ...<Widget>[
           const SizedBox(height: Space.lg),
           ProductSaleControl(product: current),
@@ -226,13 +227,12 @@ class ProductDetailPage extends ConsumerWidget {
   }
 }
 
-/// The page's subject: the name and category on the left, the three compact
-/// actions on the right of the same line on a phone as on a desk.
+/// The page's subject: the name and category, with the page actions above in
+/// the same shared action row every other page uses.
 class _Heading extends StatelessWidget {
-  const _Heading({required this.product, this.actions = const <Widget>[]});
+  const _Heading({required this.product});
 
   final Product product;
-  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -263,18 +263,6 @@ class _Heading extends StatelessWidget {
             if (!product.active) ...<Widget>[
               const SizedBox(width: Space.sm),
               const _InactiveChip(),
-            ],
-            if (actions.isNotEmpty) ...<Widget>[
-              const SizedBox(width: Space.sm),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (int i = 0; i < actions.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(width: Space.xs),
-                    actions[i],
-                  ],
-                ],
-              ),
             ],
           ],
         ),

@@ -165,6 +165,8 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('90 days'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('90 days'));
       await tester.pumpAndSettle();
 

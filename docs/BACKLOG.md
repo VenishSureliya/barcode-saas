@@ -25,8 +25,9 @@ fonts.
 
 ## Where we are
 
-Shipped in `0.5.1+29` (web demo and the published APK): I1 to I7 below. The
-right-hand column is the measured gap, not a wish list — it was taken by
+Shipped in `0.5.1+29` (web demo and the published APK), including the page
+polish and patch-first update delivered as a Tier 1 Android patch: I1 to I7 below. The
+right-hand column is the measured gap, not a wish list - it was taken by
 reading our own screens and SQL, not from the report.
 
 | Area | Reference has | GStock today | Gap |
@@ -868,6 +869,33 @@ account page, cart search, approve-chip badge and theme control.
 
 `sales_test.dart` covers the removed back row, the box-free basket, the shared
 stepper and its shelf ceiling, and 200% text on a 320 px phone.
+
+### Unified mobile pages and patch-first updates - `polish/unified-pages-and-patch-updates`
+
+- **No Back row or rule on phones.** `PageScaffold` drops the leading Back button,
+  the hairline and the blue rule below 900 px; the top bar already names the page and
+  the platform back gesture handles navigation. The system back also carries the
+  opener hint on nested pages, so a product opened from dashboard search returns to
+  the dashboard.
+- **One action grammar.** Page actions always live in the shared action row (compact
+  48 px icons on a phone, labelled buttons on a desk) and never mix with filters.
+  Filters are quiet tab strips (`ChoiceChips`) with a blue underline, placed in the
+  page filter area or their own panel; outlet pickers and the developer console tabs
+  use the same control instead of secondary buttons.
+- **Stats sit free on the paper.** `StatTile` cards lost their `AppSurface` boxes and
+  generous padding, keeping the eyebrow/large figure/memo hierarchy and the lead or
+  alert rule. Dashboard, Reports and Manage stat strips now take the height of their
+  type instead of a row of boxes.
+- **Patch-first Android updates.** The update card now asks Shorebird for a Dart patch
+  before any APK. A patch shows "Download update" then "Restart app" and applies on
+  the next cold start with nothing reinstalled; a full APK is reserved for native
+  changes advertised by `latest.json`. Merging Dart/UI work to `main` runs
+  **Patch Android** automatically against the release in `apps/mobile/pubspec.yaml`.
+
+`page_scaffold_test.dart`, `detail_actions_test.dart`, `dashboard_search_test.dart`,
+`update_patch_test.dart`, `update_dialog_test.dart` and `version_chip_test.dart` cover
+the unified page layout, filter tabs, free stats, patch download/restart flow and
+APK fallback.
 
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 

@@ -10,12 +10,16 @@ class _FixedController extends UpdateController {
 
   final UpdateStatus fixed;
   int installs = 0;
+  int restarts = 0;
 
   @override
   UpdateStatus build() => fixed;
 
   @override
   Future<void> install() async => installs++;
+
+  @override
+  Future<void> restart() async => restarts++;
 }
 
 const UpdateManifest _manifest = UpdateManifest(
@@ -151,6 +155,67 @@ void main() {
     await tester.pump();
     expect(controller.installs, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a patch shows the chip without an APK manifest and restarts on tap',
+    (WidgetTester tester) async {
+      final _FixedController controller = _FixedController(
+        const UpdateStatus(
+          phase: UpdatePhase.restartRequired,
+          current: InstalledVersion(name: '0.5.1', code: 29),
+          patch: true,
+          progress: 1,
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [updateStatusProvider.overrideWith(() => controller)],
+          child: ShadApp(
+            theme: AppTheme.light(),
+            home: const Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: 160, child: VersionChip()),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Restart to update'), findsOneWidget);
+      await tester.tap(find.text('Restart to update'));
+      await tester.pump();
+      expect(controller.restarts, 1);
+      expect(controller.installs, 0);
+    },
+  );
+
+  testWidgets('a patch available shows Update available without a manifest', (
+    WidgetTester tester,
+  ) async {
+    final _FixedController controller = _FixedController(
+      const UpdateStatus(
+        phase: UpdatePhase.available,
+        current: InstalledVersion(name: '0.5.1', code: 29),
+        patch: true,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [updateStatusProvider.overrideWith(() => controller)],
+        child: ShadApp(
+          theme: AppTheme.light(),
+          home: const Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 160, child: VersionChip()),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Update available'), findsOneWidget);
+    await tester.tap(find.text('Update available'));
+    await tester.pump();
+    expect(controller.installs, 1);
   });
 
   testWidgets('renders nothing where no updater is configured', (

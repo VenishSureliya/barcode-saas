@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../tenancy/tenancy_providers.dart';
-import '../theme/app_theme.dart';
 import '../widgets/inventory/stock_ledger_list.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/async_content.dart';
@@ -78,39 +77,40 @@ class _StockLedgerScreenState extends ConsumerState<StockLedgerScreen> {
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(stockLedgerProvider.future),
       ]),
-      actions: <Widget>[
-        ChoiceChips<ReportPeriod>(
-          values: ReportPeriod.values,
-          selected: period,
-          labelOf: (ReportPeriod value) => value.label,
-          onChoose: (ReportPeriod value) =>
-              ref.read(ledgerPeriodProvider.notifier).choose(value),
+      filters: <Widget>[
+        FilterGroup(
+          label: 'Period',
+          child: ChoiceChips<ReportPeriod>(
+            values: ReportPeriod.values,
+            selected: period,
+            labelOf: (ReportPeriod value) => value.label,
+            onChoose: (ReportPeriod value) =>
+                ref.read(ledgerPeriodProvider.notifier).choose(value),
+          ),
         ),
+        FilterGroup(
+          label: 'Direction',
+          child: ChoiceChips<LedgerDirection>(
+            values: LedgerDirection.values,
+            selected: _direction,
+            labelOf: (LedgerDirection value) => value.label,
+            onChoose: (LedgerDirection value) =>
+                setState(() => _direction = value),
+          ),
+        ),
+        if (outlets.length > 1)
+          FilterGroup(
+            label: 'Outlet',
+            child: ChoiceChips<String>(
+              values: <String>['', ...outlets.keys],
+              selected: outletFilter ?? '',
+              labelOf: (String id) => id.isEmpty ? 'All outlets' : outlets[id]!,
+              onChoose: (String id) =>
+                  setState(() => _outletId = id.isEmpty ? null : id),
+            ),
+          ),
       ],
       children: <Widget>[
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.sm,
-          children: <Widget>[
-            ChoiceChips<LedgerDirection>(
-              values: LedgerDirection.values,
-              selected: _direction,
-              labelOf: (LedgerDirection value) => value.label,
-              onChoose: (LedgerDirection value) =>
-                  setState(() => _direction = value),
-            ),
-            if (outlets.length > 1)
-              ChoiceChips<String>(
-                values: <String>['', ...outlets.keys],
-                selected: outletFilter ?? '',
-                labelOf: (String id) =>
-                    id.isEmpty ? 'All outlets' : outlets[id]!,
-                onChoose: (String id) =>
-                    setState(() => _outletId = id.isEmpty ? null : id),
-              ),
-          ],
-        ),
-        const SizedBox(height: Space.lg),
         AsyncContent<List<StockLedgerEntry>>(
           value: ledger,
           height: 320,

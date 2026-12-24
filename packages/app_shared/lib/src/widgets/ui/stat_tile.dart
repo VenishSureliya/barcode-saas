@@ -2,15 +2,16 @@ import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
-import 'app_surface.dart';
 
 /// One number, its label, and the line of context that makes it mean
 /// something.
 ///
 /// The page reads a strip of these before anything else: three or four equal
-/// cards answer "how did today go" faster than a paragraph of prose or a wall
+/// figures answer "how did today go" faster than a paragraph of prose or a wall
 /// of ledger rows, and because they share one component their baselines line
-/// up across the strip.
+/// up across the strip. They sit directly on the paper without a card around
+/// each one, so a strip of numbers takes the height of its type rather than
+/// the height of a row of boxes.
 class StatTile extends StatelessWidget {
   const StatTile({
     required this.label,
@@ -25,9 +26,7 @@ class StatTile extends StatelessWidget {
   final String value;
   final String? memo;
 
-  /// Marks the one tile that leads the strip. Only its rule turns blue; the
-  /// fill stays the card colour, because the accent belongs in the 10 % of a
-  /// 60-30-10 page, not across a 200 px block.
+  /// Marks the one tile that leads the strip. Only its rule turns blue.
   final bool lead;
 
   /// A number that means "something is wrong" (below reorder, for instance).
@@ -45,8 +44,8 @@ class StatTile extends StatelessWidget {
     return Semantics(
       label: memo == null ? '$label, $value' : '$label, $value, $memo',
       child: ExcludeSemantics(
-        child: AppSurface(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: Padding(
+          padding: const EdgeInsets.only(top: Space.xs),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -63,22 +62,26 @@ class StatTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: Space.md),
+              const SizedBox(height: Space.sm),
               Text(label, style: theme.eyebrow, maxLines: 2),
-              const SizedBox(height: Space.sm + 2),
-              Text(
-                value,
-                maxLines: 1,
-                style: theme.metric.copyWith(
-                  fontSize: 29,
-                  fontWeight: FontWeight.w300,
-                  letterSpacing: -1,
-                  height: 1,
-                  color: alert ? theme.dangerText : null,
+              const SizedBox(height: Space.xs + 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: theme.metric.copyWith(
+                    fontSize: 29,
+                    fontWeight: FontWeight.w300,
+                    letterSpacing: -1,
+                    height: 1,
+                    color: alert ? theme.dangerText : null,
+                  ),
                 ),
               ),
               if (memo case final String text) ...<Widget>[
-                const SizedBox(height: Space.sm),
+                const SizedBox(height: Space.xs + 1),
                 Text(text, style: theme.tiny, maxLines: 2),
               ],
             ],
@@ -117,7 +120,7 @@ class StatStrip extends StatelessWidget {
             : width >= 340
             ? 2
             : 1;
-        final double gap = Space.md;
+        final double gap = Space.lg;
 
         final List<Widget> rows = <Widget>[];
         for (int start = 0; start < tiles.length; start += columns) {
@@ -141,7 +144,7 @@ class StatStrip extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             for (int i = 0; i < rows.length; i++) ...<Widget>[
-              if (i > 0) SizedBox(height: gap),
+              if (i > 0) const SizedBox(height: Space.xl),
               rows[i],
             ],
           ],

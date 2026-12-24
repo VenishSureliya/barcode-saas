@@ -9,8 +9,8 @@ import '../widgets/ui/app_pressable.dart';
 import 'update_service.dart';
 
 /// The build number below the wordmark, replaced by an amber chip once a newer
-/// build is published. The chip is the whole update flow in one tap: download,
-/// verify, hand to Android's installer.
+/// build or Dart patch is published. The chip is the whole update flow in one
+/// tap: download, then restart or - for a native release - Android's installer.
 ///
 /// Amber, not red: an update is worth acting on, not a problem. Red keeps its
 /// meaning everywhere else in the app.
@@ -26,7 +26,7 @@ class VersionChip extends ConsumerWidget {
     final UpdateManifest? manifest = status.manifest;
     final String? installed = status.current?.label;
 
-    if (manifest == null) {
+    if (manifest == null && !status.patch) {
       if (installed == null) return const SizedBox.shrink();
       return Text(installed, style: theme.tiny);
     }
@@ -38,16 +38,28 @@ class VersionChip extends ConsumerWidget {
         : BrandColor.amberSurface;
     final String label = switch (status.phase) {
       UpdatePhase.downloading =>
-        status.background
+        status.patch
+            ? 'Updating...'
+            : status.background
             ? 'Preparing ${(status.progress * 100).round()}%'
             : 'Downloading ${(status.progress * 100).round()}%',
       UpdatePhase.ready => 'Install update',
       UpdatePhase.installing => 'Installing...',
+      UpdatePhase.restartRequired => 'Restart to update',
       _ => 'Update available',
     };
 
     return AppPressable(
-      onTap: () => ref.read(updateStatusProvider.notifier).install(),
+      onTap: () {
+        final UpdateController controller = ref.read(
+          updateStatusProvider.notifier,
+        );
+        if (status.phase == UpdatePhase.restartRequired) {
+          controller.restart();
+        } else {
+          controller.install();
+        }
+      },
       enabled: !status.isBusy,
       label: label,
       builder: (BuildContext context, PressableState state) {

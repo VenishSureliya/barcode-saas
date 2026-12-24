@@ -9,7 +9,7 @@ before relying on them.
 | Tier | What changes | Mechanism | Who acts | Limits |
 |---|---|---|---|---|
 | 0 | Logic, rules, roles, copy, reports | Supabase migrations / Edge Functions | nobody, instant | 500 MB DB, 50k MAU |
-| 1 | Dart/UI code (~95% of changes) | `shorebird patch android` | nobody, next launch | Dart only, 5k patch installs/mo |
+| 1 | Dart/UI code (~95% of changes) | `shorebird patch android` automatically on merge to `main` | nobody, restart/reopen | Dart only, 5k patch installs/mo |
 | 2 | Plugins, permissions, native, engine, assets | signed APK + in-app updater | one "Install" tap | Android requires consent |
 
 **Web is outside the tiers.** Every merge to `main` deploys the web build, so desktop is
@@ -31,7 +31,7 @@ builds is the workflow runner, and the phone only ever pulls.
 | To ship | Do this | Where it is verified |
 |---|---|---|
 | Web | merge to `main` | CI build + `Deploy web`; the live CSP is checked on the deployed URL |
-| Tier 1 patch | Actions -> **Patch Android**, testable first with **dry run** | Shorebird console shows patch downloads; the change is visible in the app |
+| Tier 1 patch | merge Dart/UI work to `main`; **Patch Android** runs automatically, or run it by hand with **dry run** first | Shorebird console shows patch downloads; the app shows the change after one reopen, with no install prompt |
 | Tier 2 release | bump `version:` in `apps/mobile/pubspec.yaml`, push tag `app-v<name>+<build>` | the release job downloads the published APK and checks its hash and signing key |
 | Tier 3 schema | merge the migration; `Migrate database` applies it to the project | `supabase migration list` and the policy assertions afterwards |
 
@@ -112,8 +112,11 @@ All of this lives in `.github/workflows/`, and nothing deploys from a feature br
    transaction, so `20261201080000_transfer_movement_kinds.sql` cannot share one
    with the file after it.
 
-3. **Dart fix** - `shorebird patch android --release-version=<version>`; devices pick it
-   up on the next launch and run it the launch after.
+3. **Dart fix** - a merge of Dart/UI work to `main` automatically runs **Patch Android**
+   against the release in `apps/mobile/pubspec.yaml`; it can also be dispatched by hand
+   for an older installed version. A phone downloads the small patch in the background
+   and applies it on the next cold start: reopen GStock once, no APK, no reinstall.
+   `Release ` commits are skipped because their base APK must be built first.
 4. **Native/plugin change** - bump `version` in `apps/mobile/pubspec.yaml`, tag
    `app-v<version>`, and `.github/workflows/release-android.yml` builds the APK, writes
    `latest.json`, and deploys both to the `stockly-releases` Pages site. Phones show
@@ -175,12 +178,13 @@ session only - the next launch asks again, and the amber chip stays available.
 A release that a phone skipped is never patched separately: installing the
 current APK is the catch-up, and patches resume from that release.
 
-The app checks on launch and from "Check for updates" in the account panel, compares
-`versionCode`, streams the download, verifies SHA-256 and discards anything that does not
+The app checks on launch and from "Check for updates" in the account panel. Patches are
+preferred: a Dart/UI update shows "Download update", then "Restart app", and applies on
+the next cold start with nothing reinstalled. A native release still compares
+`versionCode`, streams the APK, verifies SHA-256 and discards anything that does not
 match, then opens the system installer. The build number sits under the wordmark in the
-header and the sidebar; the moment a newer one is published it turns into an amber
-"Update available" chip that runs the same download-then-install in one tap.
-Android itself refuses an APK signed with a
+header and the sidebar; a waiting update turns into an amber chip that runs the same
+flow in one tap. Android itself refuses an APK signed with a
 different key, so a hijacked download cannot replace the app. It needs
 `REQUEST_INSTALL_PACKAGES` and a one-time "Install unknown apps" permission.
 
@@ -371,8 +375,9 @@ after a deploy downloads the diff, not the app.
   the release workflow, so it receives Dart patches over the air (patch 1 has been
   applied). Every later release is built the same way, which is why no release needs
   a cable.
-- **Patch timing.** A patch downloads on one launch and applies on the next. The first
-  launch after publishing still runs the old code.
+- **Patch timing.** A patch downloads on one launch and applies on the next cold start.
+  The first launch after publishing still runs the old code; closing and reopening the
+  app runs the patch without reinstalling anything.
 - **Android developer verification.** Google is rolling out registration requirements
   for sideloaded apps region by region (2026-2027). ADB installs stay exempt. When it
   reaches India, register the package name and signing key; until then nothing changes.
@@ -411,13 +416,17 @@ version this repo pins). `shorebird` must be called from `apps/mobile`, and it n
 
 ## Patching (tier 1)
 
-A Dart-only fix does not need a new APK:
+A Dart/UI fix does not need a new APK and does not reinstall the app:
 
-1. Merge the fix to `main`.
-2. Actions -> **Patch Android** -> Run workflow. Enter the version the phone is
-   running (`0.1.0+8`) and a note.
-3. The phone downloads the patch on one launch and applies it on the next. No
-   tap, no update prompt.
+1. Merge the fix to `main`. **Patch Android** starts automatically against the release
+   version in `apps/mobile/pubspec.yaml` (or dispatch it by hand for an older version).
+2. The phone downloads the small patch in the background on its next launch.
+3. Reopening GStock (a cold restart; the update card's **Restart app** does this)
+   runs the new Dart code. No tap through Android's installer, no reinstallation.
+
+Use **dry run** in the manual dispatch when checking a release is patchable without
+uploading. The automatic run skips commits starting with `Release ` because a new base
+APK is still being built for that version.
 
 The workflow fails when `SHOREBIRD_TOKEN` is missing or the key is wrong, because
 a patch that silently never uploads is worse than a red build. It also fails if

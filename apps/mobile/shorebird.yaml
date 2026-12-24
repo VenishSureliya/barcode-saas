@@ -12,3 +12,9 @@ app_id: b7e84ace-7dfb-4b91-98df-c4ccf1d148c6
 # https://pub.dev/packages/shorebird_code_push
 # Uncomment the following line to disable automatic updates.
 # auto_update: false
+
+# The licence notice bundle grows when a Dart package is added; patches carry
+# Dart code, not assets, so keep this generated file out of the patch diff.
+assets:
+  ignore:
+    - 'NOTICES.Z'

@@ -126,6 +126,11 @@ Top-bar cart / floating strip ────────────────�
   so its stock check is the same shelf the till will sell from.
 - **One search rule.** Name and barcode matching live in
   `productMatchesQuery`, shared by the home search, Cart and Inventory.
+- **One page grammar.** On phones a page has no Back row or rule; true actions
+  share one compact action row, filters and sorts are quiet underline tabs, and
+  numerical stats sit directly on the paper without card boxes.
+- **One update rule.** Dart/UI changes ship as Shorebird patches and need only a
+  restart; only native changes use the full APK updater.
 
 ## How we work from here
 

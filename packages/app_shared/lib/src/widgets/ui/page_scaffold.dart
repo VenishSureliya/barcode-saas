@@ -8,12 +8,16 @@ import 'pull_to_refresh.dart';
 import 'reveal.dart';
 
 /// The frame every screen page shares: one scroll view, one width cap, one
-/// action row, and a hairline.
+/// page-action row, one filter area, and a hairline on a desk.
 ///
 /// The page's name is not drawn here. It lives in the top bar, which never
 /// scrolls away, so a page spends its first pixels on the thing the person came
-/// for instead of repeating the title above it. What stays is the row that
-/// holds the way back and the page's own actions.
+/// for instead of repeating the title above it.
+///
+/// On a phone the Back link and the decorative rule are dropped: the top bar
+/// names the page and the platform's back gesture already returns. Only true
+/// page actions appear there, as one consistent row of 48 px icon controls.
+/// Filters and sorts never share that row; they sit below it as quiet tabs.
 ///
 /// Every section gets a place in one staggered entrance, which is why a screen
 /// only has to list its widgets - the page owns the timing.
@@ -22,16 +26,27 @@ class PageScaffold extends StatelessWidget {
     required this.children,
     this.leading,
     this.actions = const <Widget>[],
+    this.filters = const <Widget>[],
     this.onRefresh,
     this.gutter = Space.huge,
     this.maxWidth = defaultMaxWidth,
     super.key,
   });
 
-  /// Sits at the start of the action row. A detail page uses it for its back
-  /// control; a tab screen leaves it empty.
+  /// Sits at the start of the action row on a desk. A detail page uses it for
+  /// its back control; on a phone the row is hidden and the system back
+  /// gesture takes its place.
   final Widget? leading;
+
+  /// The page's own actions: create, export, refresh and the like. On a phone
+  /// they become compact icon controls in one consistent row; filters never
+  /// belong here.
   final List<Widget> actions;
+
+  /// Choice strips such as a period, outlet or direction. They render below
+  /// the actions in a tab-like style, separate from buttons.
+  final List<Widget> filters;
+
   final List<Widget> children;
 
   /// Space between the page's content and the edge of the window, on a desk.
@@ -74,42 +89,73 @@ class PageScaffold extends StatelessWidget {
           children: actions,
         );
 
-        // The way back on the left, the page's actions on the right. On a
-        // phone the actions keep that place but shrink to compact icon
-        // controls, so a page never opens with a column of full-width buttons.
-        // At 200 % text a back label and two icons cannot share one phone line,
-        // so the actions move under the back link instead of overflowing.
-        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
-        final Widget? bar = actions.isEmpty && leading == null
-            ? null
-            : PageActionScope(
-                compact: !wide,
-                child:
-                    !wide && largeText && leading != null && actions.isNotEmpty
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          leading!,
-                          const SizedBox(height: Space.xs),
-                          actionsWrap,
-                        ],
-                      )
-                    : Row(
-                        children: <Widget>[
-                          if (leading case final Widget widget)
-                            Flexible(child: widget),
-                          if (leading != null && actions.isNotEmpty)
-                            const SizedBox(width: Space.sm),
-                          if (actions.isNotEmpty)
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: actionsWrap,
-                              ),
-                            ),
-                        ],
+        final List<Widget> top = <Widget>[];
+
+        if (wide) {
+          if (leading != null || actions.isNotEmpty) {
+            // On a desk the way back stays on the left and the actions keep
+            // the right, closed by the hairline and its short blue mark.
+            top.add(
+              PageActionScope(
+                compact: false,
+                child: Row(
+                  children: <Widget>[
+                    if (leading case final Widget widget)
+                      Flexible(child: widget),
+                    if (leading != null && actions.isNotEmpty)
+                      const SizedBox(width: Space.sm),
+                    if (actions.isNotEmpty)
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: actionsWrap,
+                        ),
                       ),
-              );
+                  ],
+                ),
+              ),
+            );
+            top.add(const SizedBox(height: Space.md));
+            top.add(
+              SizedBox(
+                height: 2,
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: theme.colorScheme.border),
+                          ),
+                        ),
+                      ),
+                    ),
+                    RuleReveal(width: 64, color: theme.colorScheme.primary),
+                  ],
+                ),
+              ),
+            );
+            top.add(const SizedBox(height: Space.xl));
+          }
+        } else if (actions.isNotEmpty) {
+          // A phone has no back row and no rule. Its page actions always take
+          // the same compact row, right aligned, before the page's content.
+          top.add(
+            PageActionScope(
+              compact: true,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: actionsWrap,
+              ),
+            ),
+          );
+          top.add(SizedBox(height: filters.isEmpty ? Space.lg : Space.sm));
+        }
+
+        if (filters.isNotEmpty) {
+          top.add(_PageFilters(children: filters));
+          top.add(const SizedBox(height: Space.lg));
+        }
 
         // The gesture exists only in the native app, so the web build keeps
         // its ordinary scroll physics. `AlwaysScrollable` is what lets a page
@@ -139,39 +185,7 @@ class PageScaffold extends StatelessWidget {
                 child: Reveal(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (bar case final Widget widget) ...<Widget>[
-                        widget,
-                        // A hairline closes the action row, with a short blue
-                        // segment drawing across it: the one decorative mark on
-                        // a page.
-                        const SizedBox(height: Space.md),
-                        SizedBox(
-                          height: 2,
-                          child: Stack(
-                            children: <Widget>[
-                              Positioned.fill(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: theme.colorScheme.border,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              RuleReveal(
-                                width: 64,
-                                color: theme.colorScheme.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: Space.xl),
-                      ],
-                      ...children,
-                    ],
+                    children: <Widget>[...top, ...children],
                   ),
                 ),
               ),
@@ -182,6 +196,39 @@ class PageScaffold extends StatelessWidget {
         if (!refreshable) return page;
 
         return PullToRefresh(onRefresh: onRefresh!, child: page);
+      },
+    );
+  }
+}
+
+/// The shared filter area: quiet tabs below the page actions, one group per
+/// line on a phone and flowing side by side on a desk.
+class _PageFilters extends StatelessWidget {
+  const _PageFilters({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        if (constraints.maxWidth < 700) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < children.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: Space.xs),
+                children[i],
+              ],
+            ],
+          );
+        }
+        return Wrap(
+          spacing: Space.xl,
+          runSpacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.start,
+          children: children,
+        );
       },
     );
   }

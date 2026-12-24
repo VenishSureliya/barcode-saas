@@ -8,26 +8,42 @@ import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/button_label.dart';
 import 'update_service.dart';
 
-/// The update prompt: what is new, how big it is, and one button that
-/// downloads and hands the APK to Android.
-Future<void> showUpdateDialog(BuildContext context) => showAppDialog<void>(
-  context: context,
-  builder: (BuildContext context) => AppDialog(
-    title: Semantics(header: true, child: const Text('Update available')),
-    description: const Text(
-      'Install it now, or later from your account panel.',
-    ),
-    maxWidth: 420,
-    actions: <Widget>[
-      ShadButton.outline(
-        height: 48,
-        onPressed: () => Navigator.of(context).pop(),
-        child: const ButtonLabel('Later'),
+/// The update prompt: what is new, how big it is, and one button that applies
+/// the update - a small patch needs only a restart, a native release opens
+/// Android's installer.
+Future<void> showUpdateDialog(BuildContext context) {
+  final UpdateStatus status = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(updateStatusProvider);
+  final bool restart = status.phase == UpdatePhase.restartRequired;
+  return showAppDialog<void>(
+    context: context,
+    builder: (BuildContext context) => AppDialog(
+      title: Semantics(
+        header: true,
+        child: Text(
+          restart ? 'Restart to finish the update' : 'Update available',
+        ),
       ),
-    ],
-    child: const UpdateCard(),
-  ),
-);
+      description: Text(
+        restart
+            ? 'The update is downloaded. Restart GStock to apply it; nothing '
+                  'is reinstalled.'
+            : 'Download it now, or later from your account page.',
+      ),
+      maxWidth: 420,
+      actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          onPressed: () => Navigator.of(context).pop(),
+          child: const ButtonLabel('Later'),
+        ),
+      ],
+      child: const UpdateCard(),
+    ),
+  );
+}
 
 /// Version, status line and one action. Used in the account panel and in the
 /// update dialog, so there is one place to get the wording right.
@@ -46,6 +62,8 @@ class UpdateCard extends ConsumerWidget {
 
     final UpdateController controller = ref.read(updateStatusProvider.notifier);
     final UpdateManifest? manifest = status.manifest;
+    final bool patch = status.patch;
+    final bool waiting = manifest != null || patch;
     final String line = _statusLine(status);
     final List<ReleaseNote> pending =
         manifest?.notesSince(status.current?.code ?? 0) ??
@@ -58,7 +76,7 @@ class UpdateCard extends ConsumerWidget {
         // "Installed" once a newer build is on offer, so the two versions in
         // the card can never be mistaken for each other.
         Text(
-          '${manifest == null ? 'Version' : 'Installed'} '
+          '${waiting ? 'Installed' : 'Version'} '
           '${status.current?.label ?? '...'}',
           style: theme.bodyStrong,
         ),
@@ -76,7 +94,7 @@ class UpdateCard extends ConsumerWidget {
             ),
           ),
         ],
-        if (manifest == null) ...<Widget>[
+        if (!waiting) ...<Widget>[
           const SizedBox(height: Space.sm),
           ShadButton.outline(
             height: 48,
@@ -89,8 +107,7 @@ class UpdateCard extends ConsumerWidget {
             ),
           ),
         ],
-        if (manifest != null &&
-            status.phase != UpdatePhase.installing) ...<Widget>[
+        if (waiting && status.phase != UpdatePhase.installing) ...<Widget>[
           if (pending.isNotEmpty) ...<Widget>[
             const SizedBox(height: Space.sm),
             if (pending.length > 1) ...<Widget>[
@@ -124,7 +141,7 @@ class UpdateCard extends ConsumerWidget {
               ],
             ),
           ],
-          if (status.phase == UpdatePhase.downloading) ...<Widget>[
+          if (status.phase == UpdatePhase.downloading && !patch) ...<Widget>[
             const SizedBox(height: Space.sm),
             ShadProgress(
               value: status.progress,
@@ -134,18 +151,29 @@ class UpdateCard extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: Space.md),
-          ShadButton(
-            height: 48,
-            enabled: !status.isBusy,
-            onPressed: status.isBusy ? null : controller.install,
-            child: ButtonLabel(
-              status.phase == UpdatePhase.downloading
-                  ? 'Downloading ${(status.progress * 100).round()}%'
-                  : status.phase == UpdatePhase.ready
-                  ? 'Install update'
-                  : 'Download and install',
+          if (status.phase == UpdatePhase.restartRequired)
+            ShadButton(
+              height: 48,
+              onPressed: controller.restart,
+              child: const ButtonLabel('Restart app'),
+            )
+          else
+            ShadButton(
+              height: 48,
+              enabled: !status.isBusy,
+              onPressed: status.isBusy ? null : controller.install,
+              child: ButtonLabel(
+                status.phase == UpdatePhase.downloading
+                    ? (patch
+                          ? 'Downloading...'
+                          : 'Downloading ${(status.progress * 100).round()}%')
+                    : patch && status.phase == UpdatePhase.available
+                    ? 'Download update'
+                    : status.phase == UpdatePhase.ready
+                    ? 'Install update'
+                    : 'Download and install',
+              ),
             ),
-          ),
         ],
       ],
     );
@@ -159,16 +187,24 @@ class UpdateCard extends ConsumerWidget {
       UpdatePhase.checking => 'Checking for updates...',
       UpdatePhase.upToDate => 'You are on the latest version.',
       UpdatePhase.available =>
-        status.message ??
-            'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
-                ' is ready$weight',
+        status.patch
+            ? status.message ??
+                  'A small update is ready. Download it and restart GStock; '
+                      'nothing is reinstalled.'
+            : status.message ??
+                  'Version ${status.manifest?.versionName}+${status.manifest?.versionCode}'
+                      ' is ready$weight',
       UpdatePhase.downloading =>
-        status.background
+        status.patch
+            ? status.message ?? 'Downloading the update...'
+            : status.background
             ? 'Downloading in the background, so Install is one tap.'
             : 'Downloading, do not close the app.',
       UpdatePhase.ready =>
         'Ready to install$weight. You can keep using the app.',
       UpdatePhase.installing => status.message ?? 'Android is installing it.',
+      UpdatePhase.restartRequired =>
+        'Update downloaded. Restart GStock to apply it - no reinstall needed.',
       UpdatePhase.failed => status.message ?? 'Could not check for updates.',
     };
   }
@@ -248,7 +284,11 @@ class _UpdateWatcherState extends ConsumerState<UpdateWatcher>
       UpdateStatus? previous,
       UpdateStatus next,
     ) {
-      if (_prompted || next.phase != UpdatePhase.available) return;
+      if (_prompted) return;
+      if (next.phase != UpdatePhase.available &&
+          next.phase != UpdatePhase.restartRequired) {
+        return;
+      }
       _prompted = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showUpdateDialog(context);

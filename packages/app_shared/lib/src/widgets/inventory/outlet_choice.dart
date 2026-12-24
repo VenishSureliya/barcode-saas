@@ -4,7 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../ui/app_field.dart';
-import '../ui/button_label.dart';
+import '../ui/choice_chips.dart';
 
 /// Pick the outlet a stock figure belongs to.
 ///
@@ -42,32 +42,13 @@ class OutletChoice extends StatelessWidget {
               'Open an outlet before recording stock: stock belongs to a shop.',
               style: theme.muted,
             )
-          : Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: <Widget>[
-                for (final Outlet outlet in outlets)
-                  outlet.id == selectedId
-                      ? Semantics(
-                          button: true,
-                          selected: true,
-                          label: '${outlet.name}, chosen',
-                          child: ShadButton.secondary(
-                            height: AppTheme.controlHeight,
-                            enabled: enabled,
-                            onPressed: enabled ? () {} : null,
-                            child: ButtonLabel(outlet.name),
-                          ),
-                        )
-                      : ShadButton.outline(
-                          height: AppTheme.controlHeight,
-                          enabled: enabled,
-                          onPressed: enabled
-                              ? () => onSelected(outlet.id)
-                              : null,
-                          child: ButtonLabel(outlet.name),
-                        ),
-              ],
+          : ChoiceChips<String>(
+              values: <String>[for (final Outlet outlet in outlets) outlet.id],
+              selected: selectedId ?? '',
+              labelOf: (String id) =>
+                  outlets.firstWhere((Outlet outlet) => outlet.id == id).name,
+              onChoose: onSelected,
+              enabled: enabled,
             ),
     );
   }

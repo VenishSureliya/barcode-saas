@@ -15,6 +15,7 @@ import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/field_semantics.dart';
 
@@ -656,26 +657,14 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
           const SizedBox(height: Space.md),
           Text('To', style: theme.eyebrow),
           const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: <Widget>[
-              for (final Outlet outlet in targets)
-                outlet.id == _toOutletId
-                    ? ShadButton.secondary(
-                        height: 48,
-                        onPressed: _busy ? null : () {},
-                        child: ButtonLabel(outlet.name),
-                      )
-                    : ShadButton.outline(
-                        height: 48,
-                        enabled: !_busy,
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() => _toOutletId = outlet.id),
-                        child: ButtonLabel(outlet.name),
-                      ),
-            ],
+          ChoiceChips<String>(
+            values: <String>[for (final Outlet outlet in targets) outlet.id],
+            selected: _toOutletId ?? '',
+            labelOf: (String id) =>
+                targets.firstWhere((Outlet outlet) => outlet.id == id).name,
+            onChoose: _busy
+                ? (String _) {}
+                : (String id) => setState(() => _toOutletId = id),
           ),
           if (targets.isEmpty) ...<Widget>[
             const SizedBox(height: Space.sm),

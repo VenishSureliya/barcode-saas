@@ -57,58 +57,63 @@ void main() {
     expect(find.bySemanticsLabel('Search products to sell'), findsOneWidget);
   });
 
-  testWidgets('searching a product opens its page and Back returns home', (
-    WidgetTester tester,
-  ) async {
-    _phone(tester);
-    final _Shell shell = _shell();
-    await tester.pumpWidget(shell.app);
-    await tester.pumpAndSettle();
+  testWidgets(
+    'searching a product opens its page and system back returns home',
+    (WidgetTester tester) async {
+      _phone(tester);
+      final _Shell shell = _shell();
+      await tester.pumpWidget(shell.app);
+      await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(ShadInput).first, 'lamp');
-    await tester.pumpAndSettle();
+      await tester.enterText(find.byType(ShadInput).first, 'lamp');
+      await tester.pumpAndSettle();
 
-    expect(_result('Solstice Desk Lamp'), findsOneWidget);
-    expect(_result('Basalt 65% Keyboard'), findsNothing);
-    // Searching takes over the page below the bar instead of pushing the
-    // dashboard down; the product row offers Add instead of a price.
-    expect(find.text('Stock on hand · list price'), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(ProductSearch),
-        matching: find.text(formatPaise(150000)),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(ProductSearch),
-        matching: find.byType(AppSurface),
-      ),
-      findsNothing,
-      reason: 'results sit on the page, not in another card',
-    );
+      expect(_result('Solstice Desk Lamp'), findsOneWidget);
+      expect(_result('Basalt 65% Keyboard'), findsNothing);
+      // Searching takes over the page below the bar instead of pushing the
+      // dashboard down; the product row offers Add instead of a price.
+      expect(find.text('Stock on hand · list price'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ProductSearch),
+          matching: find.text(formatPaise(150000)),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ProductSearch),
+          matching: find.byType(AppSurface),
+        ),
+        findsNothing,
+        reason: 'results sit on the page, not in another card',
+      );
 
-    await tester.tap(_resultRow('Solstice Desk Lamp'));
-    await tester.pumpAndSettle();
+      await tester.tap(_resultRow('Solstice Desk Lamp'));
+      await tester.pumpAndSettle();
 
-    expect(
-      shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.product('p2'),
-    );
-    expect(find.text('Add to cart'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(AppBackButton),
-        matching: find.text('Dashboard'),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.product('p2'),
+      );
+      expect(find.text('Add to cart'), findsOneWidget);
+      // A phone detail page opens straight on the product, with no Back row.
+      expect(find.byType(AppBackButton), findsNothing);
+      expect(find.text('Back'), findsNothing);
+
+      // The platform back gesture walks the same back target as the router.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.dashboard,
+      );
+    },
+  );
 
   testWidgets('a barcode also finds the product', (WidgetTester tester) async {
     _phone(tester);

@@ -5,6 +5,7 @@ import 'package:app_shared/src/widgets/ui/app_icon_action.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/src/widgets/ui/page_action.dart';
 import 'package:app_shared/src/widgets/ui/page_scaffold.dart';
+import 'package:app_shared/src/widgets/ui/reveal.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,7 +74,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a phone back link and compact actions share one row', (
+  testWidgets('a phone page drops the back row and rule, keeping actions', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 700);
@@ -96,14 +97,59 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final Rect back = tester.getRect(find.byType(AppBackButton));
+    // The top bar names the page and the platform gesture handles Back, so a
+    // phone gets no Back link, no hairline and no second header row.
+    expect(find.byType(AppBackButton), findsNothing);
+    expect(find.byType(RuleReveal), findsNothing);
     final Rect open = tester.getRect(find.bySemanticsLabel('Open file'));
     final Rect review = tester.getRect(find.bySemanticsLabel('Review'));
-    expect(back.right, lessThanOrEqualTo(open.left));
+    final Rect body = tester.getRect(find.text('body'));
     expect(open.top, closeTo(review.top, 0.5));
-    expect(open.center.dy, closeTo(back.center.dy, 1));
+    expect(review.right, closeTo(370, 0.5));
+    expect(body.top, greaterThan(open.bottom));
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('page filters sit below the actions as quiet tabs', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AppTheme.light(),
+        home: PageScaffold(
+          actions: <Widget>[_action('Add product', primary: true)],
+          filters: <Widget>[
+            ChoiceChips<String>(
+              values: const <String>['Today', 'Last 7 days'],
+              selected: 'Today',
+              labelOf: (String value) => value,
+              onChoose: (_) {},
+            ),
+          ],
+          children: const <Widget>[Text('body')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Rect action = tester.getRect(find.bySemanticsLabel('Add product'));
+    final Rect filter = tester.getRect(find.text('Last 7 days'));
+    final Rect body = tester.getRect(find.text('body'));
+    expect(filter.top, greaterThan(action.bottom));
+    expect(body.top, greaterThan(filter.bottom));
+    // Filters are not ShadButtons: they are tab text with their own control.
+    expect(
+      find.ancestor(
+        of: find.text('Last 7 days'),
+        matching: find.byType(ShadButton),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a wide page keeps labelled action buttons on one right row', (
@@ -234,7 +280,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a chosen chip is secondary and the rest are outlines', (
+  testWidgets('a chosen filter is a selected tab, not a button', (
     WidgetTester tester,
   ) async {
     String selected = 'Today';
@@ -257,16 +303,19 @@ void main() {
       ),
     );
 
-    ShadButton button(String label) =>
-        tester.widget<ShadButton>(find.widgetWithText(ShadButton, label));
+    AppPressable tab(String label) => tester.widget<AppPressable>(
+      find.ancestor(of: find.text(label), matching: find.byType(AppPressable)),
+    );
 
-    expect(button('Today').variant, ShadButtonVariant.secondary);
-    expect(button('7 days').variant, ShadButtonVariant.outline);
+    expect(find.byType(ShadButton), findsNothing);
+    expect(tester.getSize(find.byType(AppPressable).first).height, 48);
+    expect(tab('Today').selected, isTrue);
+    expect(tab('7 days').selected, isFalse);
 
     await tester.tap(find.text('7 days'));
     await tester.pumpAndSettle();
 
-    expect(button('Today').variant, ShadButtonVariant.outline);
-    expect(button('7 days').variant, ShadButtonVariant.secondary);
+    expect(tab('Today').selected, isFalse);
+    expect(tab('7 days').selected, isTrue);
   });
 }

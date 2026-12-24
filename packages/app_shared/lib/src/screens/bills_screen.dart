@@ -33,7 +33,7 @@ class BillsScreen extends ConsumerWidget {
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(billHistoryProvider.future),
       ]),
-      actions: <Widget>[
+      filters: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,
           selected: period,

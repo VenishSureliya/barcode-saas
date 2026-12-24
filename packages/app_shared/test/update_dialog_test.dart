@@ -77,6 +77,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a pre-downloaded patch offers Restart, not Install', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _card(
+        const UpdateStatus(
+          phase: UpdatePhase.available,
+          current: InstalledVersion(name: '0.5.1', code: 29),
+          patch: true,
+          message:
+              'A small update is ready. Download it and restart GStock; '
+              'nothing is reinstalled.',
+        ),
+      ),
+    );
+
+    expect(find.text('Installed 0.5.1+29'), findsOneWidget);
+    expect(find.textContaining('nothing is reinstalled'), findsOneWidget);
+    expect(find.text('Download update'), findsOneWidget);
+    expect(find.text('Download and install'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a downloaded patch asks for a restart', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _card(
+        const UpdateStatus(
+          phase: UpdatePhase.restartRequired,
+          current: InstalledVersion(name: '0.5.1', code: 29),
+          patch: true,
+          progress: 1,
+        ),
+      ),
+    );
+
+    expect(find.text('Installed 0.5.1+29'), findsOneWidget);
+    expect(find.text('Restart app'), findsOneWidget);
+    expect(find.textContaining('no reinstall needed'), findsOneWidget);
+    expect(find.text('Install update'), findsNothing);
+  });
+
   testWidgets('renders nothing where no updater is configured', (
     WidgetTester tester,
   ) async {

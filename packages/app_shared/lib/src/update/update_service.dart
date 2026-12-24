@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import '../providers/app_providers.dart';
 import 'app_installer.dart';
 import 'network_guard.dart';
+import 'patch_updater.dart';
+import 'restart_app.dart';
 
 /// One check: what is installed now, and the newer manifest if there is one.
 class UpdateCheck {
@@ -102,6 +104,9 @@ enum UpdatePhase {
   /// Downloaded and verified, waiting for the person to tap Install.
   ready,
   installing,
+
+  /// A small Dart patch is staged and will run on the next launch.
+  restartRequired,
   failed,
 }
 
@@ -113,6 +118,7 @@ class UpdateStatus {
     this.progress = 0,
     this.message,
     this.background = false,
+    this.patch = false,
   });
 
   final UpdatePhase phase;
@@ -124,6 +130,10 @@ class UpdateStatus {
   /// True while the APK is being fetched ahead of the person's tap, so the
   /// wording can promise that nothing is being held up.
   final bool background;
+
+  /// True when the waiting update is a Shorebird Dart patch rather than a full
+  /// APK install. A patch needs only a restart, never Android's installer.
+  final bool patch;
 
   bool get isBusy =>
       phase == UpdatePhase.checking ||
@@ -153,6 +163,17 @@ final NotifierProvider<UpdateController, UpdateStatus> updateStatusProvider =
 final Provider<Future<bool> Function()> onWifiProvider =
     Provider<Future<bool> Function()>((Ref ref) => isOnUnmeteredLink);
 
+/// How long the controller waits between reads while a patch download is
+/// handed off to the updater. Overridable so tests need not sleep.
+final Provider<Duration> patchPollIntervalProvider = Provider<Duration>(
+  (Ref ref) => const Duration(milliseconds: 400),
+);
+
+/// Closes the app after a patch is staged. The next launch cold-starts into
+/// the new patch; injected so tests do not terminate the test process.
+final Provider<Future<void> Function()> restartAppProvider =
+    Provider<Future<void> Function()>((Ref ref) => restartApp);
+
 class UpdateController extends Notifier<UpdateStatus> {
   /// Set when Android sent the person to grant install permission. Coming back
   /// to the app retries automatically with the same file, so the grant is the
@@ -164,39 +185,58 @@ class UpdateController extends Notifier<UpdateStatus> {
   int? _readyCode;
 
   @override
-  UpdateStatus build() => UpdateStatus(
-    phase: ref.watch(updateServiceProvider) == null
-        ? UpdatePhase.unsupported
-        : UpdatePhase.idle,
-  );
+  UpdateStatus build() {
+    final bool supported =
+        ref.watch(updateServiceProvider) != null ||
+        ref.watch(patchUpdaterProvider) != null;
+    return UpdateStatus(
+      phase: supported ? UpdatePhase.idle : UpdatePhase.unsupported,
+    );
+  }
 
   UpdateService? get _service => ref.read(updateServiceProvider);
+  PatchUpdater? get _patches => ref.read(patchUpdaterProvider);
 
   Future<void> check() async {
     final UpdateService? service = _service;
-    if (service == null) {
+    final PatchUpdater? patches = _patches;
+    if (service == null && patches == null) {
       state = const UpdateStatus(phase: UpdatePhase.unsupported);
       return;
     }
     if (state.isBusy) return;
 
-    state = UpdateStatus(phase: UpdatePhase.checking, current: state.current);
-    try {
-      final UpdateCheck result = await service.check();
-      final UpdateManifest? manifest = result.latest;
-      if (manifest == null) {
-        _readyPath = null;
-        _readyCode = null;
-        state = UpdateStatus(
-          phase: UpdatePhase.upToDate,
-          current: result.current,
-        );
-        return;
+    state = UpdateStatus(
+      phase: UpdatePhase.checking,
+      current: state.current,
+      patch: state.patch,
+    );
+
+    InstalledVersion? current = state.current;
+    UpdateManifest? manifest;
+    String? serviceError;
+
+    if (service != null) {
+      try {
+        final UpdateCheck result = await service.check();
+        current = result.current;
+        manifest = result.latest;
+      } on UpdateFailure catch (failure) {
+        serviceError = failure.message;
+      } on MissingPluginException {
+        serviceError = 'This build has no updater channel, so it cannot check.';
+      } on PlatformException catch (failure) {
+        serviceError = failure.message ?? 'Android could not read the version.';
       }
+    }
+
+    // A newer APK means native code changed; that install comes before any
+    // patch, because a patch cannot change native code.
+    if (manifest != null) {
       if (_readyPath != null && _readyCode == manifest.versionCode) {
         state = UpdateStatus(
           phase: UpdatePhase.ready,
-          current: result.current,
+          current: current,
           manifest: manifest,
           progress: 1,
         );
@@ -204,32 +244,55 @@ class UpdateController extends Notifier<UpdateStatus> {
       }
       state = UpdateStatus(
         phase: UpdatePhase.available,
-        current: result.current,
+        current: current,
         manifest: manifest,
       );
       // Fetch it now if the link is free, so the person's tap goes straight to
       // Android's installer. On mobile data this waits for the tap instead.
       unawaited(prefetch());
-    } on UpdateFailure catch (failure) {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        manifest: state.manifest,
-        message: failure.message,
-      );
-    } on MissingPluginException {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        message: 'This build has no updater channel, so it cannot check.',
-      );
-    } on PlatformException catch (failure) {
-      state = UpdateStatus(
-        phase: UpdatePhase.failed,
-        current: state.current,
-        message: failure.message ?? 'Android could not read the version.',
-      );
+      return;
     }
+
+    // No full APK is owed; ask Shorebird for a small Dart patch. Most Dart/UI
+    // changes arrive here, so the counter only restarts the app, never
+    // reinstalls it.
+    if (patches != null) {
+      final PatchStatus patch = await patches.check();
+      if (patch == PatchStatus.restartRequired) {
+        state = UpdateStatus(
+          phase: UpdatePhase.restartRequired,
+          current: current,
+          patch: true,
+          progress: 1,
+        );
+        return;
+      }
+      if (patch == PatchStatus.available) {
+        state = UpdateStatus(
+          phase: UpdatePhase.available,
+          current: current,
+          patch: true,
+          message:
+              'A small update is ready. Download it and restart GStock; '
+              'nothing is reinstalled.',
+        );
+        return;
+      }
+    }
+
+    if (serviceError != null) {
+      state = UpdateStatus(
+        phase: UpdatePhase.failed,
+        current: current,
+        manifest: state.manifest,
+        message: serviceError,
+      );
+      return;
+    }
+
+    _readyPath = null;
+    _readyCode = null;
+    state = UpdateStatus(phase: UpdatePhase.upToDate, current: current);
   }
 
   /// Downloads the pending APK ahead of the tap, but only on an unmetered
@@ -238,7 +301,7 @@ class UpdateController extends Notifier<UpdateStatus> {
   Future<void> prefetch() async {
     final UpdateService? service = _service;
     final UpdateManifest? manifest = state.manifest;
-    if (service == null || manifest == null) return;
+    if (service == null || manifest == null || state.patch) return;
     if (state.phase != UpdatePhase.available) return;
     if (_readyPath != null && _readyCode == manifest.versionCode) return;
 
@@ -295,9 +358,25 @@ class UpdateController extends Notifier<UpdateStatus> {
   }
 
   Future<void> install() async {
+    if (state.isBusy) return;
+
+    // A patch already downloaded only needs a cold restart.
+    if (state.phase == UpdatePhase.restartRequired) {
+      await restart();
+      return;
+    }
+
+    // A Dart patch is downloaded into Shorebird's store and runs on the next
+    // launch; it never opens Android's installer.
+    if (state.patch) {
+      final PatchUpdater? patches = _patches;
+      if (patches != null) await _downloadPatch(patches);
+      return;
+    }
+
     final UpdateService? service = _service;
     final UpdateManifest? manifest = state.manifest;
-    if (service == null || manifest == null || state.isBusy) return;
+    if (service == null || manifest == null) return;
 
     // Already fetched while the person was reading: go straight to Android.
     final String? ready = _readyPath;
@@ -365,6 +444,59 @@ class UpdateController extends Notifier<UpdateStatus> {
         manifest,
       );
     }
+  }
+
+  /// Downloads the small patch and waits until Shorebird has staged it for the
+  /// next launch. The automatic updater may already be fetching it, in which
+  /// case update() returns early and the poll sees it land a moment later.
+  Future<void> _downloadPatch(PatchUpdater patches) async {
+    final InstalledVersion? current = state.current;
+    state = UpdateStatus(
+      phase: UpdatePhase.downloading,
+      current: current,
+      patch: true,
+      message: 'Downloading the update...',
+    );
+    try {
+      await patches.download();
+    } on UpdateFailure catch (failure) {
+      _failed(failure.message, null, patch: true);
+      return;
+    }
+    if (!ref.mounted) return;
+
+    PatchStatus next = await patches.check();
+    final Duration wait = ref.read(patchPollIntervalProvider);
+    for (int i = 0; i < 60 && next == PatchStatus.available; i++) {
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+      if (!ref.mounted) return;
+      next = await patches.check();
+    }
+    if (!ref.mounted) return;
+
+    if (next == PatchStatus.restartRequired) {
+      state = UpdateStatus(
+        phase: UpdatePhase.restartRequired,
+        current: current,
+        patch: true,
+        progress: 1,
+      );
+    } else if (next == PatchStatus.available) {
+      state = UpdateStatus(
+        phase: UpdatePhase.available,
+        current: current,
+        patch: true,
+        message: 'The update is still downloading. Try again in a moment.',
+      );
+    } else {
+      state = UpdateStatus(phase: UpdatePhase.upToDate, current: current);
+    }
+  }
+
+  /// Closes the app cleanly so the next open runs the downloaded patch.
+  Future<void> restart() async {
+    if (state.phase != UpdatePhase.restartRequired) return;
+    await ref.read(restartAppProvider)();
   }
 
   /// Opens Android's installer, or the one-time permission screen.
@@ -439,13 +571,18 @@ class UpdateController extends Notifier<UpdateStatus> {
     }
   }
 
-  void _failed(String? message, UpdateManifest? manifest) {
+  void _failed(
+    String? message,
+    UpdateManifest? manifest, {
+    bool patch = false,
+  }) {
     if (!ref.mounted) return;
     state = UpdateStatus(
       phase: UpdatePhase.failed,
       current: state.current,
       manifest: manifest,
       message: message,
+      patch: patch,
     );
   }
 }

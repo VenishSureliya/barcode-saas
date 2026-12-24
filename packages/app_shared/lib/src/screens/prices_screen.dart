@@ -94,7 +94,7 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
         () => ref.read(priceChangesProvider.future),
         () => ref.read(productsProvider.future),
       ]),
-      actions: <Widget>[
+      filters: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,
           selected: period,

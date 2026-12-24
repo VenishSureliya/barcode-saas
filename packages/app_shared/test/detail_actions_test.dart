@@ -80,7 +80,7 @@ void main() {
     );
   });
 
-  testWidgets('product actions are compact icons beside the name, not boxes', (
+  testWidgets('product actions share the unified compact action row', (
     WidgetTester tester,
   ) async {
     _size(tester, const Size(360, 1200));
@@ -94,8 +94,8 @@ void main() {
     expect(tester.takeException(), isNull);
     final Finder name = find.text('Discount Prod');
     expect(name, findsOneWidget);
-    // The name is smaller than the old 34 px page title so the three actions
-    // can share the same line on a phone.
+    // The name is smaller than the old 34 px page title so it sits calmly in
+    // the page body while the three actions keep their own shared row.
     expect(tester.widget<Text>(name).style?.fontSize, lessThan(34));
     expect(tester.widget<Text>(name).style?.fontSize, greaterThanOrEqualTo(24));
 
@@ -113,14 +113,12 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(360));
       actions.add(rect);
     }
-    // All three sit on one line to the right of the name.
+    // All three sit on one line, above the product name, in the same compact
+    // action row every other page uses on a phone.
     expect(actions[1].top, closeTo(actions[0].top, 0.5));
     expect(actions[2].top, closeTo(actions[0].top, 0.5));
-    expect(actions[0].left, greaterThan(tester.getRect(name).right));
-    expect(
-      (actions[0].center.dy - tester.getRect(name).center.dy).abs(),
-      lessThan(12),
-    );
+    expect(actions[2].right, closeTo(340, 0.5));
+    expect(tester.getRect(name).top, greaterThan(actions[0].bottom));
 
     // Trash is an outline action with a red border and icon, never a red fill.
     final Finder remove = find.byWidgetPredicate(

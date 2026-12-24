@@ -58,6 +58,8 @@ class ReportsScreen extends ConsumerWidget {
           onPressed: () =>
               context.go(AppPath.stockLedger, extra: AppPath.reports),
         ),
+      ],
+      filters: <Widget>[
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,
           selected: period,

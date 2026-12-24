@@ -28,6 +28,7 @@ export 'src/tenancy/tenancy_repository.dart';
 export 'src/theme/app_theme.dart';
 export 'src/theme/motion.dart';
 export 'src/update/app_installer.dart';
+export 'src/update/patch_updater.dart';
 export 'src/update/update_dialog.dart';
 export 'src/update/update_service.dart';
 export 'src/update/version_chip.dart';

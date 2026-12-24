@@ -768,3 +768,43 @@ separators, the total and the full-width Record sale button.
 **What would change our mind:** a Cart page that gains additional panels
 (payment details, Udhar customer selection), where grouping the basket into a
 surface would help separate it from the new sections.
+
+---
+
+## 30. Phones get no Back row, filters stop looking like buttons, and patches need only a restart
+
+`PageScaffold` used to repeat a Back control and a rule on every phone page,
+even though the top bar names the page and Android's back gesture already
+returns. Below 900 px it now drops `leading`, the hairline and the blue mark;
+the page starts with its own content. `_BackScope` on each page route keeps the
+opener hint with the page for the system gesture, so a product opened from
+dashboard search still returns to the dashboard rather than Inventory.
+
+Page actions and filters are now separate grammars. True actions stay in the
+shared action row (compact icon targets on a phone, labelled buttons on a desk).
+Period, outlet, direction and other filters moved out of `actions` into a
+`PageScaffold.filters` slot and use `ChoiceChips` as quiet text tabs with a blue
+underline rather than outlined/secondary buttons. Outlet pickers, transfer
+targets, pricing choices and the developer console switches use the same tab
+control. `StatTile` dropped its `AppSurface` box and heavy padding while keeping
+the eyebrow, large figure, memo and lead/red rule, so Dashboard, Reports and
+Manage show their numbers directly on the paper instead of inside cards.
+
+Android updates now prefer Tier 1 Dart patches. The update controller asks
+Shorebird through `shorebird_code_push` before offering a full APK: a patch
+shows "Download update", stages through the updater and then asks for
+"Restart app"; the process closes cleanly and the next cold start runs the new
+Dart code, with no Android installer and no reinstall. Only a newer `latest.json`
+`versionCode` (native code, permissions, plugins or engine) still uses the APK
+flow, ahead of any patch because a patch cannot carry native changes. Merging
+Dart/UI work to `main` now runs **Patch Android** automatically against the
+release in `apps/mobile/pubspec.yaml`, skipping `Release ` commits whose base APK
+is still being built. `shorebird.yaml` sets `auto_update: false` for future full
+releases so the update card owns the download/restart moment; a patch cannot
+change that config copy, so an older release keeps its automatic background
+check until its next full APK.
+
+**What would change our mind:** a phone needing a single tap that both downloads
+and reopens the app (which needs a native restart call in a new release), or a
+native release flow that can avoid Android's installer entirely on normal
+sideloaded phones.

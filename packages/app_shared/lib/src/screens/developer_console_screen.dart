@@ -16,6 +16,7 @@ import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
+import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/initials_avatar.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
@@ -155,33 +156,11 @@ class _ConsoleHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: <Widget>[
-                directory
-                    ? ShadButton(
-                        height: 48,
-                        onPressed: () {},
-                        child: const ButtonLabel('Businesses'),
-                      )
-                    : ShadButton.outline(
-                        height: 48,
-                        onPressed: () => onChoose(true),
-                        child: const ButtonLabel('Businesses'),
-                      ),
-                directory
-                    ? ShadButton.outline(
-                        height: 48,
-                        onPressed: () => onChoose(false),
-                        child: const ButtonLabel('Leave requests'),
-                      )
-                    : ShadButton(
-                        height: 48,
-                        onPressed: () {},
-                        child: const ButtonLabel('Leave requests'),
-                      ),
-              ],
+            child: ChoiceChips<bool>(
+              values: const <bool>[true, false],
+              selected: directory,
+              labelOf: (bool value) => value ? 'Businesses' : 'Leave requests',
+              onChoose: onChoose,
             ),
           ),
           const SizedBox(width: Space.sm),
