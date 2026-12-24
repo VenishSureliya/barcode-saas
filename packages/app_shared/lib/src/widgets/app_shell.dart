@@ -119,6 +119,12 @@ class AppChrome extends StatelessWidget {
     final NavSection selected = AppPath.sectionOf(state.uri.path);
     final String title = AppPath.titleOf(state.uri.path);
     final bool hideCartChip = state.uri.path == AppPath.cart;
+    // The keyboard covers the bottom of the window rather than resizing the
+    // app frame. While it is open, the phone tab bar steps aside and the cart
+    // strip sits directly above the keyboard so a sale stays visible while
+    // searching or typing.
+    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bool keyboardOpen = keyboardInset > 0;
 
     void select(NavSection section) {
       context.go(AppPath.roots[section] ?? AppPath.dashboard);
@@ -162,6 +168,7 @@ class AppChrome extends StatelessWidget {
                             child: _CartOverlayFrame(
                               wide: true,
                               hideCart: hideCartChip,
+                              keyboardInset: keyboardInset,
                               child: child,
                             ),
                           ),
@@ -185,14 +192,16 @@ class AppChrome extends StatelessWidget {
                     child: _CartOverlayFrame(
                       wide: false,
                       hideCart: hideCartChip,
+                      keyboardInset: keyboardOpen ? keyboardInset : 0,
                       child: child,
                     ),
                   ),
-                  BottomBar(
-                    destinations: destinations,
-                    selected: selected,
-                    onSelect: select,
-                  ),
+                  if (!keyboardOpen)
+                    BottomBar(
+                      destinations: destinations,
+                      selected: selected,
+                      onSelect: select,
+                    ),
                 ],
               );
             },
@@ -209,11 +218,19 @@ class _CartOverlayFrame extends StatelessWidget {
   const _CartOverlayFrame({
     required this.wide,
     required this.hideCart,
+    required this.keyboardInset,
     required this.child,
   });
 
   final bool wide;
   final bool hideCart;
+
+  /// Height of the on-screen keyboard covering the bottom of the frame.
+  ///
+  /// On a phone the tab bar is removed while the keyboard is open, so the body
+  /// reaches the bottom of the window and this inset is the complete lift
+  /// needed. On desktop the frame already reaches the bottom.
+  final double keyboardInset;
   final Widget child;
 
   @override
@@ -225,7 +242,7 @@ class _CartOverlayFrame extends StatelessWidget {
           Positioned(
             left: Space.md,
             right: Space.md,
-            bottom: Space.md,
+            bottom: Space.md + keyboardInset,
             child: Align(
               alignment: wide ? Alignment.bottomRight : Alignment.bottomCenter,
               child: const CartChip(),

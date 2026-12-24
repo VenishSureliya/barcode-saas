@@ -709,5 +709,11 @@ is visible whenever the sale has items (outside the Cart page), and removing it
 means removing what is in it. Motion uses the shared 180 ms standard transition
 and collapses to an instant swap under reduced motion.
 
+The strip also follows the on-screen keyboard. The app frame does not resize
+for the IME, so while `MediaQuery.viewInsets` reports a keyboard the phone tab
+bar steps aside and the strip sits 12 px above the keyboard; when the keyboard
+closes the tab bar returns and the strip settles back above it. This keeps a
+sale visible while the person is still typing in search or a form.
+
 **What would change our mind:** a reason to hide the chip while keeping the
 sale alive, which would bring back a separate dismiss state alongside Remove.

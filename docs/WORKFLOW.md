@@ -32,7 +32,8 @@ main chrome, never buried behind settings, and must never lose the basket.
   live item count and opens the sale/checkout page.
 - **The floating cart strip confirms in place** - a full-width strip on the
   phone shows the sale summary, View cart and X; tapping X slides the strip to
-  reveal Remove in the same chip, and confirming clears the current sale.
+  reveal Remove in the same chip, confirming clears the current sale, and the
+  strip lifts above an open keyboard.
 - **Add to cart from the product page** — one tap adds the product to the same
   shared sale, with minus and plus to step the quantity without leaving the page.
 - **Basket** — choose the outlet, adjust quantities, see the shelf limit and

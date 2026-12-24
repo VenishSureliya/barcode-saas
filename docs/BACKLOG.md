@@ -820,12 +820,16 @@ reduced-motion refresh settle.
   reveals a destructive Remove action in place, matching the reference
   interaction. Tapping X again cancels, changing the basket resets it, and
   Remove clears the current sale.
+- **Visible above the keyboard.** While the on-screen keyboard is open, the
+  phone tab bar steps aside and the strip anchors just above the keyboard, so
+  adding a product while searching gives immediate cart feedback. Closing the
+  keyboard restores the tab bar and resting position.
 - **No dismiss-only state.** The old snapshot dismissal is gone; the strip is
   visible whenever the sale has items outside the Cart page.
 
 `cart_chip_test.dart` covers the full-width layout, the three strip zones, the
 slide-to-confirm cancel and remove flow, resetting on basket changes, opening
-the Cart page and 200 % text on a 320 px phone.
+the Cart page, lifting above an open keyboard and 200 % text on a 320 px phone.
 
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 

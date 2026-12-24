@@ -132,6 +132,42 @@ void main() {
     );
   });
 
+  testWidgets('the cart strip lifts above the on-screen keyboard', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    final Rect resting = tester.getRect(find.byType(CartChip));
+
+    // An open keyboard covers the bottom of the window instead of resizing the
+    // app frame.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BottomBar), findsNothing);
+    final Rect lifted = tester.getRect(find.byType(CartChip));
+    expect(lifted.bottom, closeTo(1200 - 360 - Space.md, .5));
+    expect(lifted.bottom, lessThan(resting.bottom - 200));
+
+    // Closing the keyboard restores the tab bar and the strip's resting place.
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomBar), findsOneWidget);
+    expect(
+      tester.getRect(find.byType(CartChip)).bottom,
+      closeTo(resting.bottom, .5),
+    );
+  });
+
   testWidgets('the cart strip survives 200% text on a 320 px phone', (
     WidgetTester tester,
   ) async {
