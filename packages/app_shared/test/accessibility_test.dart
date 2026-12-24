@@ -268,7 +268,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the account dialog survives 200 % text scaling', (
+  testWidgets('the account page survives 200 % text scaling', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -287,10 +287,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Accounts'), findsOneWidget);
-    expect(find.bySemanticsLabel('Close'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    // The modal barrier is a full-screen dismiss target with no name, so the
-    // labelled-target rule is checked on the controls, not the barrier.
     expect(find.text('Sign out'), findsOneWidget);
 
     handle.dispose();

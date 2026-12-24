@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../auth/session.dart';
 import '../navigation/app_paths.dart';
 import '../navigation/app_router.dart';
+import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import 'shell/bottom_bar.dart';
 import 'shell/cart_chip.dart';
@@ -22,8 +23,8 @@ import 'shell/top_bar.dart';
 /// cannot take the navigation away, because the navigation is not inside the
 /// page.
 ///
-/// The rail is rebuilt from the role, which is why an employee never sees Team
-/// or Outlets.
+/// The rail is rebuilt from the role, which is why an employee never sees
+/// Manage (people, outlets and approvals).
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     required this.session,
@@ -94,7 +95,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 ///
 /// The selected destination is read from the address rather than held in state,
 /// so a link, a refresh or the Back button keeps the rail honest.
-class AppChrome extends StatelessWidget {
+class AppChrome extends ConsumerWidget {
   const AppChrome({
     required this.session,
     required this.member,
@@ -111,14 +112,15 @@ class AppChrome extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
     final BusinessRole role = member.role;
     final List<NavDestination> destinations = destinationsFor(role);
     final GoRouterState state = GoRouterState.of(context);
-    final NavSection selected = AppPath.sectionOf(state.uri.path);
+    final NavSection? selected = AppPath.sectionOf(state.uri.path);
     final String title = AppPath.titleOf(state.uri.path);
     final bool hideCartChip = state.uri.path == AppPath.cart;
+    final int approvals = ref.watch(pendingApprovalsProvider);
     // The keyboard covers the bottom of the window rather than resizing the
     // app frame. While it is open, the phone tab bar steps aside and the cart
     // strip sits directly above the keyboard so a sale stays visible while
@@ -128,6 +130,18 @@ class AppChrome extends StatelessWidget {
 
     void select(NavSection section) {
       context.go(AppPath.roots[section] ?? AppPath.dashboard);
+    }
+
+    void openCart() {
+      if (state.uri.path != AppPath.cart) {
+        context.go(AppPath.cart, extra: state.uri.path);
+      }
+    }
+
+    void openAccount() {
+      if (state.uri.path != AppPath.account) {
+        context.go(AppPath.account, extra: state.uri.path);
+      }
     }
 
     return PopScope(
@@ -154,6 +168,8 @@ class AppChrome extends StatelessWidget {
                       onSelect: select,
                       session: session,
                       member: member,
+                      manageBadge: approvals,
+                      onOpenAccount: openAccount,
                     ),
                     Expanded(
                       child: Column(
@@ -161,14 +177,15 @@ class AppChrome extends StatelessWidget {
                           TopBar(
                             title: title,
                             session: session,
-                            member: member,
-                            onOpenApprovals: () => select(NavSection.team),
+                            onOpenCart: openCart,
+                            onOpenAccount: openAccount,
                           ),
                           Expanded(
                             child: _CartOverlayFrame(
                               wide: true,
                               hideCart: hideCartChip,
                               keyboardInset: keyboardInset,
+                              onOpenCart: openCart,
                               child: child,
                             ),
                           ),
@@ -185,14 +202,15 @@ class AppChrome extends StatelessWidget {
                     compact: true,
                     title: title,
                     session: session,
-                    member: member,
-                    onOpenApprovals: () => select(NavSection.team),
+                    onOpenCart: openCart,
+                    onOpenAccount: openAccount,
                   ),
                   Expanded(
                     child: _CartOverlayFrame(
                       wide: false,
                       hideCart: hideCartChip,
                       keyboardInset: keyboardOpen ? keyboardInset : 0,
+                      onOpenCart: openCart,
                       child: child,
                     ),
                   ),
@@ -201,6 +219,7 @@ class AppChrome extends StatelessWidget {
                       destinations: destinations,
                       selected: selected,
                       onSelect: select,
+                      manageBadge: approvals,
                     ),
                 ],
               );
@@ -219,6 +238,7 @@ class _CartOverlayFrame extends StatelessWidget {
     required this.wide,
     required this.hideCart,
     required this.keyboardInset,
+    required this.onOpenCart,
     required this.child,
   });
 
@@ -231,6 +251,7 @@ class _CartOverlayFrame extends StatelessWidget {
   /// reaches the bottom of the window and this inset is the complete lift
   /// needed. On desktop the frame already reaches the bottom.
   final double keyboardInset;
+  final VoidCallback onOpenCart;
   final Widget child;
 
   @override
@@ -245,7 +266,7 @@ class _CartOverlayFrame extends StatelessWidget {
             bottom: Space.md + keyboardInset,
             child: Align(
               alignment: wide ? Alignment.bottomRight : Alignment.bottomCenter,
-              child: const CartChip(),
+              child: CartChip(onOpenCart: onOpenCart),
             ),
           ),
       ],

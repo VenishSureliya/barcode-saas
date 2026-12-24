@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../auth/account_screen.dart';
 import '../auth/session.dart';
 import '../screens/bill_screen.dart';
 import '../screens/bills_screen.dart';
@@ -12,13 +13,11 @@ import '../screens/dashboard_screen.dart';
 import '../screens/import_screen.dart';
 import '../screens/inventory_screen.dart';
 import '../screens/labels_screen.dart';
-import '../screens/outlets_screen.dart';
+import '../screens/manage_screen.dart';
 import '../screens/prices_screen.dart';
 import '../screens/reports_screen.dart';
 import '../screens/restock_screen.dart';
-import '../screens/sales_screen.dart';
 import '../screens/stock_ledger_screen.dart';
-import '../screens/team_screen.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
@@ -68,8 +67,14 @@ GoRouter buildAppRouter({
     initialLocation: initialLocation,
     debugLogDiagnostics: false,
     redirect: (BuildContext context, GoRouterState state) {
-      final NavSection section = AppPath.sectionOf(state.uri.path);
-      if (!allowed.contains(section)) return AppPath.dashboard;
+      final String path = state.uri.path;
+      // Old bookmarks follow the pages that replaced them.
+      if (path == '/sales' || path == '/sales/cart') return AppPath.cart;
+      if (path == '/team' || path == '/outlets') return AppPath.manage;
+      final NavSection? section = AppPath.sectionOf(path);
+      if (section != null && !allowed.contains(section)) {
+        return AppPath.dashboard;
+      }
       return null;
     },
     routes: <RouteBase>[
@@ -84,34 +89,31 @@ GoRouter buildAppRouter({
                 _tabPage(state, const DashboardScreen()),
           ),
           GoRoute(
-            path: AppPath.sales,
+            path: AppPath.cart,
             pageBuilder: (BuildContext context, GoRouterState state) =>
-                _tabPage(state, const SalesScreen()),
-            routes: <RouteBase>[
-              GoRoute(
-                path: 'cart',
-                pageBuilder: (BuildContext context, GoRouterState state) =>
-                    _page(state, const CartScreen()),
+                _page(state, const CartScreen()),
+          ),
+          GoRoute(
+            path: AppPath.account,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _page(state, const AccountScreen()),
+          ),
+          GoRoute(
+            path: AppPath.salesHistory,
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                _page(state, const BillsScreen()),
+          ),
+          GoRoute(
+            path: '/sales/bill/:saleId',
+            pageBuilder: (BuildContext context, GoRouterState state) => _page(
+              state,
+              BillScreen(
+                saleId: state.pathParameters['saleId']!,
+                backLabel: state.extra == AppPath.cart
+                    ? 'Cart'
+                    : 'Sales history',
               ),
-              GoRoute(
-                path: 'history',
-                pageBuilder: (BuildContext context, GoRouterState state) =>
-                    _page(state, const BillsScreen()),
-              ),
-              GoRoute(
-                path: 'bill/:saleId',
-                pageBuilder: (BuildContext context, GoRouterState state) =>
-                    _page(
-                      state,
-                      BillScreen(
-                        saleId: state.pathParameters['saleId']!,
-                        backLabel: state.extra == AppPath.sales
-                            ? 'Sales'
-                            : 'Sales history',
-                      ),
-                    ),
-              ),
-            ],
+            ),
           ),
           GoRoute(
             path: AppPath.inventory,
@@ -152,8 +154,8 @@ GoRouter buildAppRouter({
                       state,
                       _ProductRoute(
                         productId: state.pathParameters['productId']!,
-                        backLabel: state.extra == AppPath.sales
-                            ? 'Sales'
+                        backLabel: state.extra == AppPath.cart
+                            ? 'Cart'
                             : state.extra == AppPath.dashboard
                             ? 'Dashboard'
                             : 'Inventory',
@@ -195,14 +197,9 @@ GoRouter buildAppRouter({
                 _tabPage(state, const ReportsScreen()),
           ),
           GoRoute(
-            path: AppPath.team,
+            path: AppPath.manage,
             pageBuilder: (BuildContext context, GoRouterState state) =>
-                _tabPage(state, const TeamScreen()),
-          ),
-          GoRoute(
-            path: AppPath.outlets,
-            pageBuilder: (BuildContext context, GoRouterState state) =>
-                _tabPage(state, OutletsScreen(role: member.role)),
+                _tabPage(state, ManageScreen(role: member.role)),
           ),
           // A link to something that no longer exists lands on the dashboard
           // rather than on an error page outside the frame.

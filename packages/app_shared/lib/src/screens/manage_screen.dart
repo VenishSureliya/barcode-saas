@@ -18,22 +18,28 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/initials_avatar.dart';
+import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/role_chip.dart';
 import '../widgets/ui/stat_tile.dart';
+import 'outlets_section.dart';
 
-/// People, keys and the two approval queues.
+/// Manage: people, outlets, keys and the two approval queues.
 ///
-/// Only an owner sees this screen. Every owner is equal here: there is no
-/// primary owner to appeal to, and no owner can remove another.
-class TeamScreen extends ConsumerStatefulWidget {
-  const TeamScreen({super.key});
+/// The old Team and Outlets pages were two halves of the same job - running
+/// the business between sales - so they now share one owner-only destination.
+/// Every owner is equal here: there is no primary owner to appeal to, and no
+/// owner can remove another.
+class ManageScreen extends ConsumerStatefulWidget {
+  const ManageScreen({required this.role, super.key});
+
+  final BusinessRole role;
 
   @override
-  ConsumerState<TeamScreen> createState() => _TeamScreenState();
+  ConsumerState<ManageScreen> createState() => _ManageScreenState();
 }
 
-class _TeamScreenState extends ConsumerState<TeamScreen> {
+class _ManageScreenState extends ConsumerState<ManageScreen> {
   BusinessKey? _newKey;
   bool _leaveRequested = false;
 
@@ -272,7 +278,19 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         () => ref.read(joinRequestsProvider.future),
         () => ref.read(changeRequestsProvider.future),
         () => ref.read(businessKeysProvider.future),
+        () => ref.read(outletsProvider.future),
+        () => ref.read(stockLevelsProvider.future),
+        () => ref.read(outletComparisonProvider.future),
       ]),
+      actions: <Widget>[
+        if (widget.role == BusinessRole.owner)
+          PageAction(
+            label: 'Add outlet',
+            icon: LucideIcons.plus,
+            primary: true,
+            onPressed: () => openOutletForm(context),
+          ),
+      ],
       children: <Widget>[
         StatStrip(
           tiles: <Widget>[
@@ -451,6 +469,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
             },
           ),
         ),
+        const SizedBox(height: Space.xxl),
+        OutletsSection(role: widget.role),
         const SizedBox(height: Space.lg),
         AppPanel(
           title: 'Keys',

@@ -699,7 +699,7 @@ The floating cart chip is now a bottom strip, not a compact pill: it fills the
 available phone width between the page gutters (capped on desktop like the rest
 of the app) and keeps the reference's three zones - sale summary, primary View
 cart action and X. The summary reads "In cart" with the live item count and
-total; both the summary and the filled View cart button open `/sales/cart`.
+total; both the summary and the filled View cart button open `/cart`.
 
 Tapping X no longer hides the strip immediately. The strip slides left in place
 and reveals a destructive Remove action in the same chip; tapping X again
@@ -717,3 +717,32 @@ sale visible while the person is still typing in search or a form.
 
 **What would change our mind:** a reason to hide the chip while keeping the
 sale alive, which would bring back a separate dismiss state alongside Remove.
+
+---
+
+## 28. One Cart page, one Manage page and a full Account page
+
+The tab bar and rail now carry only Dashboard, Inventory, Reports and (for an
+owner) Manage. Sales is not a page or destination: `/cart` is the single
+sell-and-checkout page, with the same `ProductSearch` convenience as the home
+page above the outlet and basket so another product can be added without
+leaving the cart. Old `/sales` and `/sales/cart` links redirect to `/cart`;
+the full sales history stays under `/sales/history` and is reached from Reports.
+
+Manage merges the old Team and Outlets screens into one owner-only page:
+approval queues, people, keys, outlets with their add/edit/transfer actions, and
+the business closing footer. Pending joins and catalogue changes show as the
+same count pill used by the cart on the Manage icon in the rail and phone tab
+bar; the top-bar bell is gone. `/team` and `/outlets` redirect to `/manage`.
+
+The top-right account button - and the rail's account row - opens `/account` as
+a full page instead of a dialog. It holds linked accounts and switching, add
+account, business switching, sign out, the Appearance choice (Light/Dark moved
+from the top bar), and the update card when the updater is available. Onboarding
+and the developer console push the same page over the app. The top bar now
+carries only the page title, cart and account controls.
+
+**What would change our mind:** a sale path that needs to remain open beside the
+cart while browsing a catalogue page (which would justify a separate Sales list
+again), or enough daily staff/outlet actions that Manage needs its own internal
+tabs.

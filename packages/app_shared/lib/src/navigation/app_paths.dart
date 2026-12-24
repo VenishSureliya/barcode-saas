@@ -8,8 +8,15 @@ import '../widgets/shell/nav_destination.dart';
 /// `/inventory/new` is the form that makes one.
 abstract final class AppPath {
   static const String dashboard = '/dashboard';
-  static const String sales = '/sales';
-  static const String cart = '/sales/cart';
+
+  /// The single sell-and-checkout page. Product search on it adds to the same
+  /// cart that the checkout below it reads.
+  static const String cart = '/cart';
+
+  /// Accounts, appearance and app updates.
+  static const String account = '/account';
+
+  /// The complete sales record, reached from Reports.
   static const String salesHistory = '/sales/history';
   static String bill(String saleId) => '/sales/bill/$saleId';
 
@@ -27,33 +34,33 @@ abstract final class AppPath {
 
   static const String restock = '/restock';
   static const String reports = '/reports';
-  static const String team = '/team';
-  static const String outlets = '/outlets';
+
+  /// People, outlets, keys and approval queues, owned by the owner.
+  static const String manage = '/manage';
 
   /// The root address of each tab, which is what a tab tap goes to.
   static const Map<NavSection, String> roots = <NavSection, String>{
     NavSection.dashboard: dashboard,
-    NavSection.sales: sales,
     NavSection.inventory: inventory,
     NavSection.reports: reports,
-    NavSection.team: team,
-    NavSection.outlets: outlets,
+    NavSection.manage: manage,
   };
 
   /// The page one step above [path].
   ///
-  /// A page is an address, so going back is going to the address above it:
-  /// the product behind a product's edit form, the catalogue behind a product.
+  /// A page is an address, so going back is going to the address above it: the
+  /// product behind a product's edit form, the catalogue behind a product.
   /// A tab root goes to the dashboard, which is the page every tab returns to.
   ///
   /// A page that was opened from somewhere else passes that address along as
   /// the route's `extra`, and [backTarget] prefers it. This map is the answer
-  /// when there is no such hint — after a refresh, a shared link, or a browser
+  /// when there is no such hint - after a refresh, a shared link, or a browser
   /// Back.
   static String parentOf(String path) {
     if (path == dashboard) return dashboard;
-    if (path == salesHistory || path == cart) return sales;
-    if (path.startsWith('$sales/bill/')) return salesHistory;
+    if (path == cart || path == account || path == manage) return dashboard;
+    if (path == salesHistory) return reports;
+    if (path.startsWith('/sales/bill/')) return salesHistory;
     if (path == newProduct ||
         path == catalogueImport ||
         path == labels ||
@@ -86,10 +93,10 @@ abstract final class AppPath {
   static String titleOf(String path) {
     if (path == dashboard) return 'Dashboard';
     if (path == restock) return 'Restock plan';
-    if (path == sales) return 'Sales';
     if (path == cart) return 'Cart';
+    if (path == account) return 'Account';
     if (path == salesHistory) return 'Sales history';
-    if (path.startsWith('$sales/bill/')) return 'Bill';
+    if (path.startsWith('/sales/bill/')) return 'Bill';
     if (path == inventory) return 'Inventory';
     if (path == newProduct) return 'Add a product';
     if (path == catalogueImport) return 'Import catalogue';
@@ -102,26 +109,23 @@ abstract final class AppPath {
       return 'Product';
     }
     if (path == reports) return 'Reports';
-    if (path == team) return 'Team';
-    if (path == outlets) return 'Outlets';
+    if (path == manage) return 'Manage';
     return 'GStock';
   }
 
   /// The tab a page belongs to, so the rail stays lit while a detail page is
-  /// open: a product is still Inventory, a bill is still Sales.
+  /// open: a product is still Inventory, a stock ledger is still Reports.
   ///
-  /// A page with no tab of its own (the restock plan) keeps the tab it was
-  /// opened from lit rather than leaving the rail blank.
-  static NavSection sectionOf(String path) {
+  /// Pages reached from the frame controls rather than a tab - Cart, Account,
+  /// Sales history and a Bill - return null so no wrong tab is highlighted.
+  static NavSection? sectionOf(String path) {
     if (_under(path, dashboard) || _under(path, restock)) {
       return NavSection.dashboard;
     }
-    if (_under(path, sales)) return NavSection.sales;
     if (_under(path, inventory)) return NavSection.inventory;
     if (_under(path, reports)) return NavSection.reports;
-    if (_under(path, team)) return NavSection.team;
-    if (_under(path, outlets)) return NavSection.outlets;
-    return NavSection.dashboard;
+    if (_under(path, manage)) return NavSection.manage;
+    return null;
   }
 
   /// `/inventory` and `/inventory/anything`, but not `/inventory-x`.

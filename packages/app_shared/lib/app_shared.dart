@@ -1,7 +1,7 @@
 /// Flutter-facing shared layer used by every app target.
 library;
 
-export 'src/auth/account_dialog.dart';
+export 'src/auth/account_screen.dart';
 export 'src/auth/auth_gate.dart';
 export 'src/auth/auth_providers.dart';
 export 'src/auth/auth_repository.dart';

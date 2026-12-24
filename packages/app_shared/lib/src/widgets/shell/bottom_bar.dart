@@ -11,6 +11,7 @@ import '../inventory/scanner_launcher.dart';
 import '../ui/app_dialog.dart';
 import '../ui/app_pressable.dart';
 import '../ui/app_row_button.dart';
+import '../ui/count_badge.dart';
 import 'nav_destination.dart';
 
 /// The phone tab bar: the role's destinations split around one filled Scan
@@ -20,22 +21,26 @@ import 'nav_destination.dart';
 /// it stays reachable one-handed and reads as selected without relying on
 /// colour alone. The centre control is the one strong blue block in the bar:
 /// one tap opens the camera, and the code it reads is handed to the till's
-/// basket before Sales opens.
+/// basket before Cart opens.
 ///
-/// Seven slots (six owner destinations plus Scan) cannot each keep a 48 px
-/// target on the narrowest 320 px phones. Below 360 px the last three owner
-/// destinations fold into a More sheet, which leaves five comfortable targets.
+/// Five slots (up to four destinations plus Scan) keep a comfortable 48 px
+/// target on the narrowest phones. If a future role adds more destinations,
+/// below 360 px the tail folds into a More sheet so the bar never squeezes.
 class BottomBar extends ConsumerWidget {
   const BottomBar({
     required this.destinations,
     required this.selected,
     required this.onSelect,
+    required this.manageBadge,
     super.key,
   });
 
   final List<NavDestination> destinations;
-  final NavSection selected;
+  final NavSection? selected;
   final ValueChanged<NavSection> onSelect;
+
+  /// Approvals and join requests waiting on an owner, shown on Manage.
+  final int manageBadge;
 
   /// The narrowest width where six destinations and the centre action still
   /// give every tab a 48 px target.
@@ -46,10 +51,11 @@ class BottomBar extends ConsumerWidget {
     if (code == null || code.trim().isEmpty || !context.mounted) return;
 
     // The till reads from this queue once the catalogue is ready, so the scan
-    // is not lost while the Sales route is opening or loading.
+    // is not lost while the Cart route is opening or loading.
     ref.read(pendingSaleScansProvider.notifier).offer(code);
-    if (GoRouterState.of(context).uri.path != AppPath.cart) {
-      context.go(AppPath.cart);
+    final String from = GoRouterState.of(context).uri.path;
+    if (from != AppPath.cart) {
+      context.go(AppPath.cart, extra: from);
     }
   }
 
@@ -146,6 +152,9 @@ class BottomBar extends ConsumerWidget {
                   child: _Tab(
                     destination: destination,
                     active: selected == destination.section,
+                    badge: destination.section == NavSection.manage
+                        ? manageBadge
+                        : 0,
                     onTap: () => onSelect(destination.section),
                   ),
                 ),
@@ -157,6 +166,9 @@ class BottomBar extends ConsumerWidget {
                   child: _Tab(
                     destination: destination,
                     active: selected == destination.section,
+                    badge: destination.section == NavSection.manage
+                        ? manageBadge
+                        : 0,
                     onTap: () => onSelect(destination.section),
                   ),
                 ),
@@ -256,11 +268,13 @@ class _Tab extends StatelessWidget {
   const _Tab({
     required this.destination,
     required this.active,
+    required this.badge,
     required this.onTap,
   });
 
   final NavDestination destination;
   final bool active;
+  final int badge;
   final VoidCallback onTap;
 
   @override
@@ -269,6 +283,7 @@ class _Tab extends StatelessWidget {
       label: destination.label,
       icon: destination.icon,
       active: active,
+      badge: badge,
       onTap: onTap,
     );
   }
@@ -286,6 +301,7 @@ class _MoreTab extends StatelessWidget {
       label: 'More',
       icon: LucideIcons.ellipsis,
       active: active,
+      badge: 0,
       onTap: onTap,
     );
   }
@@ -296,12 +312,14 @@ class _BarItem extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.active,
+    required this.badge,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool active;
+  final int badge;
   final VoidCallback onTap;
 
   @override
@@ -340,7 +358,23 @@ class _BarItem extends StatelessWidget {
                   shape: AppTheme.squircle(radius: BorderRadius.circular(999)),
                 ),
               ),
-              Icon(icon, size: 19, color: foreground),
+              SizedBox(
+                width: 36,
+                height: 22,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Icon(icon, size: 19, color: foreground),
+                    if (badge > 0)
+                      Positioned(
+                        top: -6,
+                        right: -4,
+                        child: CountBadge(text: CountBadge.format(badge)),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 4),
               AnimatedDefaultTextStyle(
                 duration: Motion.of(context, Motion.fast),

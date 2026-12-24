@@ -29,7 +29,7 @@ class BillsScreen extends ConsumerWidget {
     final ReportPeriod period = ref.watch(billPeriodProvider);
 
     return PageScaffold(
-      leading: const AppBackButton(label: 'Sales'),
+      leading: const AppBackButton(label: 'Reports'),
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(billHistoryProvider.future),
       ]),

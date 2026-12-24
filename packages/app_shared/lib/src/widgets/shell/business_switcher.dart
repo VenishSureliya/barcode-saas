@@ -41,7 +41,8 @@ class BusinessNameButton extends ConsumerWidget {
         return AnimatedContainer(
           duration: Motion.of(context, Motion.fast),
           curve: Motion.standard,
-          constraints: const BoxConstraints(minHeight: 32),
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: ShapeDecoration(
             color: state.hovered ? scheme.accent : null,

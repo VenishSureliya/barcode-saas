@@ -2,8 +2,11 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// The screens the frame can show. A role decides which of them appear.
-enum NavSection { dashboard, sales, inventory, reports, team, outlets }
+/// The tab screens the frame can show. A role decides which of them appear.
+///
+/// Cart and Account are real pages too, but they are reached from the frame's
+/// controls rather than living in the tab bar, so they are not destinations.
+enum NavSection { dashboard, inventory, reports, manage }
 
 /// One entry in the rail and the phone tab bar.
 @immutable
@@ -20,11 +23,6 @@ const NavDestination dashboardDestination = NavDestination(
   'Dashboard',
   LucideIcons.layoutDashboard,
 );
-const NavDestination salesDestination = NavDestination(
-  NavSection.sales,
-  'Sales',
-  LucideIcons.shoppingCart,
-);
 const NavDestination inventoryDestination = NavDestination(
   NavSection.inventory,
   'Inventory',
@@ -35,15 +33,10 @@ const NavDestination reportsDestination = NavDestination(
   'Reports',
   LucideIcons.chartColumn,
 );
-const NavDestination teamDestination = NavDestination(
-  NavSection.team,
-  'Team',
-  LucideIcons.users,
-);
-const NavDestination outletsDestination = NavDestination(
-  NavSection.outlets,
-  'Outlets',
-  LucideIcons.store,
+const NavDestination manageDestination = NavDestination(
+  NavSection.manage,
+  'Manage',
+  LucideIcons.building2,
 );
 
 /// The navigation for one role.
@@ -54,15 +47,12 @@ const NavDestination outletsDestination = NavDestination(
 List<NavDestination> destinationsFor(BusinessRole role) => switch (role) {
   BusinessRole.owner => const <NavDestination>[
     dashboardDestination,
-    salesDestination,
     inventoryDestination,
     reportsDestination,
-    teamDestination,
-    outletsDestination,
+    manageDestination,
   ],
   BusinessRole.employee => const <NavDestination>[
     dashboardDestination,
-    salesDestination,
     inventoryDestination,
     reportsDestination,
   ],

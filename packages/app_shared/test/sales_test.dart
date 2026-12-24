@@ -43,13 +43,9 @@ class _FakeRepository extends TenancyRepository {
   }
 }
 
-/// The checkout page where the basket lives, at its own address.
+/// The single cart/checkout page, at its own address.
 Widget _till(_FakeRepository repository) =>
     routedApp(AppPath.cart, repository: repository);
-
-/// The Sales page: product search and recent sales.
-Widget _sales(_FakeRepository repository) =>
-    routedApp(AppPath.sales, repository: repository);
 
 void _sized(WidgetTester tester) {
   tester.view.physicalSize = const Size(1200, 1600);
@@ -85,54 +81,76 @@ Future<void> _betweenScans(WidgetTester tester) => tester.runAsync(
 );
 
 void main() {
-  testWidgets('the sales page has the home search bar and no basket panel', (
+  testWidgets('the cart page has the home search bar above the basket', (
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     expect(find.text('Add items'), findsNothing);
     expect(find.text('Search products to sell'), findsOneWidget);
-    expect(find.text('Scan'), findsNothing);
-    expect(find.text('Selling from'), findsNothing);
-    expect(find.text('Basket'), findsNothing);
-    expect(find.text('Your recent sales'), findsOneWidget);
+    expect(find.text('Selling from'), findsOneWidget);
+    expect(find.text('Basket'), findsOneWidget);
+    expect(find.text('Your recent sales'), findsNothing);
     expect(tester.getSize(_searchField).height, AppTheme.controlHeight);
     final Rect search = tester.getRect(_searchField);
-    final Rect recent = tester.getRect(find.text('Your recent sales'));
-    expect(recent.top, greaterThan(search.bottom));
+    final Rect basket = tester.getRect(find.text('Selling from'));
+    expect(basket.top, greaterThan(search.bottom));
   });
 
-  testWidgets('searching in Sales adds to the cart with breathing room', (
+  testWidgets(
+    'searching in the cart adds another product with breathing room',
+    (WidgetTester tester) async {
+      _sized(tester);
+      await tester.pumpWidget(_till(_FakeRepository()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(_searchField, 'lamp');
+      await tester.pumpAndSettle();
+      expect(find.text('Solstice Desk Lamp'), findsOneWidget);
+      expect(find.text('Basket'), findsNothing);
+      final Rect search = tester.getRect(_searchField);
+      final Rect row = tester.getRect(find.text('Solstice Desk Lamp'));
+      expect(row.top - search.bottom, greaterThanOrEqualTo(12));
+
+      await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SaleQuantityStepper), findsOneWidget);
+
+      await tester.enterText(_searchField, '');
+      await tester.pumpAndSettle();
+      expect(find.text('Basket'), findsOneWidget);
+      expect(find.text('Selling from'), findsOneWidget);
+      expect(find.text('Solstice Desk Lamp'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a product opened from the cart search comes back to the cart', (
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     await tester.enterText(_searchField, 'lamp');
     await tester.pumpAndSettle();
-    expect(find.text('Solstice Desk Lamp'), findsOneWidget);
-    final Rect search = tester.getRect(_searchField);
-    final Rect row = tester.getRect(find.text('Solstice Desk Lamp'));
-    expect(row.top - search.bottom, greaterThanOrEqualTo(12));
-
-    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.tap(find.text('Solstice Desk Lamp'));
     await tester.pumpAndSettle();
-    expect(find.byType(SaleQuantityStepper), findsOneWidget);
 
-    await tester.enterText(_searchField, '');
+    expect(find.text('Add to cart'), findsOneWidget);
+    await tester.tap(find.text('Cart'));
     await tester.pumpAndSettle();
-    expect(find.text('Your recent sales'), findsOneWidget);
-    expect(find.text('Basket'), findsNothing);
+
+    expect(find.text('Basket'), findsOneWidget);
+    expect(find.text('Search products to sell'), findsOneWidget);
   });
 
   testWidgets('an item with none at this outlet cannot go in the basket', (
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     // The keyboard has nothing at Main Road in the demo shelf.
@@ -310,7 +328,7 @@ void main() {
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     // The scanner page offers "type it instead"; typing the code into the
@@ -327,7 +345,7 @@ void main() {
     WidgetTester tester,
   ) async {
     _sized(tester);
-    await tester.pumpWidget(_sales(_FakeRepository()));
+    await tester.pumpWidget(_till(_FakeRepository()));
     await tester.pumpAndSettle();
 
     await tester.enterText(_searchField, 'desk lamp');

@@ -445,7 +445,7 @@ class _HeroFact extends StatelessWidget {
 /// The owner's approval queue, folded into the dashboard.
 ///
 /// It opens where it stands: a request is decided in one tap, without walking
-/// to Team and finding the same card again. A catalogue proposal that names an
+/// to Manage and finding the same card again. A catalogue proposal that names an
 /// existing product opens that product's page, so the owner can read the stock
 /// and history behind the change before saying yes.
 class _PendingPanel extends ConsumerStatefulWidget {

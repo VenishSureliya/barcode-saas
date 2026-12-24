@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../auth/account_dialog.dart';
+import '../auth/account_screen.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_repository.dart';
 import '../auth/session.dart';
@@ -151,7 +151,7 @@ class OnboardingScreen extends ConsumerWidget {
                         children: <Widget>[
                           Text('Not your account?', style: theme.muted),
                           ShadButton.link(
-                            onPressed: () => showAccountDialog(context),
+                            onPressed: () => openAccountPage(context),
                             foregroundColor: theme.link,
                             height: 48,
                             padding: const EdgeInsets.symmetric(

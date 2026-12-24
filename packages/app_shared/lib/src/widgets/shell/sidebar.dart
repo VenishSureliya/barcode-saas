@@ -1,13 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../auth/account_dialog.dart';
 import '../../auth/session.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../update/version_chip.dart';
 import '../brand_mark.dart';
 import '../ui/app_pressable.dart';
+import '../ui/count_badge.dart';
 import '../ui/initials_avatar.dart';
 import 'business_switcher.dart';
 import 'nav_destination.dart';
@@ -20,16 +20,22 @@ class Sidebar extends StatelessWidget {
     required this.onSelect,
     required this.session,
     required this.member,
+    required this.manageBadge,
+    required this.onOpenAccount,
     super.key,
   });
 
   static const double width = 258;
 
   final List<NavDestination> destinations;
-  final NavSection selected;
+  final NavSection? selected;
   final ValueChanged<NavSection> onSelect;
   final Session session;
   final Membership member;
+
+  /// Approvals and join requests waiting on an owner, shown on Manage.
+  final int manageBadge;
+  final VoidCallback onOpenAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -68,9 +74,9 @@ class Sidebar extends StatelessWidget {
             ),
           ),
           Expanded(
-            // At 200 % text six destinations no longer fit a laptop-height
-            // rail. The list scrolls instead of pushing the account row off
-            // screen; at normal text there is nothing to scroll.
+            // At 200 % text a long destination list no longer fits a
+            // laptop-height rail. The list scrolls instead of pushing the
+            // account row off screen.
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -79,6 +85,9 @@ class Sidebar extends StatelessWidget {
                     _RailItem(
                       destination: destination,
                       active: selected == destination.section,
+                      badge: destination.section == NavSection.manage
+                          ? manageBadge
+                          : 0,
                       onTap: () => onSelect(destination.section),
                     ),
                 ],
@@ -90,7 +99,11 @@ class Sidebar extends StatelessWidget {
           // list from the person, not a line.
           Padding(
             padding: const EdgeInsets.all(Space.lg),
-            child: _AccountRow(session: session, member: member),
+            child: _AccountRow(
+              session: session,
+              member: member,
+              onTap: onOpenAccount,
+            ),
           ),
         ],
       ),
@@ -102,11 +115,13 @@ class _RailItem extends StatelessWidget {
   const _RailItem({
     required this.destination,
     required this.active,
+    required this.badge,
     required this.onTap,
   });
 
   final NavDestination destination;
   final bool active;
+  final int badge;
   final VoidCallback onTap;
 
   @override
@@ -169,7 +184,18 @@ class _RailItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: Space.sm + 1),
-              Icon(destination.icon, size: 17, color: foreground),
+              Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  Icon(destination.icon, size: 17, color: foreground),
+                  if (badge > 0)
+                    Positioned(
+                      top: -8,
+                      right: -10,
+                      child: CountBadge(text: CountBadge.format(badge)),
+                    ),
+                ],
+              ),
               const SizedBox(width: Space.md - 2),
               Expanded(
                 child: Text(
@@ -197,10 +223,15 @@ class _RailItem extends StatelessWidget {
 }
 
 class _AccountRow extends StatelessWidget {
-  const _AccountRow({required this.session, required this.member});
+  const _AccountRow({
+    required this.session,
+    required this.member,
+    required this.onTap,
+  });
 
   final Session session;
   final Membership member;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +239,7 @@ class _AccountRow extends StatelessWidget {
     final ShadColorScheme scheme = theme.colorScheme;
 
     return AppPressable(
-      onTap: () => showAccountDialog(context),
+      onTap: onTap,
       label: 'Account, ${session.fullName}, ${member.role.label}',
       excludeSemantics: true,
       builder: (BuildContext context, PressableState state) {

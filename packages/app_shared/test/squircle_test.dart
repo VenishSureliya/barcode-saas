@@ -1,11 +1,10 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/screens/cart_screen.dart';
 import 'package:app_shared/src/screens/dashboard_screen.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
-import 'package:app_shared/src/screens/outlets_screen.dart';
+import 'package:app_shared/src/screens/manage_screen.dart';
 import 'package:app_shared/src/screens/reports_screen.dart';
-import 'package:app_shared/src/screens/sales_screen.dart';
-import 'package:app_shared/src/screens/team_screen.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,11 +43,11 @@ Widget _app() => ShadApp(theme: AppTheme.light(), home: const AuthGate());
 /// page happens to carry a destination's label.
 final Map<String, Widget> _screens = <String, Widget>{
   'Dashboard': const DashboardScreen(),
-  'Sales': const SalesScreen(),
+  'Cart': const CartScreen(),
   'Inventory': const InventoryScreen(),
   'Reports': const ReportsScreen(),
-  'Team': const TeamScreen(),
-  'Outlets': OutletsScreen(role: BusinessRole.owner),
+  'Manage': const ManageScreen(role: BusinessRole.owner),
+  'Account': const AccountScreen(),
 };
 
 const List<Size> _frames = <Size>[Size(390, 844), Size(1440, 900)];
@@ -115,7 +114,7 @@ void main() {
       }
     });
 
-    testWidgets('the account dialog is squircle at $size', (
+    testWidgets('the account page is squircle at $size', (
       WidgetTester tester,
     ) async {
       _useFrame(tester, frame);
@@ -159,10 +158,10 @@ void main() {
       await tester.pumpWidget(signedInApp(_app()));
       await tester.pumpAndSettle();
 
-      // The Team heading and the dashboard's request banner both say "Team",
-      // so the destination is reached through its icon instead.
-      await tester.ensureVisible(find.byIcon(LucideIcons.users).first);
-      await tester.tap(find.byIcon(LucideIcons.users).first);
+      // The dashboard's request banner also mentions Manage, so the
+      // destination is reached through the rail's own label.
+      await tester.ensureVisible(find.text('Manage').first);
+      await tester.tap(find.text('Manage').first);
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Delete business'));

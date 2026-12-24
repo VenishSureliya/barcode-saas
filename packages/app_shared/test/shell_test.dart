@@ -19,7 +19,7 @@ Finder _destination(String label) =>
 /// The phone frame is the tightest navigation there is, so it is the one that
 /// proves the list really is shaped by the role rather than drawn once.
 void main() {
-  testWidgets('an employee has no Team or Outlets destination', (
+  testWidgets('an employee has no Manage destination', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -46,22 +46,66 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(_destination('Manage'), findsNothing);
     expect(_destination('Team'), findsNothing);
     expect(_destination('Outlets'), findsNothing);
+    expect(_destination('Sales'), findsNothing);
     expect(_destination('Reports'), findsOneWidget);
   });
 
-  testWidgets('an owner has both of them', (WidgetTester tester) async {
+  testWidgets(
+    'an owner has Manage and no leftover Sales, Team or Outlets tab',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(signedInApp(_app()));
+      await tester.pumpAndSettle();
+
+      expect(_destination('Manage'), findsOneWidget);
+      expect(_destination('Sales'), findsNothing);
+      expect(_destination('Team'), findsNothing);
+      expect(_destination('Outlets'), findsNothing);
+    },
+  );
+
+  testWidgets('approvals show as a chip on Manage and the top bar stays quiet', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpWidget(
+      signedInApp(
+        _app(),
+        joins: <JoinRequest>[
+          JoinRequest(
+            id: 'j1',
+            businessId: demoBusinessId,
+            userId: '00000000-0000-0000-0000-0000000000e1',
+            memberName: 'Asha Patel',
+            role: BusinessRole.employee,
+            status: RequestStatus.pending,
+            requestedAt: DateTime(2026, 12, 7, 9),
+          ),
+        ],
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(_destination('Team'), findsOneWidget);
-    expect(_destination('Outlets'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(BottomBar), matching: find.text('1')),
+      findsOneWidget,
+    );
+    // The bell and the theme toggle moved out of the top bar: approvals are on
+    // Manage and appearance is on the Account page.
+    expect(find.byIcon(LucideIcons.bell), findsNothing);
+    expect(find.byIcon(LucideIcons.moon), findsNothing);
+    expect(find.byIcon(LucideIcons.sun), findsNothing);
   });
 
   testWidgets('the top bar names the page, the rail names the business', (

@@ -1,6 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
-import 'package:app_shared/src/screens/team_screen.dart';
+import 'package:app_shared/src/screens/manage_screen.dart';
 import 'package:app_shared/src/widgets/ui/approval_row.dart';
 import 'package:app_shared/src/widgets/ui/role_chip.dart';
 import 'package:app_shared/testing.dart';
@@ -9,7 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-Widget _teamApp() => ShadApp(theme: AppTheme.light(), home: const TeamScreen());
+Widget _teamApp() => ShadApp(
+  theme: AppTheme.light(),
+  home: const ManageScreen(role: BusinessRole.owner),
+);
 
 /// The Team screen inside the signed-in overrides, with a business selected so
 /// key creation reaches the store instead of stopping at a null id.

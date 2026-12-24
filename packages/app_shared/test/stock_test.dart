@@ -1,7 +1,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
-import 'package:app_shared/src/screens/team_screen.dart';
+import 'package:app_shared/src/screens/manage_screen.dart';
 import 'package:app_shared/src/widgets/inventory/product_form.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
@@ -641,7 +641,7 @@ void main() {
     await tester.pumpWidget(
       _inventoryApp(
         repo,
-        home: const TeamScreen(),
+        home: const ManageScreen(role: BusinessRole.owner),
         changes: <ChangeRequest>[proposal],
       ),
     );

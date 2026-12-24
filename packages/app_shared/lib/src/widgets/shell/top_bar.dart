@@ -1,32 +1,29 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../auth/account_dialog.dart';
 import '../../auth/session.dart';
-import '../../navigation/app_paths.dart';
-import '../../providers/app_providers.dart';
 import '../../providers/sale_providers.dart';
-import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
+import '../ui/count_badge.dart';
 import '../ui/initials_avatar.dart';
 
-/// The app bar. It names the page you are on, and carries the two controls that
-/// are true everywhere: the theme, and you.
+/// The app bar. It names the page you are on and carries the two controls
+/// that are true everywhere: the cart and the account page.
 ///
 /// The business is not repeated here. It lives under the wordmark in the rail,
-/// where it is also the control that switches between businesses.
+/// where it is also the control that switches between businesses. Theme and
+/// account actions live on the Account page; owner approvals live on Manage.
 class TopBar extends ConsumerWidget {
   const TopBar({
     this.compact = false,
     required this.title,
     required this.session,
-    required this.member,
-    required this.onOpenApprovals,
+    required this.onOpenCart,
+    required this.onOpenAccount,
     super.key,
   });
 
@@ -35,19 +32,13 @@ class TopBar extends ConsumerWidget {
   /// The name of the page in the body, read from its address.
   final String title;
   final Session session;
-  final Membership member;
-
-  /// Owners are told where their two queues live; on a phone this is the only
-  /// way to reach them without a tab of their own.
-  final VoidCallback onOpenApprovals;
+  final VoidCallback onOpenCart;
+  final VoidCallback onOpenAccount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final bool dark = ref.watch(darkModeProvider);
-    final int waiting = ref.watch(pendingApprovalsProvider);
-    final bool owner = member.role == BusinessRole.owner;
     final double cartCount = ref
         .watch(saleBasketProvider)
         .fold<double>(
@@ -59,8 +50,6 @@ class TopBar extends ConsumerWidget {
     final String cartLabel = hasCart
         ? 'Cart, ${formatQty(cartCount)} ${cartCount == 1 ? 'item' : 'items'}'
         : 'Cart, empty';
-
-    void toggleTheme() => ref.read(darkModeProvider.notifier).toggle();
 
     return Container(
       color: scheme.background,
@@ -85,28 +74,14 @@ class TopBar extends ConsumerWidget {
           _IconAction(
             label: cartLabel,
             icon: LucideIcons.shoppingCart,
-            onPressed: () => context.go(AppPath.cart),
+            onPressed: onOpenCart,
             badgeText: hasCart
                 ? (cartCount > 99 ? '99+' : formatQty(cartCount))
                 : null,
           ),
-          _IconAction(
-            label: dark ? 'Switch to light theme' : 'Switch to dark theme',
-            icon: dark ? LucideIcons.sun : LucideIcons.moon,
-            onPressed: toggleTheme,
-          ),
-          if (owner)
-            _IconAction(
-              label: waiting == 1
-                  ? 'Approvals, 1 waiting'
-                  : 'Approvals, $waiting waiting',
-              icon: LucideIcons.bell,
-              onPressed: onOpenApprovals,
-              badge: waiting,
-            ),
           const SizedBox(width: Space.xs),
           AppPressable(
-            onTap: () => showAccountDialog(context),
+            onTap: onOpenAccount,
             label: 'Account, ${session.fullName}',
             excludeSemantics: true,
             builder: (BuildContext context, PressableState state) {
@@ -142,17 +117,12 @@ class _IconAction extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
-    this.badge = 0,
     this.badgeText,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
-
-  /// A count worth interrupting for: approvals waiting. Drawn as a small ink
-  /// pill rather than a red dot, because nothing here has failed.
-  final int badge;
 
   /// An already-formatted badge, for a count that may be fractional or capped.
   final String? badgeText;
@@ -161,8 +131,7 @@ class _IconAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final String? shownBadge =
-        badgeText ?? (badge > 0 ? (badge > 9 ? '9+' : '$badge') : null);
+    final String? shownBadge = badgeText;
 
     return AppPressable(
       onTap: onPressed,
@@ -199,29 +168,7 @@ class _IconAction extends StatelessWidget {
                 Positioned(
                   top: -7,
                   right: -9,
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 17),
-                    height: 17,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      color: scheme.primary,
-                      shape: AppTheme.squircle(
-                        radius: BorderRadius.circular(999),
-                        color: scheme.background,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Text(
-                      shownBadge,
-                      style: theme.tiny.copyWith(
-                        fontSize: 9.5,
-                        height: 1,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.primaryForeground,
-                      ),
-                    ),
-                  ),
+                  child: CountBadge(text: shownBadge),
                 ),
             ],
           ),

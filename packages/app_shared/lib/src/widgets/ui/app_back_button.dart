@@ -46,8 +46,8 @@ class AppBackButton extends StatelessWidget {
 ///
 /// This always navigates rather than popping. Popping would be wrong twice
 /// over: a page reached with `go` is not on the navigator's stack at all, and
-/// where it is on the stack it is the *tab* below it (`/sales` under a bill),
-/// which is not where the reader came from.
+/// where it is on the stack it is the *tab* below it (`/reports` under a
+/// history or bill), which is not where the reader came from.
 void goBack(BuildContext context) {
   final GoRouter? router = GoRouter.maybeOf(context);
   if (router == null) {

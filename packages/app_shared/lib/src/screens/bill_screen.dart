@@ -31,8 +31,8 @@ class BillScreen extends ConsumerStatefulWidget {
 
   final String saleId;
 
-  /// The page Back names: history normally, Sales when just recorded at the
-  /// till.
+  /// The page Back names: history normally, Cart when just recorded at the
+  /// cart page.
   final String backLabel;
 
   @override

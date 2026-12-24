@@ -408,7 +408,7 @@ final FutureProvider<List<PriceChange>> priceChangesProvider =
           );
     });
 
-/// Recent sales by the signed-in person, for the sales screen.
+/// Recent sales by the signed-in person, for the dashboard.
 final FutureProvider<List<Map<String, dynamic>>> mySalesProvider =
     FutureProvider<List<Map<String, dynamic>>>((Ref ref) async {
       final String? businessId = ref.watch(businessIdProvider);

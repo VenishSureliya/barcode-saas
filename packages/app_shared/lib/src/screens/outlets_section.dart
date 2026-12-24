@@ -17,16 +17,14 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/field_semantics.dart';
-import '../widgets/ui/page_action.dart';
-import '../widgets/ui/page_scaffold.dart';
 
-/// The shops in one business.
+/// The shops section of Manage.
 ///
 /// A business has one catalogue and one set of prices; an outlet is where the
 /// stock and the takings are. Opening, renaming and closing a shop is an owner's
 /// work, and so is moving stock between two of them.
-class OutletsScreen extends ConsumerWidget {
-  const OutletsScreen({required this.role, super.key});
+class OutletsSection extends ConsumerWidget {
+  const OutletsSection({required this.role, super.key});
 
   final BusinessRole role;
 
@@ -35,47 +33,32 @@ class OutletsScreen extends ConsumerWidget {
     final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
     final bool owner = role == BusinessRole.owner;
 
-    return PageScaffold(
-      onRefresh: () => reloadBusiness(ref, <PageRead>[
-        () => ref.read(outletsProvider.future),
-        () => ref.read(stockLevelsProvider.future),
-      ]),
-      actions: <Widget>[
-        if (owner)
-          PageAction(
-            label: 'Add outlet',
-            icon: LucideIcons.plus,
-            primary: true,
-            onPressed: () => _openOutletForm(context),
-          ),
-      ],
-      children: <Widget>[
-        AsyncContent<List<Outlet>>(
-          value: outlets,
-          height: 260,
-          loading: 'Reading your outlets',
-          onRetry: () => ref.invalidate(outletsProvider),
-          builder: (List<Outlet> all) {
-            if (all.isEmpty) {
-              return const EmptyState(
-                title: 'No outlets yet',
-                body: 'Open the first shop in this business.',
-                icon: LucideIcons.store,
-              );
-            }
-            return _OutletList(outlets: all, owner: owner);
-          },
-        ),
-      ],
+    return AsyncContent<List<Outlet>>(
+      value: outlets,
+      height: 260,
+      loading: 'Reading your outlets',
+      onRetry: () => ref.invalidate(outletsProvider),
+      builder: (List<Outlet> all) {
+        if (all.isEmpty) {
+          return const EmptyState(
+            title: 'No outlets yet',
+            body: 'Open the first shop in this business.',
+            icon: LucideIcons.store,
+          );
+        }
+        return _OutletList(outlets: all, owner: owner);
+      },
     );
   }
+}
 
-  Future<void> _openOutletForm(BuildContext context, [Outlet? outlet]) {
-    return showAppDialog<void>(
-      context: context,
-      builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
-    );
-  }
+/// Opens the form that creates or edits an outlet. Shared by the Manage page's
+/// Add outlet action and the row controls.
+Future<void> openOutletForm(BuildContext context, [Outlet? outlet]) {
+  return showAppDialog<void>(
+    context: context,
+    builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
+  );
 }
 
 class _OutletList extends ConsumerWidget {
@@ -300,12 +283,8 @@ class _OutletList extends ConsumerWidget {
     ];
   }
 
-  Future<void> _openForm(BuildContext context, Outlet outlet) {
-    return showAppDialog<void>(
-      context: context,
-      builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
-    );
-  }
+  Future<void> _openForm(BuildContext context, Outlet outlet) =>
+      openOutletForm(context, outlet);
 
   Future<void> _openTransfer(BuildContext context, Outlet from) {
     return showAppDialog<void>(

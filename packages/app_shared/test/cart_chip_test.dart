@@ -121,7 +121,9 @@ void main() {
     );
     expect(find.text('View cart'), findsNothing);
     expect(find.text('In cart'), findsNothing);
-    expect(find.byType(ProductSearch), findsNothing);
+    // The cart page now carries the same product search as the home page.
+    expect(find.byType(ProductSearch), findsOneWidget);
+    expect(find.text('Search products to sell'), findsOneWidget);
     expect(
       tester
           .widgetList<ShadInput>(find.byType(ShadInput))

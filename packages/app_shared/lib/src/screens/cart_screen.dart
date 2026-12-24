@@ -14,6 +14,7 @@ import '../providers/sale_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
+import '../widgets/dashboard/product_search.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
@@ -24,12 +25,14 @@ import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_scaffold.dart';
 
-/// The cart and checkout page: the outlet, the basket and Record sale.
+/// The single sell-and-checkout page: product search, the outlet, the basket
+/// and Record sale.
 ///
-/// Products are added from the Sales search, home search, product pages and
-/// scans; this page is where the sale is finished. Keeping the basket here lets
-/// the Sales page stay a search-and-recent-sales screen without a long list
-/// pushing the checkout controls down.
+/// The same home-page search bar sits above the checkout, so another product
+/// can be found and added without leaving the cart. The results take over the
+/// area below the bar while typing, and clearing the query brings the basket
+/// back. Home search, product pages, global scan and this page all fill the
+/// same shared basket.
 class CartScreen extends ConsumerStatefulWidget {
   const CartScreen({super.key});
 
@@ -256,8 +259,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       tone: AppToastTone.success,
     );
     // The bill is the next thing the counter needs: open it directly so the
-    // receipt PDF is one tap away, with Back returning to Sales.
-    context.go(AppPath.bill(saleId), extra: AppPath.sales);
+    // receipt PDF is one tap away, with Back returning to the cart.
+    context.go(AppPath.bill(saleId), extra: AppPath.cart);
   }
 
   @override
@@ -272,79 +275,86 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
 
     return PageScaffold(
-      leading: const AppBackButton(label: 'Sales'),
+      leading: const AppBackButton(),
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(outletsProvider.future),
         () => ref.read(productsProvider.future),
         () => ref.read(stockLevelsProvider.future),
       ]),
       children: <Widget>[
-        AsyncContent<List<Outlet>>(
-          value: outlets,
-          height: 96,
-          loading: 'Opening the till',
-          onRetry: () => ref.invalidate(outletsProvider),
-          builder: (List<Outlet> all) {
-            final List<Outlet> open = all
-                .where((Outlet outlet) => outlet.active)
-                .toList();
-            if (open.isEmpty) {
-              return const EmptyState(
-                title: 'No open outlet',
-                body: 'An owner has to open an outlet before anything can be sold.',
-                icon: LucideIcons.store,
-              );
-            }
-            final Outlet chosen = _chosen(open, selectedOutletId);
-            final bool shelfKnown = stock.hasValue;
-            final Map<String, double> onHand = <String, double>{
-              for (final StockLevel level
-                  in stock.value ?? const <StockLevel>[])
-                if (level.outletId == chosen.id) level.productId: level.qty,
-            };
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text('Selling from', style: ShadTheme.of(context).eyebrow),
-                const SizedBox(height: Space.sm),
-                ChoiceChips<Outlet>(
-                  values: open,
-                  selected: chosen,
-                  labelOf: (Outlet outlet) => outlet.name,
-                  onChoose: (Outlet outlet) => ref
-                      .read(selectedSaleOutletProvider.notifier)
-                      .choose(outlet.id),
+        ProductSearch(
+          productBackPath: AppPath.cart,
+          notice: _unknown == null
+              ? null
+              : _UnknownCodeNotice(
+                  code: _unknown!,
+                  onAdd: () => context.go(
+                    AppPath.newProduct,
+                    // Back returns to the cart the counter was working on.
+                    extra: AppPath.cart,
+                  ),
                 ),
-                if (_unknown case final String code) ...<Widget>[
-                  const SizedBox(height: Space.md),
-                  _UnknownCodeNotice(
-                    code: code,
-                    onAdd: () => context.go(
-                      AppPath.newProduct,
-                      // Back returns to the cart the counter was working on.
-                      extra: AppPath.cart,
-                    ),
+          onQueryChanged: (_) {
+            if (_unknown != null) setState(() => _unknown = null);
+          },
+          child: AsyncContent<List<Outlet>>(
+            value: outlets,
+            height: 96,
+            loading: 'Opening the till',
+            onRetry: () => ref.invalidate(outletsProvider),
+            builder: (List<Outlet> all) {
+              final List<Outlet> open = all
+                  .where((Outlet outlet) => outlet.active)
+                  .toList();
+              if (open.isEmpty) {
+                return const EmptyState(
+                  title: 'No open outlet',
+                  body:
+                      'An owner has to open an outlet before anything can be '
+                      'sold.',
+                  icon: LucideIcons.store,
+                );
+              }
+              final Outlet chosen = _chosen(open, selectedOutletId);
+              final bool shelfKnown = stock.hasValue;
+              final Map<String, double> onHand = <String, double>{
+                for (final StockLevel level
+                    in stock.value ?? const <StockLevel>[])
+                  if (level.outletId == chosen.id) level.productId: level.qty,
+              };
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Selling from', style: ShadTheme.of(context).eyebrow),
+                  const SizedBox(height: Space.sm),
+                  ChoiceChips<Outlet>(
+                    values: open,
+                    selected: chosen,
+                    labelOf: (Outlet outlet) => outlet.name,
+                    onChoose: (Outlet outlet) => ref
+                        .read(selectedSaleOutletProvider.notifier)
+                        .choose(outlet.id),
+                  ),
+                  const SizedBox(height: Space.lg),
+                  _Basket(
+                    lines: basketLines,
+                    totalPaise: totalPaise,
+                    busy: _busy,
+                    onHand: onHand,
+                    shelfKnown: shelfKnown,
+                    onRemove: (SaleBasketLine line) => ref
+                        .read(saleBasketProvider.notifier)
+                        .remove(line.product.id),
+                    onQuantity: (SaleBasketLine line, double quantity) => ref
+                        .read(saleBasketProvider.notifier)
+                        .setQuantity(line.product.id, quantity),
+                    onRecord: () => _record(chosen),
                   ),
                 ],
-                const SizedBox(height: Space.lg),
-                _Basket(
-                  lines: basketLines,
-                  totalPaise: totalPaise,
-                  busy: _busy,
-                  onHand: onHand,
-                  shelfKnown: shelfKnown,
-                  onRemove: (SaleBasketLine line) => ref
-                      .read(saleBasketProvider.notifier)
-                      .remove(line.product.id),
-                  onQuantity: (SaleBasketLine line, double quantity) => ref
-                      .read(saleBasketProvider.notifier)
-                      .setQuantity(line.product.id, quantity),
-                  onRecord: () => _record(chosen),
-                ),
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
       ],
     );
@@ -443,7 +453,7 @@ class _Basket extends StatelessWidget {
           if (lines.isEmpty)
             const EmptyState(
               title: 'Nothing in the basket',
-              body: 'Search products from Sales to add them, then record the sale.',
+              body: 'Search products above to add them, then record the sale.',
               icon: LucideIcons.shoppingCart,
             )
           else ...<Widget>[

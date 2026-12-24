@@ -29,6 +29,7 @@ import 'src/providers/app_providers.dart';
 import 'src/tenancy/tenancy_providers.dart';
 import 'src/tenancy/tenancy_repository.dart';
 import 'src/theme/app_theme.dart';
+import 'src/update/update_service.dart';
 
 const String demoBusinessId = '00000000-0000-0000-0000-0000000000b1';
 const String demoOtherBusinessId = '00000000-0000-0000-0000-0000000000b2';
@@ -515,6 +516,7 @@ Widget signedInApp(
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
   List<Map<String, dynamic>>? mySales,
+  UpdateStatus? updateStatus,
 }) => _signedInScope(
   home,
   session: session,
@@ -537,6 +539,7 @@ Widget signedInApp(
   priceChanges: priceChanges,
   outletSnapshots: outletSnapshots,
   mySales: mySales,
+  updateStatus: updateStatus,
 );
 
 /// A page mounted at its real address inside the app's real router.
@@ -617,8 +620,13 @@ Widget _signedInScope(
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
   List<Map<String, dynamic>>? mySales,
+  UpdateStatus? updateStatus,
 }) => ProviderScope(
   overrides: [
+    if (updateStatus != null)
+      updateStatusProvider.overrideWith(
+        () => _FixedUpdateController(updateStatus),
+      ),
     accountProvider.overrideWith(
       (Ref ref) =>
           Stream<Account?>.value(Account(id: session.account.id, email: email)),
@@ -661,6 +669,17 @@ Widget _signedInScope(
   ],
   child: body,
 );
+
+/// A console address that was opened before the app started, the way the web
+/// entry point seeds `#console` from the URL.
+class _FixedUpdateController extends UpdateController {
+  _FixedUpdateController(this.fixed);
+
+  final UpdateStatus fixed;
+
+  @override
+  UpdateStatus build() => fixed;
+}
 
 /// A console address that was opened before the app started, the way the web
 /// entry point seeds `#console` from the URL.

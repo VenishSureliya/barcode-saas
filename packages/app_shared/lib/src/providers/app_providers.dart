@@ -10,6 +10,8 @@ class DarkModeNotifier extends Notifier<bool> {
   @override
   bool build() => false;
 
+  void set(bool dark) => state = dark;
+
   void toggle() => state = !state;
 }
 
@@ -38,7 +40,7 @@ class SaleScanIntent {
   final String value;
 }
 
-/// Scans taken from the bottom bar before Sales has had a chance to read them.
+/// Scans taken from the bottom bar before Cart has had a chance to read them.
 ///
 /// The queue lives outside the screens so the central scan action works from
 /// anywhere in the app: it offers the code, the shell opens the till, and the

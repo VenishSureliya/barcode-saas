@@ -81,14 +81,15 @@ void main() {
 
     for (final String label in <String>[
       'Dashboard',
-      'Sales',
       'Inventory',
       'Reports',
-      'Team',
-      'Outlets',
+      'Manage',
       'Scan',
     ]) {
       expect(_inBar(label), findsOneWidget, reason: label);
+    }
+    for (final String label in <String>['Sales', 'Team', 'Outlets']) {
+      expect(_inBar(label), findsNothing, reason: label);
     }
 
     final Rect bar = tester.getRect(find.byType(BottomBar));
@@ -97,10 +98,11 @@ void main() {
     expect(scan.width, greaterThanOrEqualTo(48));
     expect(scan.height, greaterThanOrEqualTo(48));
 
-    // The destinations keep their order around the middle action: Dashboard,
-    // Sales and Inventory lead it; Reports, Team and Outlets follow it.
+    // The destinations keep their order around the middle action: Dashboard
+    // and Inventory lead it; Reports and Manage follow it.
     expect(tester.getCenter(_inBar('Inventory')).dx, lessThan(scan.center.dx));
     expect(tester.getCenter(_inBar('Reports')).dx, greaterThan(scan.center.dx));
+    expect(tester.getCenter(_inBar('Manage')).dx, greaterThan(scan.center.dx));
 
     // The centre action is the filled brand control, not another muted tab.
     final ShadColorScheme scheme = AppTheme.light().colorScheme;
@@ -118,7 +120,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('an employee keeps four destinations around the scan action', (
+  testWidgets('an employee keeps three destinations around the scan action', (
     WidgetTester tester,
   ) async {
     _phone(tester);
@@ -126,8 +128,11 @@ void main() {
     await tester.pumpWidget(_shell(session: _employee).app);
     await tester.pumpAndSettle();
 
+    expect(_inBar('Manage'), findsNothing);
     expect(_inBar('Team'), findsNothing);
     expect(_inBar('Outlets'), findsNothing);
+    expect(_inBar('Sales'), findsNothing);
+    expect(_inBar('Dashboard'), findsOneWidget);
     expect(_inBar('Inventory'), findsOneWidget);
     expect(_inBar('Reports'), findsOneWidget);
     expect(_inBar('Scan'), findsOneWidget);
@@ -154,7 +159,7 @@ void main() {
     expect(_scanAction, findsOneWidget);
   });
 
-  testWidgets('a 320 px owner phone folds the tail destinations into More', (
+  testWidgets('a 320 px owner phone keeps all four destinations without More', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -166,29 +171,22 @@ void main() {
     await tester.pumpWidget(shell.app);
     await tester.pumpAndSettle();
 
+    expect(tester.takeException(), isNull);
     expect(_inBar('Dashboard'), findsOneWidget);
-    expect(_inBar('Sales'), findsOneWidget);
     expect(_inBar('Inventory'), findsOneWidget);
+    expect(_inBar('Reports'), findsOneWidget);
+    expect(_inBar('Manage'), findsOneWidget);
     expect(_inBar('Scan'), findsOneWidget);
-    expect(_inBar('More'), findsOneWidget);
-    expect(_inBar('Reports'), findsNothing);
-    expect(_inBar('Team'), findsNothing);
-    expect(_inBar('Outlets'), findsNothing);
+    expect(_inBar('More'), findsNothing);
 
-    await tester.tap(_inBar('More'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('More destinations'), findsOneWidget);
-    expect(find.text('Reports'), findsOneWidget);
-
-    await tester.tap(find.text('Team'));
+    await tester.tap(_inBar('Manage'));
     await tester.pumpAndSettle();
 
     expect(
       shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.team,
+      AppPath.manage,
     );
-    expect(find.text('More destinations'), findsNothing);
+    expect(find.text('Shops in this business'), findsOneWidget);
   });
 
   testWidgets(
@@ -223,14 +221,11 @@ void main() {
     },
   );
 
-  testWidgets('scanning again from the sale tab increments the same line', (
+  testWidgets('scanning again from the cart increments the same line', (
     WidgetTester tester,
   ) async {
     _phone(tester);
-    final _Shell shell = _shell(
-      at: AppPath.sales,
-      scannedCode: '8901234567891',
-    );
+    final _Shell shell = _shell(at: AppPath.cart, scannedCode: '8901234567891');
 
     await tester.pumpWidget(shell.app);
     await tester.pumpAndSettle();

@@ -831,6 +831,28 @@ reduced-motion refresh settle.
 slide-to-confirm cancel and remove flow, resetting on basket changes, opening
 the Cart page, lifting above an open keyboard and 200 % text on a 320 px phone.
 
+### One Cart page, Manage and Account pages - `feat/shell-restructure`
+
+- **Cart replaces Sales.** The Sales page and Sales tab are gone. `/cart` is
+  the single sell-and-checkout page with the shared home-page `ProductSearch`
+  above the outlet choice and basket; old sales links redirect there. Sales
+  history stays under Reports.
+- **Manage merges Team and Outlets.** One owner-only page holds approvals,
+  people, keys and outlets (with Add outlet at the top), and `/team` +
+  `/outlets` redirect there. Pending approvals/requests show as a count chip on
+  the Manage icon in the rail and phone bar; the top-bar bell is removed.
+- **Account is a full page.** The account button and rail account row open
+  `/account` instead of a dialog. It carries linked accounts and switching,
+  add account, sign out, Light/Dark appearance moved from the top bar, and the
+  update card when available. Onboarding/console open the same page.
+- **Quieter top bar.** Only title, cart count and account remain; theme and bell
+  shortcuts are gone.
+
+`routing_test.dart`, `bottom_bar_test.dart`, `shell_test.dart`,
+`accounts_test.dart`, `sales_test.dart`, `bills_test.dart`, `squircle_test.dart`
+and `team_screen_test.dart` cover the new navigation, redirects, Manage merge,
+account page, cart search, approve-chip badge and theme control.
+
 ### I10 — A line that is not in the catalogue · `feat/ad-hoc-line`
 
 The reference's best product decision: a counter must be able to sell something

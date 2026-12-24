@@ -26,7 +26,10 @@ const double _removeSlotWidth = 108;
 /// place to reveal a Remove confirmation in the same chip, and confirming
 /// clears the current sale. Tapping X again cancels.
 class CartChip extends ConsumerStatefulWidget {
-  const CartChip({super.key});
+  const CartChip({this.onOpenCart, super.key});
+
+  /// Opens the Cart page with the current page as its Back hint.
+  final VoidCallback? onOpenCart;
 
   @override
   ConsumerState<CartChip> createState() => _CartChipState();
@@ -85,7 +88,12 @@ class _CartChipState extends ConsumerState<CartChip> {
 
     void openCart() {
       _resetConfirmation();
-      context.go(AppPath.cart);
+      final VoidCallback? open = widget.onOpenCart;
+      if (open != null) {
+        open();
+      } else {
+        context.go(AppPath.cart);
+      }
     }
 
     void remove() {

@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// One product in the sale being built, and how many of it.
 ///
-/// The basket lives outside the Sales screen so the home-page search and a
+/// The basket lives outside the Cart screen so the home-page search and a
 /// product page can add to the same sale. The product is kept as a snapshot,
 /// as a recorded line is: a catalogue edit is not a silent repricing of a
 /// basket the counter has already read out.

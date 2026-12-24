@@ -47,6 +47,12 @@ class ReportsScreen extends ConsumerWidget {
       ]),
       actions: <Widget>[
         PageAction(
+          label: 'Sales history',
+          icon: LucideIcons.receipt,
+          onPressed: () =>
+              context.go(AppPath.salesHistory, extra: AppPath.reports),
+        ),
+        PageAction(
           label: 'Stock ledger',
           icon: LucideIcons.clipboardList,
           onPressed: () =>

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../auth/account_dialog.dart';
+import '../auth/account_screen.dart';
 import '../auth/session.dart';
 import '../feedback.dart';
 import '../providers/app_providers.dart';
@@ -100,7 +100,7 @@ class _DeveloperConsoleScreenState
                     onChoose: (bool directory) =>
                         setState(() => _directory = directory),
                     onClose: hasBusiness ? _close : null,
-                    onAccounts: () => showAccountDialog(context),
+                    onAccounts: () => openAccountPage(context),
                   ),
                   Container(height: 1, color: theme.colorScheme.border),
                   Expanded(child: page),
@@ -116,7 +116,7 @@ class _DeveloperConsoleScreenState
                   onChoose: (bool directory) =>
                       setState(() => _directory = directory),
                   onClose: hasBusiness ? _close : null,
-                  onAccounts: () => showAccountDialog(context),
+                  onAccounts: () => openAccountPage(context),
                   session: widget.session,
                 ),
                 Container(width: 1, color: theme.colorScheme.border),

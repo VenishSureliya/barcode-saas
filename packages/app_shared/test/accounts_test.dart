@@ -1,6 +1,8 @@
+import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -105,6 +107,58 @@ void main() {
 
     expect(find.text('Add an account'), findsNothing);
     expect(find.text('Needs restocking'), findsOneWidget);
+  });
+
+  testWidgets('the account page hosts appearance and app updates', (
+    WidgetTester tester,
+  ) async {
+    const UpdateManifest manifest = UpdateManifest(
+      versionName: '0.5.0',
+      versionCode: 30,
+      apkUrl: 'https://example.com/stockly.apk',
+      sha256:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      notes: 'Manage is one page',
+      sizeBytes: 17720902,
+    );
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      signedInApp(
+        _app(),
+        updateStatus: const UpdateStatus(
+          phase: UpdatePhase.available,
+          current: InstalledVersion(name: '0.4.9', code: 27),
+          manifest: manifest,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Account, ')).first);
+    await tester.pumpAndSettle();
+    handle.dispose();
+
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('App update'), findsOneWidget);
+    expect(find.textContaining('Version 0.5.0+30'), findsOneWidget);
+    expect(find.text('Download and install'), findsOneWidget);
+
+    final BuildContext page = tester.element(find.text('Appearance'));
+    expect(ProviderScope.containerOf(page).read(darkModeProvider), isFalse);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(
+      ProviderScope.containerOf(tester.element(find.text('Appearance')))
+          .read(darkModeProvider),
+      isTrue,
+    );
+    // The top bar no longer has the theme shortcut.
+    expect(find.byIcon(LucideIcons.moon), findsNothing);
+    expect(find.byIcon(LucideIcons.sun), findsNothing);
   });
 
   testWidgets('a non-developer has no way into the console', (

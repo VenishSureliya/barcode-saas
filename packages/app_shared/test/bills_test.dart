@@ -113,15 +113,15 @@ void main() {
     expect(find.text('₹2,750'), findsOneWidget);
   });
 
-  testWidgets('the sales page opens the full history', (
+  testWidgets('Reports opens the full sales history', (
     WidgetTester tester,
   ) async {
     _sized(tester, const Size(1200, 3000));
 
-    await tester.pumpWidget(_routed(AppPath.sales));
+    await tester.pumpWidget(_routed(AppPath.reports));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('All sales'));
+    await tester.tap(find.text('Sales history'));
     await tester.pumpAndSettle();
 
     // The history page is open: its period chips and its list are here.

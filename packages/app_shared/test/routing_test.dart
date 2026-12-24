@@ -186,11 +186,11 @@ void main() {
     WidgetTester tester,
   ) async {
     _wide(tester);
-    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.sales);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.reports);
     await tester.pumpWidget(shell.app);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('All sales'));
+    await tester.tap(find.text('Sales history').first);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Main Road').first);
@@ -198,7 +198,7 @@ void main() {
 
     final String billPath =
         shell.router.routerDelegate.currentConfiguration.uri.path;
-    expect(billPath, startsWith('${AppPath.sales}/bill/'));
+    expect(billPath, startsWith('/sales/bill/'));
 
     await tester.tap(find.text('Sales history'));
     await tester.pumpAndSettle();
@@ -252,12 +252,12 @@ void main() {
     expect(find.text('Outlets this month'), findsOneWidget);
   });
 
-  testWidgets('an employee cannot reach a page by typing its address', (
+  testWidgets('an employee cannot reach Manage by typing its address', (
     WidgetTester tester,
   ) async {
     _wide(tester);
     final ({GoRouter router, Widget app}) shell = _shell(
-      at: AppPath.team,
+      at: AppPath.manage,
       session: _employee,
     );
     await tester.pumpWidget(shell.app);
@@ -269,15 +269,41 @@ void main() {
     );
   });
 
+  testWidgets('old sales, team and outlet links land on their replacements', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    for (final (String from, String to) in <(String, String)>[
+      ('/sales', AppPath.cart),
+      ('/sales/cart', AppPath.cart),
+      ('/team', AppPath.manage),
+      ('/outlets', AppPath.manage),
+    ]) {
+      final ({GoRouter router, Widget app}) shell = _shell(at: from);
+      await tester.pumpWidget(shell.app);
+      await tester.pumpAndSettle();
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        to,
+        reason: from,
+      );
+    }
+  });
+
   test('a page belongs to the tab it was opened from', () {
     expect(AppPath.sectionOf(AppPath.inventory), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.product('p2')), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.editProduct('p2')), NavSection.inventory);
-    expect(AppPath.sectionOf(AppPath.bill('s1')), NavSection.sales);
-    expect(AppPath.sectionOf(AppPath.cart), NavSection.sales);
+    expect(AppPath.sectionOf(AppPath.manage), NavSection.manage);
+    expect(AppPath.sectionOf(AppPath.reports), NavSection.reports);
     expect(AppPath.sectionOf(AppPath.restock), NavSection.dashboard);
+    // Cart, Account, history and bills are frame-control pages, not tabs.
+    expect(AppPath.sectionOf(AppPath.cart), isNull);
+    expect(AppPath.sectionOf(AppPath.account), isNull);
+    expect(AppPath.sectionOf(AppPath.bill('s1')), isNull);
+    expect(AppPath.sectionOf(AppPath.salesHistory), isNull);
     // A sibling path is not the tab: `/inventory-report` is not Inventory.
-    expect(AppPath.sectionOf('/inventory-report'), isNot(NavSection.inventory));
+    expect(AppPath.sectionOf('/inventory-report'), isNull);
   });
 
   test('back goes up one address, unless the opener says otherwise', () {
@@ -287,16 +313,16 @@ void main() {
     expect(AppPath.parentOf(AppPath.editProduct('p2')), AppPath.product('p2'));
     expect(AppPath.parentOf(AppPath.productStock('p2')), AppPath.product('p2'));
     expect(AppPath.parentOf(AppPath.bill('s1')), AppPath.salesHistory);
-    expect(AppPath.parentOf(AppPath.cart), AppPath.sales);
+    expect(AppPath.parentOf(AppPath.cart), AppPath.dashboard);
+    expect(AppPath.parentOf(AppPath.account), AppPath.dashboard);
+    expect(AppPath.parentOf(AppPath.manage), AppPath.dashboard);
+    expect(AppPath.parentOf(AppPath.salesHistory), AppPath.reports);
     expect(AppPath.parentOf(AppPath.restock), AppPath.dashboard);
     expect(AppPath.parentOf(AppPath.inventory), AppPath.dashboard);
 
-    // The till opened the bill, so back returns there rather than to a history
+    // The cart opened the bill, so back returns there rather than to a history
     // the cashier never saw.
-    expect(
-      AppPath.backTarget(AppPath.bill('s1'), AppPath.sales),
-      AppPath.sales,
-    );
+    expect(AppPath.backTarget(AppPath.bill('s1'), AppPath.cart), AppPath.cart);
     // A refresh drops the hint, and the address alone still has an answer.
     expect(AppPath.backTarget(AppPath.bill('s1'), null), AppPath.salesHistory);
     // A hint has to be an address, not whatever was in `extra`.
@@ -306,11 +332,9 @@ void main() {
   test('every page names itself in the bar', () {
     // A tab says its own name.
     expect(AppPath.titleOf(AppPath.dashboard), 'Dashboard');
-    expect(AppPath.titleOf(AppPath.sales), 'Sales');
     expect(AppPath.titleOf(AppPath.inventory), 'Inventory');
     expect(AppPath.titleOf(AppPath.reports), 'Reports');
-    expect(AppPath.titleOf(AppPath.team), 'Team');
-    expect(AppPath.titleOf(AppPath.outlets), 'Outlets');
+    expect(AppPath.titleOf(AppPath.manage), 'Manage');
 
     // A page inside a tab says the kind of page it is; the record it shows is
     // printed on the page itself.
@@ -319,6 +343,7 @@ void main() {
     expect(AppPath.titleOf(AppPath.productStock('p2')), 'Stock');
     expect(AppPath.titleOf(AppPath.bill('s1')), 'Bill');
     expect(AppPath.titleOf(AppPath.cart), 'Cart');
+    expect(AppPath.titleOf(AppPath.account), 'Account');
     expect(AppPath.titleOf(AppPath.salesHistory), 'Sales history');
     expect(AppPath.titleOf(AppPath.newProduct), 'Add a product');
 

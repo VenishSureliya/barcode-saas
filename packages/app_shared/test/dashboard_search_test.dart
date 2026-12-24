@@ -12,7 +12,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 typedef _Shell = ({GoRouter router, Widget app});
 
 /// The real router inside the real frame, so the dashboard search opens the
-/// product page and the bottom bar still leads to Sales.
+/// product page and the cart still leads to the Cart page.
 _Shell _shell() {
   final GoRouter router = buildAppRouter(
     session: demoSession,
@@ -216,7 +216,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('search, add and adjust a product, then record it in Sales', (
+  testWidgets('search, add and adjust a product, then open the cart', (
     WidgetTester tester,
   ) async {
     _phone(tester);
@@ -247,7 +247,7 @@ void main() {
       shell.router.routerDelegate.currentConfiguration.uri.path,
       AppPath.cart,
     );
-    // The same basket the product page filled is now the cart's basket.
+    // The same basket the product page filled is now on the Cart page.
     expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
     expect(
       tester
@@ -257,6 +257,8 @@ void main() {
           ?.text,
       '2',
     );
+    // The Cart page carries the same product search for adding another item.
+    expect(find.text('Search products to sell'), findsOneWidget);
 
     semantics.dispose();
   });

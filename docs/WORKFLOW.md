@@ -22,14 +22,18 @@ The two questions are:
 The sale is happening now. Anything here must be reachable in one tap from the
 main chrome, never buried behind settings, and must never lose the basket.
 
-- **Scan a barcode** — centre button in the phone tab bar; the code lands in the
-  sale basket and Sales opens ready to record.
-- **Search a product from the home page** — the search bar at the top of the
+- **Scan a barcode** - centre button in the phone tab bar; the code lands in
+  the sale basket and the Cart page opens ready to record.
+- **Search a product from the home page** - the search bar at the top of the
   dashboard takes over the page below it while typing (the dashboard content is
   not pushed down); each result adds straight to the cart or opens the product
   page, and the query stays ready for the next product.
-- **The cart is always one tap away** — a cart button in the top bar shows the
-  live item count and opens the sale/checkout page.
+- **The cart is always one tap away** - a cart button in the top bar shows the
+  live item count and opens the Cart page, which carries the same product search
+  as the home page so more items can be added without leaving checkout.
+- **No separate Sales tab** - Cart is the single sell-and-checkout page, reached
+  from the top-bar cart, the floating strip, Scan and product pages; sales
+  history lives under Reports.
 - **The floating cart strip confirms in place** - a full-width strip on the
   phone shows the sale summary, View cart and X; tapping X slides the strip to
   reveal Remove in the same chip, confirming clears the current sale, and the
@@ -57,7 +61,8 @@ modal in the middle of a sale.
 - Catalogue and pricing setup (product form, Margin/Discount pricing, bulk
   price updates and price history).
 - Stock receiving, adjustments, transfers, counts and the stock ledger.
-- Outlets, team, roles, approval queues and business keys.
+- **Manage is one page.** Team, people, keys, approval queues and outlets live
+  together on Manage (owner-only) instead of separate Team and Outlets tabs.
 - Catalogue import, barcode labels and the restock plan.
 - Reports and outlet comparison.
 - **Udhar (credit / khata)** — upcoming feature. Design and accounting belong
@@ -71,8 +76,10 @@ never interrupts the counter or competes with the sale path on the home page.
 Time-sensitive, but not the reason the app exists. Handle it quickly and return
 the person to selling.
 
-- Approvals waiting for an owner.
-- App update available / update prompt.
+- Approvals and requests waiting for an owner - shown as a count chip on the
+  Manage icon; the top-bar bell is gone.
+- App update available / update prompt, and the Account page for linked
+  accounts, appearance and updates.
 - Low-stock warnings, a failed sync or an auth/session error.
 - Switching business or account.
 
@@ -95,23 +102,29 @@ into another box first.
 ## The sale workflow we are building
 
 ```
-Home search ─┐
-Sales search ─┼─▶ Product page ─▶ Add to cart / − + ─┐
-Nav Scan ────┘                                      ├─▶ One sale basket ─▶ Cart page ─▶ Record sale ─▶ Bill + PDF
-Top-bar cart / floating chip ───────────────────────┘
+Home search / Cart search ─▶ Product page ─▶ Add to cart / − + ─┐
+Nav Scan ──────────────────┘                                   ├─▶ One sale basket ─▶ Cart page ─▶ Record sale ─▶ Bill + PDF
+Top-bar cart / floating strip ─────────────────────────────────┘
 ```
 
-- **One way to sell, many ways in.** Scan, home search, Sales search, the
-  top-bar cart and the floating cart chip all work with the same basket. Moving
+- **One way to sell, many ways in.** Scan, home search, Cart search, the
+  top-bar cart and the floating cart strip all work with the same basket. Moving
   between tabs or opening a product page never loses what is already in the
   sale. The floating cart strip spans the phone width and asks for confirmation
   in place before removing the sale; the top bar and Cart page stay available.
-- **Sales stays quick.** Sales shows the shared product search and recent sales
-  with period/outlet filters and sorting; checkout lives on its own Cart page.
+- **Cart is the sell page.** The Cart page carries the shared product search
+  above the outlet choice and basket, so adding another item and checking out
+  happen in one place. There is no separate Sales page or Sales tab; the full
+  sales history is one action from Reports.
+- **Manage runs the shop.** People, keys, outlets and approval queues are one
+  owner-only destination with the waiting count on its nav icon.
+- **Account is a page.** The top-right account button opens a full Account page
+  with linked accounts, Light/Dark appearance and app updates; the top-bar theme
+  and bell shortcuts are gone.
 - **One outlet for the sale.** The chosen outlet is shared with the product page
   so its stock check is the same shelf the till will sell from.
 - **One search rule.** Name and barcode matching live in
-  `productMatchesQuery`, shared by the home search, Sales and Inventory.
+  `productMatchesQuery`, shared by the home search, Cart and Inventory.
 
 ## How we work from here
 
@@ -133,7 +146,7 @@ Top-bar cart / floating chip ─────────────────
 
 | Box | Work |
 |---|---|
-| 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; product page add-to-cart with − / +; top-bar live cart button; full-width floating cart strip with inline remove confirmation; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
-| 2 — Run the shop | Pricing config and bulk prices; stock ledger and transfers; import; labels; restock; reports; Team/Outlets; **Udhar (upcoming, not now)** |
-| 3 — Quick interruptions | Owner approvals; update chip; low-stock/error feedback; account/business switch |
+| 1 — Sell now | Scan to basket; home product search with direct Add and page takeover while searching; Cart page with the same product search above the outlet and basket; product page add-to-cart with − / +; top-bar live cart button; full-width floating cart strip with inline remove confirmation and keyboard lift; shared basket and outlet; Record sale → bill opens with the redesigned receipt PDF one tap away |
+| 2 — Run the shop | Manage (people, keys, approvals, outlets) in one page; pricing config and bulk prices; stock ledger and transfers; import; labels; restock; reports and sales history; **Udhar (upcoming, not now)** |
+| 3 — Quick interruptions | Owner approvals/request chip on Manage; update chip and Account update card; low-stock/error feedback; Account page for linked accounts, appearance and switching |
 | 4 — Later | Exports; advanced settings; remembered filters; launch-screen and motion polish |
