@@ -432,6 +432,10 @@ The workflow fails when `SHOREBIRD_TOKEN` is missing or the key is wrong, becaus
 a patch that silently never uploads is worse than a red build. It also fails if
 the Dart defines differ from the release (`--allow-build-flag-diffs` stays off):
 a patched build must talk to the same Supabase project as the APK around it.
+`shorebird.yaml` lists the generated `NOTICES.Z` licence bundle under
+`assets.ignore`; adding a Dart package changes that file, and a code patch
+should not fail for a notice that ships with the next full release. Other asset
+changes stay guarded and need a release.
 
 Patches are built **only** by this workflow, on the same `ubuntu-latest` image
 that built the release. Android's R8 pass renames classes differently on another

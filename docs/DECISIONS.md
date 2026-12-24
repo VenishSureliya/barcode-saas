@@ -799,10 +799,13 @@ Dart code, with no Android installer and no reinstall. Only a newer `latest.json
 flow, ahead of any patch because a patch cannot carry native changes. Merging
 Dart/UI work to `main` now runs **Patch Android** automatically against the
 release in `apps/mobile/pubspec.yaml`, skipping `Release ` commits whose base APK
-is still being built. `shorebird.yaml` sets `auto_update: false` for future full
-releases so the update card owns the download/restart moment; a patch cannot
-change that config copy, so an older release keeps its automatic background
-check until its next full APK.
+is still being built. The installed releases keep Shorebird's automatic
+background check, so the patch downloads on one launch and applies on the next
+cold start; the update card also reads the patch state through
+`shorebird_code_push`, offering Download update and then Restart app when an
+older release has no automatic check. `shorebird.yaml` ignores the generated
+`NOTICES.Z` asset diff so adding a Dart package does not block a code patch;
+real asset changes still need a full release.
 
 **What would change our mind:** a phone needing a single tap that both downloads
 and reopens the app (which needs a native restart call in a new release), or a
