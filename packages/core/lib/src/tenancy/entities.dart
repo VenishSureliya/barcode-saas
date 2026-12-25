@@ -191,12 +191,47 @@ class PersonSummary {
   int get profitPaise => revenuePaise - cogsPaise;
 }
 
-/// One bar in the revenue chart.
-class TrendPoint {
-  const TrendPoint({required this.weekStart, required this.revenuePaise});
+/// One point in a revenue series: a bucket start, the money taken in it and
+/// how many receipts made it up.
+class SalesPoint {
+  const SalesPoint({
+    required this.at,
+    required this.revenuePaise,
+    this.saleCount = 0,
+  });
 
-  final DateTime weekStart;
+  final DateTime at;
   final int revenuePaise;
+  final int saleCount;
+}
+
+/// One recent sale as the dashboard's sales-activity list reads it.
+class SaleActivity {
+  const SaleActivity({
+    required this.saleId,
+    required this.soldAt,
+    required this.actorName,
+    required this.outletName,
+    required this.totalPaise,
+    required this.items,
+    required this.productNames,
+  });
+
+  final String saleId;
+  final DateTime soldAt;
+  final String actorName;
+  final String outletName;
+  final int totalPaise;
+  final double items;
+  final List<String> productNames;
+
+  /// The product names in a short sentence for the row, e.g. "Solstice Desk
+  /// Lamp and 1 more".
+  String get productSummary {
+    if (productNames.isEmpty) return 'items';
+    if (productNames.length == 1) return productNames.first;
+    return '${productNames.first} +${productNames.length - 1} more';
+  }
 }
 
 /// One product a shop sold, used for the "top five" list.

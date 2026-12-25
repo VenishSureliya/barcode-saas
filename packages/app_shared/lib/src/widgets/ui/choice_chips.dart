@@ -7,12 +7,12 @@ import 'app_pressable.dart';
 
 /// A row of choices where exactly one is current.
 ///
-/// Filters, sorts and pickers use this tab-like control instead of buttons:
-/// the current option is blue with a short underline and the rest are quiet
-/// text. There is no border or fill to mistake them for an action, and every
-/// target stays 48 px tall. The same control is used for a report period, a
-/// ledger direction, an outlet filter and a form choice, so these decisions
-/// look the same everywhere.
+/// The shared segmented control: a quiet track with one filled blue pill for
+/// the current option. It replaced the old underline tabs so the period,
+/// outlet and direction pickers read as one system. A tight parent (a page
+/// column, a card) stretches the up-to-four options evenly across the track;
+/// a loose parent keeps the control as wide as its words. Every option stays a
+/// 48 px target and collapses to an instant swap under reduced motion.
 class ChoiceChips<T> extends StatelessWidget {
   const ChoiceChips({
     required this.values,
@@ -31,26 +31,62 @@ class ChoiceChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: Space.xs,
-      runSpacing: 0,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: <Widget>[
-        for (final T value in values)
-          _FilterTab(
-            label: labelOf(value),
-            selected: value == selected,
-            enabled: enabled,
-            onTap: () => onChoose(value),
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool tight =
+            constraints.hasBoundedWidth &&
+            constraints.minWidth >= constraints.maxWidth - 0.5;
+        final bool fill = tight && values.length <= 4;
+        final List<Widget> segments = <Widget>[
+          for (final T value in values)
+            _Segment(
+              label: labelOf(value),
+              selected: value == selected,
+              enabled: enabled,
+              onTap: () => onChoose(value),
+            ),
+        ];
+
+        final Widget content;
+        if (fill) {
+          content = Row(
+            children: <Widget>[
+              for (int i = 0; i < segments.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 2),
+                Expanded(child: segments[i]),
+              ],
+            ],
+          );
+        } else {
+          content = Wrap(
+            spacing: 2,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: segments,
+          );
+        }
+
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: theme.quiet,
+            shape: AppTheme.squircle(
+              radius: BorderRadius.circular(999),
+              color: theme.colorScheme.border,
+            ),
           ),
-      ],
+          child: Padding(padding: const EdgeInsets.all(3), child: content),
+        );
+      },
     );
   }
 }
 
-/// One option in a filter strip: quiet text, blue underline when chosen.
-class _FilterTab extends StatelessWidget {
-  const _FilterTab({
+/// One option in the segmented track: a quiet word, or the filled brand pill
+/// when chosen.
+class _Segment extends StatelessWidget {
+  const _Segment({
     required this.label,
     required this.selected,
     required this.enabled,
@@ -77,12 +113,14 @@ class _FilterTab extends StatelessWidget {
         final Color foreground = !enabled
             ? scheme.mutedForeground
             : selected
-            ? theme.link
+            ? scheme.primaryForeground
             : state.hovered
             ? theme.fg
             : scheme.mutedForeground;
-        final Color underline = selected
+        final Color fill = selected
             ? scheme.primary
+            : state.hovered && !selected
+            ? scheme.background.withValues(alpha: .72)
             : AppTheme.hidden(scheme.primary);
 
         return AnimatedContainer(
@@ -90,32 +128,22 @@ class _FilterTab extends StatelessWidget {
           curve: Motion.standard,
           constraints: const BoxConstraints(minHeight: AppTheme.controlHeight),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+          padding: const EdgeInsets.symmetric(horizontal: Space.md),
           decoration: ShapeDecoration(
-            color: state.hovered && !selected
-                ? scheme.accent
-                : AppTheme.hidden(scheme.accent),
+            color: fill,
             shape: AppTheme.squircle(
-              radius: BorderRadius.circular(AppTheme.corner),
+              radius: BorderRadius.circular(999),
               color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
               width: 2,
             ),
           ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: underline, width: 2)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.body.copyWith(
-                  color: foreground,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.body.copyWith(
+              color: foreground,
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
             ),
           ),
         );

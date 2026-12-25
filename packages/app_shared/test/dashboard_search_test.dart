@@ -52,7 +52,7 @@ void main() {
     expect(find.byType(ProductSearch), findsOneWidget);
     expect(
       tester.getRect(find.byType(ProductSearch)).top,
-      lessThan(tester.getRect(find.text('Stock on hand · list price')).top),
+      lessThan(tester.getRect(find.text('Total sales')).top),
     );
     expect(find.bySemanticsLabel('Search products to sell'), findsOneWidget);
   });
@@ -72,7 +72,7 @@ void main() {
       expect(_result('Basalt 65% Keyboard'), findsNothing);
       // Searching takes over the page below the bar instead of pushing the
       // dashboard down; the product row offers Add instead of a price.
-      expect(find.text('Stock on hand · list price'), findsNothing);
+      expect(find.text('Total sales'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(ProductSearch),
@@ -142,11 +142,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Stock on hand · list price'), findsNothing);
+    expect(find.text('Total sales'), findsNothing);
 
     await tester.enterText(find.byType(ShadInput).first, '');
     await tester.pumpAndSettle();
-    expect(find.text('Stock on hand · list price'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
   });
 
   testWidgets('search adds to the cart, keeps searching, and updates the bar', (
@@ -160,7 +160,7 @@ void main() {
 
     await tester.enterText(find.byType(ShadInput).first, 'lamp');
     await tester.pumpAndSettle();
-    expect(find.text('Stock on hand · list price'), findsNothing);
+    expect(find.text('Total sales'), findsNothing);
 
     await tester.tap(find.bySemanticsLabel('Add Solstice Desk Lamp to cart'));
     await tester.pumpAndSettle();

@@ -126,20 +126,13 @@ void main() {
     expect(find.text('Copied the list'), findsOneWidget);
   });
 
-  testWidgets('the dashboard opens the planner', (WidgetTester tester) async {
+  testWidgets('Reports opens the restock planner', (WidgetTester tester) async {
     _sized(tester, const Size(1200, 2000));
 
-    await tester.pumpWidget(_routed(AppPath.dashboard));
+    await tester.pumpWidget(_routed(AppPath.reports));
     await tester.pumpAndSettle();
 
-    // The panel is far down a long page. The page itself is the outer scroll
-    // view; a panel may hold one of its own.
-    await tester.scrollUntilVisible(
-      find.text('Plan a restock'),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Plan a restock'));
+    await tester.tap(find.text('Restock plan'));
     await tester.pumpAndSettle();
 
     expect(find.text('The order'), findsOneWidget);

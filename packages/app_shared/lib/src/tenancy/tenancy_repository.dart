@@ -20,28 +20,28 @@ class StockOnHand {
 }
 
 /// Everything the dashboard needs, in one read.
+///
+/// Each period carries its own summary and its own series so the dashboard's
+/// dropdown and chart filters answer immediately from memory instead of going
+/// back to the network for every tap.
 class DashboardData {
   const DashboardData({
     required this.today,
+    required this.week,
     required this.month,
-    required this.trend,
-    required this.outlets,
-    required this.lowStock,
-    required this.activity,
-    required this.pendingApprovals,
-    this.mineToday,
-    this.mineMonth,
+    required this.todaySeries,
+    required this.weekSeries,
+    required this.monthSeries,
+    required this.salesActivity,
   });
 
   final BusinessSummary today;
+  final BusinessSummary week;
   final BusinessSummary month;
-  final PersonSummary? mineToday;
-  final PersonSummary? mineMonth;
-  final List<TrendPoint> trend;
-  final List<OutletSnapshot> outlets;
-  final List<StockOnHand> lowStock;
-  final List<ActivityEvent> activity;
-  final int pendingApprovals;
+  final List<SalesPoint> todaySeries;
+  final List<SalesPoint> weekSeries;
+  final List<SalesPoint> monthSeries;
+  final List<SaleActivity> salesActivity;
 }
 
 /// Every Supabase call that is not authentication.
@@ -360,94 +360,67 @@ class TenancyRepository {
   }) => _guard(() async {
     final DateTime now = DateTime.now();
     final DateTime todayStart = DateTime(now.year, now.month, now.day);
+    final DateTime weekStart = todayStart.subtract(const Duration(days: 6));
     final DateTime monthStart = DateTime(now.year, now.month);
     final DateTime until = now.add(const Duration(seconds: 1));
 
-    // An owner's feed is refused to an employee by the database, so it must not
-    // be part of a `Future.wait` that would then fail as a whole.
-    final bool isOwner = role == BusinessRole.owner;
+    Map<String, Object?> summaryParams(DateTime since) => <String, Object?>{
+      'p_business': businessId,
+      'p_since': since.toUtc().toIso8601String(),
+      'p_until': until.toUtc().toIso8601String(),
+    };
 
-    final List<Future<Object?>> reads = <Future<Object?>>[
-      _client.rpc(
-        'business_summary',
-        params: <String, Object?>{
+    Map<String, Object?> seriesParams(DateTime since, String bucket) =>
+        <String, Object?>{
           'p_business': businessId,
-          'p_since': todayStart.toUtc().toIso8601String(),
+          'p_since': since.toUtc().toIso8601String(),
           'p_until': until.toUtc().toIso8601String(),
-        },
-      ),
-      _client.rpc(
-        'business_summary',
-        params: <String, Object?>{
-          'p_business': businessId,
-          'p_since': monthStart.toUtc().toIso8601String(),
-          'p_until': until.toUtc().toIso8601String(),
-        },
-      ),
-      _client.rpc(
-        'my_sales_summary',
-        params: <String, Object?>{
-          'p_business': businessId,
-          'p_since': todayStart.toUtc().toIso8601String(),
-          'p_until': until.toUtc().toIso8601String(),
-        },
-      ),
-      _client.rpc(
-        'my_sales_summary',
-        params: <String, Object?>{
-          'p_business': businessId,
-          'p_since': monthStart.toUtc().toIso8601String(),
-          'p_until': until.toUtc().toIso8601String(),
-        },
-      ),
-      _client.rpc(
-        'sales_trend',
-        params: <String, Object?>{'p_business': businessId, 'p_weeks': 12},
-      ),
-      _client.rpc(
-        'outlet_comparison',
-        params: <String, Object?>{
-          'p_business': businessId,
-          'p_since': monthStart.toUtc().toIso8601String(),
-          'p_until': until.toUtc().toIso8601String(),
-        },
-      ),
-    ];
+          'p_bucket': bucket,
+        };
 
-    final List<Object?> results = await Future.wait(reads);
+    final List<Object?> results = await Future.wait(<Future<Object?>>[
+      _client.rpc('business_summary', params: summaryParams(todayStart)),
+      _client.rpc('business_summary', params: summaryParams(weekStart)),
+      _client.rpc('business_summary', params: summaryParams(monthStart)),
+      _client.rpc('sales_series', params: seriesParams(todayStart, 'hour')),
+      _client.rpc('sales_series', params: seriesParams(weekStart, 'day')),
+      _client.rpc('sales_series', params: seriesParams(monthStart, 'day')),
+      _client.rpc(
+        'recent_sales',
+        params: <String, Object?>{'p_business': businessId, 'p_limit': 8},
+      ),
+    ]);
 
-    final BusinessSummary today = _summary(_first(results[0]));
-    final BusinessSummary month = _summary(_first(results[1]));
-    final PersonSummary mineToday = _personSummary(_first(results[2]));
-    final PersonSummary mineMonth = _personSummary(_first(results[3]));
-    final List<TrendPoint> trend = _rows(results[4])
+    List<SalesPoint> series(Object? raw) => _rows(raw)
         .map(
-          (Map<String, dynamic> row) => TrendPoint(
-            weekStart: _date(row['week_start']),
+          (Map<String, dynamic> row) => SalesPoint(
+            at: _date(row['bucket_start']),
             revenuePaise: _int(row['revenue_paise']),
+            saleCount: _int(row['sale_count']),
           ),
         )
         .toList();
-    final List<OutletSnapshot> outlets = _rows(results[5])
-        .map(_outletSnapshot)
-        .toList();
-
-    final List<StockOnHand> lowStock = await _lowStock(businessId);
-    final int pending = isOwner ? await _pendingApprovals(businessId) : 0;
-    final List<ActivityEvent> feed = isOwner
-        ? await activity(businessId)
-        : const <ActivityEvent>[];
 
     return DashboardData(
-      today: today,
-      month: month,
-      mineToday: role == BusinessRole.employee ? mineToday : null,
-      mineMonth: role == BusinessRole.employee ? mineMonth : null,
-      trend: trend,
-      outlets: outlets,
-      lowStock: lowStock,
-      activity: feed,
-      pendingApprovals: pending,
+      today: _summary(_first(results[0])),
+      week: _summary(_first(results[1])),
+      month: _summary(_first(results[2])),
+      todaySeries: series(results[3]),
+      weekSeries: series(results[4]),
+      monthSeries: series(results[5]),
+      salesActivity: _rows(results[6])
+          .map(
+            (Map<String, dynamic> row) => SaleActivity(
+              saleId: row['sale_id'] as String,
+              soldAt: _date(row['sold_at']),
+              actorName: row['actor_name'] as String? ?? 'Unknown',
+              outletName: row['outlet_name'] as String? ?? 'Unknown outlet',
+              totalPaise: _int(row['total_paise']),
+              items: _decimal(row['items']),
+              productNames: _textList(row['item_names']),
+            ),
+          )
+          .toList(),
     );
   });
 
@@ -1018,45 +991,6 @@ class TenancyRepository {
 
   // --- internals -------------------------------------------------------------
 
-  Future<List<StockOnHand>> _lowStock(String businessId) async {
-    final List<Product> products = await this.products(businessId);
-    final List<StockLevel> stock = await stockLevels(businessId);
-    final Map<String, double> totals = <String, double>{};
-    for (final StockLevel level in stock) {
-      totals[level.productId] = (totals[level.productId] ?? 0) + level.qty;
-    }
-    final List<StockOnHand> low =
-        products
-            .where((Product product) => product.active)
-            .map(
-              (Product product) =>
-                  StockOnHand(product: product, qty: totals[product.id] ?? 0),
-            )
-            .where(
-              (StockOnHand item) => isLowStock(
-                onHand: item.qty,
-                reorderPoint: item.product.reorderPoint,
-              ),
-            )
-            .toList()
-          ..sort((StockOnHand a, StockOnHand b) => a.qty.compareTo(b.qty));
-    return low.take(6).toList();
-  }
-
-  Future<int> _pendingApprovals(String businessId) async {
-    final List<Map<String, dynamic>> joins = await _client
-        .from('join_requests')
-        .select('id')
-        .eq('business_id', businessId)
-        .eq('status', 'pending');
-    final List<Map<String, dynamic>> changes = await _client
-        .from('change_requests')
-        .select('id')
-        .eq('business_id', businessId)
-        .eq('status', 'pending');
-    return joins.length + changes.length;
-  }
-
   Future<T> _guard<T>(Future<T> Function() run) async {
     try {
       return await run();
@@ -1160,23 +1094,6 @@ class TenancyRepository {
     );
   }
 
-  static PersonSummary _personSummary(Map<String, dynamic>? row) {
-    if (row == null) {
-      return const PersonSummary(
-        revenuePaise: 0,
-        cogsPaise: 0,
-        saleCount: 0,
-        itemsSold: 0,
-      );
-    }
-    return PersonSummary(
-      revenuePaise: _int(row['revenue_paise']),
-      cogsPaise: _int(row['cogs_paise']),
-      saleCount: _int(row['sale_count']),
-      itemsSold: _decimal(row['items_sold']),
-    );
-  }
-
   static Map<String, dynamic>? _first(Object? raw) {
     final List<Map<String, dynamic>> rows = _rows(raw);
     return rows.isEmpty ? null : rows.first;
@@ -1200,6 +1117,23 @@ class TenancyRepository {
       );
     }
     return const <String, Object?>{};
+  }
+
+  static List<String> _textList(Object? raw) {
+    if (raw is List<Object?>) {
+      return <String>[
+        for (final Object? item in raw)
+          if (item != null && '$item'.trim().isNotEmpty) '$item'.trim(),
+      ];
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw
+          .split(',')
+          .map((String name) => name.trim())
+          .where((String name) => name.isNotEmpty)
+          .toList();
+    }
+    return const <String>[];
   }
 
   static int _int(Object? raw) {

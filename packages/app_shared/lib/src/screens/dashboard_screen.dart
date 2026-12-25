@@ -1,103 +1,115 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../auth/session.dart';
-import '../feedback.dart';
-import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
-import '../widgets/dashboard/activity_feed.dart';
-import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/dashboard/product_search.dart';
-import '../widgets/dashboard/restock_list.dart';
+import '../widgets/dashboard/sales_activity_feed.dart';
 import '../widgets/dashboard/sales_chart.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_pressable.dart';
+import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_surface.dart';
-import '../widgets/ui/app_toast.dart';
-import '../widgets/ui/approval_row.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
-import '../widgets/ui/data_table.dart';
-import '../widgets/ui/loading_trace.dart';
+import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/page_scaffold.dart';
-import '../widgets/ui/role_chip.dart';
-import '../widgets/ui/stat_tile.dart';
 
-/// The business at a glance: what is on the shelf, what it took, what it made,
-/// where it sold, and what is running out.
+/// The business at a glance: what it took, what is on the shelf, how the
+/// revenue moved and who sold what.
 ///
-/// The page opens with the value of the stock at list price - the money the
-/// business is already holding - then answers today, this month, and this
-/// week's work in that order, so it is read top to bottom rather than scanned
-/// card by card. Every number comes from an aggregate function, so an employee
-/// reads the same totals as an owner without being able to open a colleague's
-/// sale.
-class DashboardScreen extends ConsumerWidget {
+/// The page is deliberately four things only - a giant total-sales figure with
+/// a period dropdown, the current stock value, the revenue chart with Today /
+/// Week / Month filters, and the latest sales as tappable activity. Search
+/// stays at the top as the direct sell path; searching still takes over the
+/// page below it.
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  ReportPeriod _salesPeriod = ReportPeriod.today;
+  ReportPeriod _revenuePeriod = ReportPeriod.month;
+
+  @override
+  Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Membership? member = ref.watch(currentMembershipProvider);
     final AsyncValue<DashboardData> data = ref.watch(dashboardProvider);
-    final AsyncValue<StockAtList> atList = ref.watch(
-      expectedStockRevenueProvider,
-    );
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(dashboardProvider.future),
         () => ref.read(productsProvider.future),
         () => ref.read(stockLevelsProvider.future),
+        () => ref.read(outletsProvider.future),
       ]),
       children: <Widget>[
         ProductSearch(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              AsyncContent<DashboardData>(
-                value: data,
-                height: 420,
-                loading: "Reading today's numbers",
-                onRetry: () => ref.invalidate(dashboardProvider),
-                builder: (DashboardData dashboard) {
-                  return _Content(
-                    data: dashboard,
-                    owner: member?.role == BusinessRole.owner,
-                    atList: atList,
-                  );
-                },
-              ),
-              const SizedBox(height: Space.xl),
-              Text(
-                'All amounts in INR · prices are business-wide, stock is per outlet',
-                textAlign: TextAlign.center,
-                style: theme.tiny,
-              ),
-            ],
+          child: AsyncContent<DashboardData>(
+            value: data,
+            height: 520,
+            loading: 'Reading your sales',
+            onRetry: () => ref.invalidate(dashboardProvider),
+            builder: (DashboardData dashboard) => _DashboardBody(
+              data: dashboard,
+              salesPeriod: _salesPeriod,
+              revenuePeriod: _revenuePeriod,
+              onSalesPeriod: (ReportPeriod period) =>
+                  setState(() => _salesPeriod = period),
+              onRevenuePeriod: (ReportPeriod period) =>
+                  setState(() => _revenuePeriod = period),
+            ),
           ),
+        ),
+        const SizedBox(height: Space.xl),
+        Text(
+          'All amounts in INR · prices are business-wide, stock is per outlet',
+          textAlign: TextAlign.center,
+          style: theme.tiny,
         ),
       ],
     );
   }
 }
 
-class _Content extends StatelessWidget {
-  const _Content({
+class _DashboardBody extends StatelessWidget {
+  const _DashboardBody({
     required this.data,
-    required this.owner,
-    required this.atList,
+    required this.salesPeriod,
+    required this.revenuePeriod,
+    required this.onSalesPeriod,
+    required this.onRevenuePeriod,
   });
 
   final DashboardData data;
-  final bool owner;
-  final AsyncValue<StockAtList> atList;
+  final ReportPeriod salesPeriod;
+  final ReportPeriod revenuePeriod;
+  final ValueChanged<ReportPeriod> onSalesPeriod;
+  final ValueChanged<ReportPeriod> onRevenuePeriod;
+
+  BusinessSummary get _salesSummary => switch (salesPeriod) {
+    ReportPeriod.today => data.today,
+    ReportPeriod.week => data.week,
+    ReportPeriod.month => data.month,
+  };
+
+  List<SalesPoint> get _revenueSeries => switch (revenuePeriod) {
+    ReportPeriod.today => data.todaySeries,
+    ReportPeriod.week => data.weekSeries,
+    ReportPeriod.month => data.monthSeries,
+  };
+
+  BusinessSummary get _revenueSummary => switch (revenuePeriod) {
+    ReportPeriod.today => data.today,
+    ReportPeriod.week => data.week,
+    ReportPeriod.month => data.month,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -106,63 +118,62 @@ class _Content extends StatelessWidget {
         final bool wide = constraints.maxWidth >= 1000;
         final double gap = wide ? Space.xl : Space.lg;
 
-        final Widget trend = _RevenuePanel(data: data, wide: wide);
-        final Widget side = owner
-            ? _ActivityPanel(data: data)
-            : _MySalesPanel(data: data);
+        final Widget sales = _TotalSalesCard(
+          summary: _salesSummary,
+          period: salesPeriod,
+          onPeriod: onSalesPeriod,
+          wide: wide,
+        );
+        final Widget stock = _StockValueCard(summary: data.today, wide: wide);
+        final Widget chart = _RevenueCard(
+          series: _revenueSeries,
+          summary: _revenueSummary,
+          period: revenuePeriod,
+          onPeriod: onRevenuePeriod,
+          wide: wide,
+          cardWidth: wide ? (constraints.maxWidth * 8 / 13) - gap / 2 : 0,
+        );
+        final Widget activity = _SalesActivityCard(
+          activities: data.salesActivity,
+        );
+
+        if (wide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(flex: 3, child: sales),
+                    SizedBox(width: gap),
+                    Expanded(flex: 2, child: stock),
+                  ],
+                ),
+              ),
+              SizedBox(height: gap),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(flex: 8, child: chart),
+                  SizedBox(width: gap),
+                  Expanded(flex: 5, child: activity),
+                ],
+              ),
+            ],
+          );
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _StockHero(value: atList),
+            sales,
             SizedBox(height: gap),
-            if (owner && data.pendingApprovals > 0) ...<Widget>[
-              _PendingPanel(fallbackCount: data.pendingApprovals),
-              SizedBox(height: gap),
-            ],
-            _TodayStrip(data: data),
+            stock,
             SizedBox(height: gap),
-            // Two independent stacks rather than one row of two cards: the
-            // chart and the activity list rarely have the same height, and a
-            // shared row would leave a card-shaped hole under the shorter one.
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    flex: 8,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        trend,
-                        SizedBox(height: gap),
-                        _OutletsPanel(data: data),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: gap),
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        side,
-                        SizedBox(height: gap),
-                        _RestockPanel(data: data),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            else ...<Widget>[
-              trend,
-              SizedBox(height: gap),
-              side,
-              SizedBox(height: gap),
-              _OutletsPanel(data: data),
-              SizedBox(height: gap),
-              _RestockPanel(data: data),
-            ],
+            chart,
+            SizedBox(height: gap),
+            activity,
           ],
         );
       },
@@ -170,754 +181,128 @@ class _Content extends StatelessWidget {
   }
 }
 
-/// Today, in four numbers. The one strip a person should be able to read from
-/// across the room, and the reason the dashboard does not open with a chart.
-class _TodayStrip extends StatelessWidget {
-  const _TodayStrip({required this.data});
-
-  final DashboardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final BusinessSummary today = data.today;
-
-    return StatStrip(
-      tiles: <Widget>[
-        StatTile(
-          label: 'Revenue · today',
-          value: formatPaise(today.revenuePaise),
-          memo: today.saleCount == 1
-              ? 'from 1 sale'
-              : 'from ${today.saleCount} sales',
-          lead: true,
-        ),
-        StatTile(
-          label: 'Gross profit · today',
-          value: formatPaise(today.profitPaise),
-          memo: '${formatPaise(today.cogsPaise)} cost of goods',
-        ),
-        StatTile(
-          label: 'Items sold · today',
-          value: formatQty(today.itemsSold),
-          memo:
-              'across ${today.outletCount} '
-              '${today.outletCount == 1 ? 'outlet' : 'outlets'}',
-        ),
-        StatTile(
-          label: 'Stock value',
-          value: compactPaise(today.stockValuePaise),
-          memo: today.productCount == 1
-              ? '1 product at cost'
-              : '${today.productCount} products at cost',
-        ),
-      ],
-    );
-  }
-}
-
-/// The number the page opens with: everything on the shelf, valued at the
-/// price it is meant to sell for.
-///
-/// Cost value answers "what have I spent"; this answers "what is waiting to be
-/// earned", which is what an owner can act on. It is deliberately the largest
-/// thing on the dashboard: bigger than the greeting, bigger than today's
-/// takings, because it is the whole business's next move in one figure.
-class _StockHero extends StatelessWidget {
-  const _StockHero({required this.value});
-
-  final AsyncValue<StockAtList> value;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final bool wide = constraints.maxWidth >= 640;
-        final EdgeInsets padding = EdgeInsets.fromLTRB(
-          wide ? 30 : 22,
-          wide ? 26 : 20,
-          wide ? 30 : 22,
-          wide ? 28 : 22,
-        );
-        final Widget lead = Row(
-          children: <Widget>[
-            Expanded(
-              child: Text('Stock on hand · list price', style: theme.eyebrow),
-            ),
-            Icon(
-              LucideIcons.packageCheck,
-              size: 18,
-              color: theme.colorScheme.primary,
-            ),
-          ],
-        );
-        final StockAtList? stock = value.hasValue ? value.value : null;
-
-        if (stock == null) {
-          return AppSurface(
-            color: theme.colorScheme.background,
-            padding: padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                lead,
-                if (value.hasError)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.lg),
-                    child: Text(
-                      'The stock value could not be read. Pull down to try '
-                      'again.',
-                      style: theme.body.copyWith(
-                        color: theme.colorScheme.mutedForeground,
-                      ),
-                    ),
-                  )
-                else
-                  const LoadingTrace(
-                    label: 'Valuing the stock on hand',
-                    minHeight: 124,
-                  ),
-              ],
-            ),
-          );
-        }
-
-        final String detail = stock.items <= 0
-            ? 'Nothing is on the shelf yet. Record stock from Inventory to '
-                  'see what it could earn.'
-            : '${formatPaise(stock.paise)} if every unit sells at list price.';
-
-        // The figure is the page's one solid block of brand blue: about a
-        // tenth of the frame, which is the accent budget of a 60-30-10 page.
-        // Everything around it stays paper or card, so the colour reads as
-        // emphasis instead of as a background.
-        final Color onAccent = theme.colorScheme.primaryForeground;
-        final Color quietOnAccent = onAccent.withValues(alpha: .74);
-        final Widget figure = ColoredBox(
-          color: theme.colorScheme.primary,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              wide ? 30 : 22,
-              wide ? 26 : 20,
-              wide ? 30 : 22,
-              wide ? 28 : 22,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Stock on hand · list price',
-                        style: theme.eyebrow.copyWith(color: quietOnAccent),
-                      ),
-                    ),
-                    Icon(
-                      LucideIcons.packageCheck,
-                      size: 18,
-                      color: quietOnAccent,
-                    ),
-                  ],
-                ),
-                SizedBox(height: wide ? Space.md : Space.sm),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    compactPaise(stock.paise),
-                    maxLines: 1,
-                    style: theme.hero.copyWith(
-                      fontSize: wide ? 78 : 54,
-                      letterSpacing: wide ? -3.4 : -2,
-                      color: onAccent,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-
-        final Widget facts = Padding(
-          padding: EdgeInsets.fromLTRB(
-            wide ? 30 : 22,
-            wide ? 24 : 20,
-            wide ? 30 : 22,
-            wide ? 28 : 22,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Text(
-                  detail,
-                  style: theme.body.copyWith(
-                    color: theme.colorScheme.mutedForeground,
-                  ),
-                ),
-              ),
-              if (stock.items > 0) ...<Widget>[
-                SizedBox(height: Space.lg),
-                Wrap(
-                  spacing: Space.xl,
-                  runSpacing: Space.sm,
-                  children: <Widget>[
-                    _HeroFact(
-                      label: 'Items on hand',
-                      value: formatQty(stock.items),
-                    ),
-                    _HeroFact(label: 'Products', value: '${stock.products}'),
-                    _HeroFact(
-                      label: stock.outlets == 1 ? 'Outlet' : 'Outlets',
-                      value: '${stock.outlets}',
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        );
-
-        return Semantics(
-          header: true,
-          label: stock.items <= 0
-              ? 'Stock on hand, nothing recorded'
-              : 'Stock on hand, ${formatPaise(stock.paise)} expected at list '
-                    'price, ${formatQty(stock.items)} items across '
-                    '${stock.outlets} '
-                    '${stock.outlets == 1 ? 'outlet' : 'outlets'}',
-          child: ExcludeSemantics(
-            child: AppSurface(
-              color: theme.colorScheme.background,
-              padding: EdgeInsets.zero,
-              clip: true,
-              child: wide
-                  ? IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Expanded(flex: 46, child: figure),
-                          Expanded(flex: 54, child: facts),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[figure, facts],
-                    ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _HeroFact extends StatelessWidget {
-  const _HeroFact({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(label, style: theme.eyebrow),
-        const SizedBox(height: 2),
-        Text(value, style: theme.metric.copyWith(fontSize: 18)),
-      ],
-    );
-  }
-}
-
-/// The owner's approval queue, folded into the dashboard.
-///
-/// It opens where it stands: a request is decided in one tap, without walking
-/// to Manage and finding the same card again. A catalogue proposal that names an
-/// existing product opens that product's page, so the owner can read the stock
-/// and history behind the change before saying yes.
-class _PendingPanel extends ConsumerStatefulWidget {
-  const _PendingPanel({required this.fallbackCount});
-
-  /// The aggregate count, used until the two queues have loaded.
-  final int fallbackCount;
-
-  @override
-  ConsumerState<_PendingPanel> createState() => _PendingPanelState();
-}
-
-class _PendingPanelState extends ConsumerState<_PendingPanel> {
-  bool _open = false;
-  final Set<String> _busy = <String>{};
-
-  Future<void> _decideJoin(JoinRequest request, bool approve) async {
-    if (_busy.contains(request.id)) return;
-    setState(() => _busy.add(request.id));
-    try {
-      await ref
-          .read(tenancyRepositoryProvider)
-          .decideJoin(request.id, approve: approve);
-      ref.invalidate(sessionProvider);
-      _settle();
-      if (!mounted) return;
-      showAppToast(
-        context,
-        title: approve ? 'Approved' : 'Declined',
-        description: approve
-            ? '${request.memberName} can now work in this business.'
-            : '${request.memberName} was not added.',
-        tone: AppToastTone.success,
-      );
-    } on Object catch (error) {
-      if (!mounted) return;
-      showAppToast(
-        context,
-        title: 'The decision was not saved',
-        description: failureMessage(error),
-        tone: AppToastTone.error,
-      );
-    } finally {
-      if (mounted) setState(() => _busy.remove(request.id));
-    }
-  }
-
-  Future<void> _decideChange(ChangeRequest request, bool approve) async {
-    if (_busy.contains(request.id)) return;
-    setState(() => _busy.add(request.id));
-    try {
-      await ref
-          .read(tenancyRepositoryProvider)
-          .decideChange(request.id, approve: approve);
-      _settle();
-      if (!mounted) return;
-      showAppToast(
-        context,
-        title: approve ? 'Change applied' : 'Change declined',
-        description: approve
-            ? 'The catalogue is updated for every outlet.'
-            : 'The catalogue was left as it was.',
-        tone: AppToastTone.success,
-      );
-    } on Object catch (error) {
-      if (!mounted) return;
-      showAppToast(
-        context,
-        title: 'The decision was not saved',
-        description: failureMessage(error),
-        tone: AppToastTone.error,
-      );
-    } finally {
-      if (mounted) setState(() => _busy.remove(request.id));
-    }
-  }
-
-  void _settle() => refreshBusiness(ref);
-
-  void _openProduct(Product product) {
-    // A product opened from the dashboard goes back to the dashboard, even
-    // though the page itself lives under Inventory.
-    context.go(AppPath.product(product.id), extra: AppPath.dashboard);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final AsyncValue<List<JoinRequest>> joins = ref.watch(joinRequestsProvider);
-    final AsyncValue<List<ChangeRequest>> changes = ref.watch(
-      changeRequestsProvider,
-    );
-    final List<JoinRequest> pendingJoins = joins.value ?? const <JoinRequest>[];
-    final List<ChangeRequest> pendingChanges =
-        changes.value ?? const <ChangeRequest>[];
-    final int loaded = pendingJoins.length + pendingChanges.length;
-    final int count = loaded > 0 ? loaded : widget.fallbackCount;
-    final bool reading = joins.isLoading || changes.isLoading;
-
-    return AppSurface(
-      padding: EdgeInsets.zero,
-      color: theme.colorScheme.card,
-      clip: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          AppPressable(
-            onTap: () => setState(() => _open = !_open),
-            label: 'Approvals, $count waiting',
-            value: _open ? 'Expanded' : 'Collapsed',
-            excludeSemantics: true,
-            builder: (BuildContext context, PressableState state) {
-              return AnimatedContainer(
-                duration: Motion.of(context, Motion.fast),
-                curve: Motion.standard,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.lg,
-                  vertical: Space.md,
-                ),
-                decoration: ShapeDecoration(
-                  color: state.hovered
-                      ? theme.colorScheme.accent
-                      : AppTheme.hidden(theme.colorScheme.accent),
-                  shape: AppTheme.squircle(
-                    radius: const BorderRadius.vertical(
-                      top: Radius.circular(AppTheme.panelCorner),
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      LucideIcons.clipboardCheck,
-                      size: 18,
-                      color: theme.link,
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          count == 1
-                              ? '1 request is waiting for an owner'
-                              : '$count requests are waiting for an owner',
-                          style: theme.bodyStrong,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    AnimatedRotation(
-                      duration: Motion.of(context, Motion.fast),
-                      curve: Motion.standard,
-                      turns: _open ? 0.5 : 0,
-                      child: Icon(
-                        LucideIcons.chevronDown,
-                        size: 18,
-                        color: theme.colorScheme.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          AnimatedSize(
-            duration: Motion.of(context, Motion.base),
-            curve: Motion.standard,
-            alignment: Alignment.topCenter,
-            child: _open
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (reading && loaded == 0) ...<Widget>[
-                        Container(height: 1, color: theme.colorScheme.border),
-                        const LoadingTrace(
-                          label: 'Reading the requests',
-                          minHeight: 84,
-                        ),
-                      ] else if (loaded == 0) ...<Widget>[
-                        Container(height: 1, color: theme.colorScheme.border),
-                        Padding(
-                          padding: const EdgeInsets.all(Space.lg),
-                          child: Text(
-                            'Nothing is waiting for an answer.',
-                            style: theme.muted,
-                          ),
-                        ),
-                      ] else ...[
-                        for (final JoinRequest request in pendingJoins)
-                          _ApprovalRow(
-                            busy: _busy.contains(request.id),
-                            onApprove: () => _decideJoin(request, true),
-                            onDecline: () => _decideJoin(request, false),
-                            children: <Widget>[
-                              NameWithRole(
-                                name: request.memberName,
-                                role: request.role,
-                                style: theme.bodyStrong,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Wants to join · redeemed a key on '
-                                '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
-                                style: theme.tiny,
-                              ),
-                            ],
-                          ),
-                        for (final ChangeRequest request in pendingChanges)
-                          _ChangeApprovalRow(
-                            request: request,
-                            busy: _busy.contains(request.id),
-                            onApprove: () => _decideChange(request, true),
-                            onDecline: () => _decideChange(request, false),
-                            onOpen: () {
-                              for (final Product product
-                                  in ref.read(productsProvider).value ??
-                                      const <Product>[]) {
-                                if (product.id == request.productId) {
-                                  _openProduct(product);
-                                  return;
-                                }
-                              }
-                            },
-                          ),
-                      ],
-                    ],
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One decision in the queue: the facts on the left, the two answers on the
-/// right.
-class _ApprovalRow extends StatelessWidget {
-  const _ApprovalRow({
-    required this.children,
-    required this.busy,
-    required this.onApprove,
-    required this.onDecline,
-    this.onOpen,
+/// The giant number the page opens with: total sales for the chosen period.
+class _TotalSalesCard extends StatelessWidget {
+  const _TotalSalesCard({
+    required this.summary,
+    required this.period,
+    required this.onPeriod,
+    required this.wide,
   });
 
-  final List<Widget> children;
-  final bool busy;
-  final VoidCallback onApprove;
-  final VoidCallback onDecline;
-  final VoidCallback? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final Widget actions = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: Space.sm,
-      runSpacing: Space.xs,
-      children: <Widget>[
-        ShadButton(
-          height: 48,
-          enabled: !busy,
-          onPressed: busy ? null : onApprove,
-          child: const ButtonLabel('Approve'),
-        ),
-        ShadButton.outline(
-          height: 48,
-          enabled: !busy,
-          onPressed: busy ? null : onDecline,
-          child: const ButtonLabel('Decline'),
-        ),
-      ],
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: theme.colorScheme.border)),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.lg,
-        vertical: Space.md,
-      ),
-      child: ApprovalRow(
-        onOpen: onOpen,
-        actions: actions,
-        details: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
-        ),
-      ),
-    );
-  }
-}
-
-/// A catalogue proposal. When it points at a product that already exists the
-/// whole fact block opens that product's page; a new-product request has no
-/// page yet, so it stays plain until an owner approves it.
-class _ChangeApprovalRow extends ConsumerWidget {
-  const _ChangeApprovalRow({
-    required this.request,
-    required this.busy,
-    required this.onApprove,
-    required this.onDecline,
-    required this.onOpen,
-  });
-
-  final ChangeRequest request;
-  final bool busy;
-  final VoidCallback onApprove;
-  final VoidCallback onDecline;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ShadThemeData theme = ShadTheme.of(context);
-    final String name = '${request.payload['name'] ?? 'a product'}';
-    final Object? price = request.payload['price_paise'];
-    final Object? openingQty = request.payload['opening_qty'];
-    final Object? openingOutlet = request.payload['opening_outlet'];
-    final Object? unit = request.payload['unit'];
-    String? outletName;
-    for (final Outlet outlet
-        in ref.watch(outletsProvider).value ?? const <Outlet>[]) {
-      if (outlet.id == openingOutlet) {
-        outletName = outlet.name;
-        break;
-      }
-    }
-
-    final bool hasProduct = request.productId != null;
-    final List<Widget> facts = <Widget>[
-      Text(
-        '${request.kind.label} $name',
-        style: theme.bodyStrong,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      const SizedBox(height: 2),
-      Text(
-        'Proposed by ${request.requesterName ?? 'an employee'} · '
-        '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
-        style: theme.tiny,
-      ),
-      if (price is num) ...<Widget>[
-        const SizedBox(height: 2),
-        Text('New price ${formatPaise(price.toInt())}', style: theme.tiny),
-      ],
-      if (openingQty is num && openingQty > 0) ...<Widget>[
-        const SizedBox(height: 2),
-        Text(
-          'Opening stock ${formatQty(openingQty.toDouble())} '
-          '${unit is String && unit.isNotEmpty ? unit : 'units'}'
-          '${outletName == null ? '' : ' at $outletName'}',
-          style: theme.tiny,
-        ),
-      ],
-    ];
-
-    if (!hasProduct) {
-      return _ApprovalRow(
-        busy: busy,
-        onApprove: onApprove,
-        onDecline: onDecline,
-        children: facts,
-      );
-    }
-
-    return _ApprovalRow(
-      busy: busy,
-      onApprove: onApprove,
-      onDecline: onDecline,
-      onOpen: onOpen,
-      children: facts,
-    );
-  }
-}
-
-class _RevenuePanel extends StatelessWidget {
-  const _RevenuePanel({required this.data, required this.wide});
-
-  final DashboardData data;
+  final BusinessSummary summary;
+  final ReportPeriod period;
+  final ValueChanged<ReportPeriod> onPeriod;
   final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final BusinessSummary month = data.month;
+    final ShadColorScheme scheme = theme.colorScheme;
+    final String periodName = switch (period) {
+      ReportPeriod.today => 'today',
+      ReportPeriod.week => 'this week',
+      ReportPeriod.month => 'this month',
+    };
+    final String label =
+        'Total sales $periodName, ${formatPaise(summary.revenuePaise)}, '
+        '${summary.saleCount} ${summary.saleCount == 1 ? 'sale' : 'sales'}, '
+        '${formatQty(summary.itemsSold)} items sold';
 
-    return AppPanel(
-      title: 'Revenue',
-      eyebrow: 'This month',
-      trailing: Text(
-        month.saleCount == 1 ? '1 sale' : '${month.saleCount} sales',
-        style: theme.eyebrow,
+    return AppSurface(
+      padding: EdgeInsets.fromLTRB(
+        wide ? Space.xl : Space.lg + 2,
+        Space.lg,
+        wide ? Space.xl : Space.lg + 2,
+        wide ? Space.xl : Space.lg + 2,
       ),
+      radius: BorderRadius.circular(AppTheme.panelCorner),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: Space.md,
-            runSpacing: Space.xs,
+          Row(
             children: <Widget>[
-              Text(compactPaise(month.revenuePaise), style: theme.hero),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Text(
-                  '${formatPaise(month.profitPaise)} gross profit · '
-                  '${formatQty(month.itemsSold)} items',
-                  style: theme.tiny,
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 24,
+                      height: 3,
+                      decoration: ShapeDecoration(
+                        color: scheme.primary,
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Flexible(
+                      child: Text(
+                        'Total sales',
+                        style: theme.eyebrow,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: Space.sm),
+              _PeriodDropdown(value: period, onChanged: onPeriod),
             ],
           ),
-          const SizedBox(height: Space.lg),
-          SalesChart(points: data.trend, plotHeight: wide ? 220 : 170),
-        ],
-      ),
-    );
-  }
-}
-
-/// The owner's answer to "what changed while I was away".
-class _ActivityPanel extends StatelessWidget {
-  const _ActivityPanel({required this.data});
-
-  final DashboardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPanel(
-      title: 'Recent activity',
-      subtitle: 'Sales, stock and decisions',
-      child: ActivityFeed(events: data.activity, limit: 6),
-    );
-  }
-}
-
-/// An employee's own month, not the business's: what they rang up, and what it
-/// kept. It sits beside the business chart so the comparison is immediate.
-class _MySalesPanel extends StatelessWidget {
-  const _MySalesPanel({required this.data});
-
-  final DashboardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final PersonSummary? mine = data.mineMonth;
-
-    return AppPanel(
-      title: 'Your sales',
-      eyebrow: 'This month',
-      subtitle: mine?.saleCount == 1
-          ? '1 sale at any outlet'
-          : '${mine?.saleCount ?? 0} sales at any outlet',
-      child: MetricLedger(
-        entries: <LedgerEntry>[
-          LedgerEntry(
-            label: 'Revenue',
-            value: formatPaise(mine?.revenuePaise ?? 0),
-            memo: 'what you rang up',
-          ),
-          LedgerEntry(
-            label: 'Gross profit',
-            value: formatPaise(mine?.profitPaise ?? 0),
-            memo: '${formatPaise(mine?.cogsPaise ?? 0)} cost of goods',
-          ),
-          LedgerEntry(
-            label: 'Items sold',
-            value: formatQty(mine?.itemsSold ?? 0),
-            memo: 'by you, at any outlet',
+          SizedBox(height: wide ? Space.lg : Space.md),
+          Semantics(
+            container: true,
+            label: label,
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      formatPaise(summary.revenuePaise),
+                      maxLines: 1,
+                      style: theme.hero.copyWith(
+                        fontSize: wide ? 78 : 58,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: wide ? -3.2 : -2.4,
+                        height: 0.98,
+                        color: theme.fg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: Space.md),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: 2,
+                    children: <Widget>[
+                      Text(
+                        summary.saleCount == 1
+                            ? '1 sale'
+                            : '${summary.saleCount} sales',
+                        style: theme.tiny.copyWith(
+                          color: theme.fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text('·', style: theme.tiny),
+                      Text(
+                        '${formatQty(summary.itemsSold)} items sold',
+                        style: theme.tiny,
+                      ),
+                      Text('·', style: theme.tiny),
+                      Text(
+                        '${formatPaise(summary.profitPaise)} gross profit',
+                        style: theme.tiny,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -925,89 +310,344 @@ class _MySalesPanel extends StatelessWidget {
   }
 }
 
-class _OutletsPanel extends StatelessWidget {
-  const _OutletsPanel({required this.data});
+/// The compact pill at the corner of the total-sales card.
+class _PeriodDropdown extends StatefulWidget {
+  const _PeriodDropdown({required this.value, required this.onChanged});
 
-  final DashboardData data;
+  final ReportPeriod value;
+  final ValueChanged<ReportPeriod> onChanged;
+
+  @override
+  State<_PeriodDropdown> createState() => _PeriodDropdownState();
+}
+
+class _PeriodDropdownState extends State<_PeriodDropdown> {
+  final ShadPopoverController _popover = ShadPopoverController();
+
+  @override
+  void dispose() {
+    _popover.dispose();
+    super.dispose();
+  }
+
+  void _choose(ReportPeriod period) {
+    _popover.hide();
+    if (period != widget.value) widget.onChanged(period);
+  }
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+    final bool reduced = Motion.reduced(context);
 
-    return AppPanel(
-      title: 'Outlets this month',
-      subtitle: 'Revenue, sales and margin, outlet by outlet',
-      child: data.outlets.isEmpty
-          ? const EmptyState(
-              title: 'No outlets yet',
-              body: 'Open one from the Outlets screen.',
-              icon: LucideIcons.store,
-            )
-          : AppTable(
-              minWidth: 620,
-              columns: const <AppColumn>[
-                AppColumn('Outlet', flex: 4),
-                AppColumn('Revenue', flex: 3, numeric: true),
-                AppColumn('Sales', flex: 2, numeric: true),
-                AppColumn('Gross margin', flex: 3, numeric: true),
-                AppColumn('Stock value', flex: 3, numeric: true),
-              ],
-              rows: <List<Widget>>[
-                for (final OutletSnapshot outlet in data.outlets)
-                  <Widget>[
-                    Text(outlet.name, style: theme.bodyStrong),
-                    Text(formatPaise(outlet.revenuePaise), style: theme.figure),
-                    Text('${outlet.saleCount}', style: theme.figure),
+    return ShadPopover(
+      controller: _popover,
+      effects: reduced
+          ? const <AnimateEffect<dynamic>>[]
+          : const <AnimateEffect<dynamic>>[
+              FadeEffect(duration: Motion.base, curve: Motion.standard),
+            ],
+      reverseDuration: Motion.of(context, Motion.fast),
+      padding: EdgeInsets.zero,
+      decoration: const ShadDecoration(
+        canMerge: false,
+        border: ShadBorder.none,
+        focusedBorder: ShadBorder.none,
+        errorBorder: ShadBorder.none,
+        secondaryBorder: ShadBorder.none,
+        secondaryFocusedBorder: ShadBorder.none,
+        secondaryErrorBorder: ShadBorder.none,
+        disableSecondaryBorder: true,
+        color: Color(0x00000000),
+      ),
+      shadows: const <BoxShadow>[],
+      anchor: const ShadAnchorAuto(
+        offset: Offset(0, 4),
+        fallback: ShadAnchorAuto(
+          offset: Offset(0, -4),
+          followerAnchor: Alignment.topRight,
+          targetAnchor: Alignment.bottomRight,
+        ),
+      ),
+      popover: (BuildContext context) => SizedBox(
+        width: 168,
+        child: AppSurface(
+          color: scheme.background,
+          padding: const EdgeInsets.all(Space.xs),
+          radius: AppTheme.radius,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final ReportPeriod period in ReportPeriod.values)
+                AppRowButton(
+                  onPressed: () => _choose(period),
+                  selected: period == widget.value,
+                  label: '${period.shortLabel} period',
+                  excludeSemantics: true,
+                  hoverColor: scheme.border,
+                  selectedColor: theme.wash,
+                  minHeight: 44,
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(period.shortLabel, style: theme.body),
+                      ),
+                      if (period == widget.value)
+                        Icon(LucideIcons.check, size: 16, color: theme.link),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      child: AppPressable(
+        onTap: _popover.toggle,
+        label: 'Total sales period, ${widget.value.shortLabel}',
+        value: widget.value.label,
+        excludeSemantics: true,
+        builder: (BuildContext context, PressableState state) {
+          return SizedBox(
+            height: AppTheme.controlHeight,
+            child: Center(
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                decoration: ShapeDecoration(
+                  color: state.hovered ? scheme.accent : scheme.card,
+                  shape: AppTheme.squircle(
+                    radius: BorderRadius.circular(999),
+                    color: state.focused ? scheme.ring : scheme.border,
+                    width: state.focused ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
                     Text(
-                      formatPaise(outlet.grossMarginPaise),
-                      style: theme.figure,
+                      widget.value.shortLabel,
+                      style: theme.body.copyWith(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13.5,
+                      ),
                     ),
-                    Text(
-                      formatPaise(outlet.stockValuePaise),
-                      style: theme.figure,
+                    const SizedBox(width: Space.xs),
+                    Icon(
+                      LucideIcons.chevronDown,
+                      size: 15,
+                      color: scheme.mutedForeground,
                     ),
                   ],
-              ],
+                ),
+              ),
             ),
+          );
+        },
+      ),
     );
   }
 }
 
-class _RestockPanel extends StatelessWidget {
-  const _RestockPanel({required this.data});
+/// The second headline figure: what is on the shelf at cost right now.
+class _StockValueCard extends StatelessWidget {
+  const _StockValueCard({required this.summary, required this.wide});
 
-  final DashboardData data;
+  final BusinessSummary summary;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
-    return AppPanel(
-      title: 'Needs restocking',
-      subtitle: 'At or below the reorder point, across every outlet',
-      trailing: data.today.lowStockCount == 0
-          ? null
-          : ShadBadge.destructive(
-              child: Text(
-                data.today.lowStockCount == 1
-                    ? '1 product'
-                    : '${data.today.lowStockCount} products',
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+    final String products = summary.productCount == 1
+        ? '1 active product'
+        : '${summary.productCount} active products';
+    final String outlets = summary.outletCount == 1
+        ? '1 outlet'
+        : '${summary.outletCount} outlets';
+    final String memo = 'At cost · $products · $outlets';
+
+    return Semantics(
+      container: true,
+      label:
+          'Current stock value, ${formatPaise(summary.stockValuePaise)}, $memo',
+      child: ExcludeSemantics(
+        child: AppSurface(
+          padding: const EdgeInsets.all(Space.lg + 2),
+          radius: BorderRadius.circular(AppTheme.panelCorner),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 24,
+                          height: 3,
+                          decoration: ShapeDecoration(
+                            color: scheme.border,
+                            shape: const RoundedSuperellipseBorder(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Flexible(
+                          child: Text(
+                            'Current stock value',
+                            style: theme.eyebrow,
+                            maxLines: 2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  AppSurface(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    color: theme.wash,
+                    borderColor: const Color(0x00000000),
+                    radius: BorderRadius.circular(AppTheme.corner),
+                    child: Icon(
+                      LucideIcons.packageCheck,
+                      size: 19,
+                      color: theme.link,
+                    ),
+                  ),
+                ],
               ),
-            ),
+              SizedBox(height: wide ? Space.xl : Space.lg),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formatPaise(summary.stockValuePaise),
+                  maxLines: 1,
+                  style: theme.metric.copyWith(
+                    fontSize: wide ? 44 : 38,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -1.4,
+                    height: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              Text(memo, style: theme.tiny),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Revenue over the selected period, with its own Today / Week / Month tabs.
+class _RevenueCard extends StatelessWidget {
+  const _RevenueCard({
+    required this.series,
+    required this.summary,
+    required this.period,
+    required this.onPeriod,
+    required this.wide,
+    required this.cardWidth,
+  });
+
+  final List<SalesPoint> series;
+  final BusinessSummary summary;
+  final ReportPeriod period;
+  final ValueChanged<ReportPeriod> onPeriod;
+  final bool wide;
+
+  /// Used only to choose the compact vs side-by-side header; zero on a phone.
+  final double cardWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool inlineTabs = wide && cardWidth >= 620;
+
+    final Widget header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Semantics(header: true, child: Text('Revenue', style: theme.cardTitle)),
+        const SizedBox(height: Space.xs),
+        Text(
+          '${formatPaise(summary.revenuePaise)} · '
+          '${summary.saleCount == 1 ? '1 sale' : '${summary.saleCount} sales'}',
+          style: theme.tiny,
+        ),
+      ],
+    );
+
+    final Widget tabs = ChoiceChips<ReportPeriod>(
+      values: ReportPeriod.values,
+      selected: period,
+      labelOf: (ReportPeriod value) => value.shortLabel,
+      onChoose: onPeriod,
+    );
+
+    return AppSurface(
+      padding: EdgeInsets.all(wide ? Space.xl : Space.lg + 2),
+      radius: BorderRadius.circular(AppTheme.panelCorner),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          RestockList(items: data.lowStock),
-          const SizedBox(height: Space.lg),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ShadButton.outline(
-              height: 48,
-              leading: const Icon(LucideIcons.clipboardList, size: 15),
-              onPressed: () => context.go(AppPath.restock),
-              child: const ButtonLabel('Plan a restock'),
-            ),
+          if (inlineTabs)
+            Row(
+              children: <Widget>[
+                Expanded(child: header),
+                const SizedBox(width: Space.md),
+                SizedBox(width: 300, child: tabs),
+              ],
+            )
+          else ...<Widget>[header, const SizedBox(height: Space.md), tabs],
+          SizedBox(height: wide ? Space.lg : Space.md),
+          SalesChart(
+            points: series,
+            period: period,
+            plotHeight: wide ? 220 : 176,
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Who sold what: the latest sales as a tappable list.
+class _SalesActivityCard extends StatelessWidget {
+  const _SalesActivityCard({required this.activities});
+
+  final List<SaleActivity> activities;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool wide = MediaQuery.sizeOf(context).width >= 1000;
+
+    return AppPanel(
+      title: 'Sales activity',
+      subtitle: 'Who sold what, newest first',
+      padding: EdgeInsets.all(wide ? Space.xl : Space.lg + 2),
+      trailing: activities.isEmpty
+          ? null
+          : Text(
+              activities.length == 1
+                  ? 'Latest sale'
+                  : 'Latest ${activities.length}',
+              style: theme.eyebrow,
+            ),
+      child: SalesActivityFeed(activities: activities.take(6).toList()),
     );
   }
 }

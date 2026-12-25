@@ -8,8 +8,8 @@ void main() {
     await tester.pumpWidget(signedInApp(const WebApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Outlets this month'), findsOneWidget);
-    expect(find.text('Needs restocking'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
+    expect(find.text('Current stock value'), findsOneWidget);
   });
 
   testWidgets('switching a destination swaps the screen', (
@@ -20,7 +20,7 @@ void main() {
       await tester.pumpWidget(signedInApp(const WebApp()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Outlets this month'), findsOneWidget);
+      expect(find.text('Total sales'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Inventory').last);
       await tester.tap(find.text('Inventory').last);
@@ -45,7 +45,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Workspace'), findsOneWidget);
-    expect(find.text('Outlets this month'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
     expect(find.text('Sureliya Traders'), findsWidgets);
   });
 }

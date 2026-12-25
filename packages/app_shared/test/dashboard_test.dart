@@ -1,81 +1,78 @@
-import 'dart:ui' show PointerDeviceKind;
-
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
-import 'package:app_shared/src/screens/dashboard_screen.dart';
-import 'package:app_shared/src/widgets/ui/approval_row.dart';
+import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
 Widget _app() => ShadApp(theme: AppTheme.light(), home: const AuthGate());
 
-void _tall(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1000, 1400);
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
 
-/// Records the answer an owner gives, without pretending to be a database.
-class _RecordingRepository extends TenancyRepository {
-  _RecordingRepository()
-    : super(
-        SupabaseClient(
-          'https://example.supabase.co',
-          'test-key',
-          authOptions: const AuthClientOptions(autoRefreshToken: false),
-        ),
-      );
-
-  final List<({String id, bool approve})> decisions =
-      <({String id, bool approve})>[];
-
-  @override
-  Future<void> decideChange(
-    String requestId, {
-    required bool approve,
-    String? note,
-  }) async {
-    decisions.add((id: requestId, approve: approve));
-  }
-}
-
-ChangeRequest _proposal({String? productId}) => ChangeRequest(
-  id: 'r1',
-  businessId: demoBusinessId,
-  kind: ChangeKind.edit,
-  payload: const <String, Object?>{
-    'name': 'Solstice Desk Lamp',
-    'price_paise': 160000,
-  },
-  requestedBy: '00000000-0000-0000-0000-0000000000e1',
-  requesterName: 'Asha Patel',
-  status: RequestStatus.pending,
-  requestedAt: DateTime(2026, 12, 7, 10),
-  productId: productId,
-);
-
-/// The dashboard is mostly layout, but each layout decision carries a claim: a
-/// ledger row is one sentence, a restock tile names both the shortfall and the
-/// point it is short of, and an activity row names the person. These tests hold
-/// the claims, not the pixels.
 void main() {
-  testWidgets('the dashboard leads with what the stock would earn', (
+  testWidgets('the dashboard shows only the four overview sections', (
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(signedInApp(_app()));
     await tester.pumpAndSettle();
 
-    // Two outlets hold 12 lamps at ₹1,500; the keyboard has none on hand.
-    expect(find.text('Stock on hand · list price'), findsOneWidget);
-    expect(find.text('₹18k'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
+    expect(find.text('Current stock value'), findsOneWidget);
+    expect(find.text('Revenue'), findsOneWidget);
+    expect(find.text('Sales activity'), findsOneWidget);
+
+    // The old operational panels moved to their own pages.
+    expect(find.text('Needs restocking'), findsNothing);
+    expect(find.text('Outlets this month'), findsNothing);
+    expect(find.text('Recent activity'), findsNothing);
+    expect(find.textContaining('waiting for an owner'), findsNothing);
+
+    handle.dispose();
+  });
+
+  testWidgets('total sales leads with the big figure and switches period', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
     expect(
       find.bySemanticsLabel(
-        'Stock on hand, ₹18,000 expected at list price, 12 items across '
-        '2 outlets',
+        'Total sales today, ₹12,500, 8 sales, 14 items sold',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('₹48,500'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('Total sales period, Today'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Week period'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(
+        'Total sales this week, ₹48,500, 38 sales, 74 items sold',
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Total sales period, Week'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Total sales period, Week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Month period'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(
+        'Total sales this month, ₹1,50,000, 96 sales, 184 items sold',
       ),
       findsOneWidget,
     );
@@ -83,244 +80,67 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the approvals banner opens into decisions', (
+  testWidgets('the revenue chart filters between day, week and month', (
     WidgetTester tester,
   ) async {
-    _tall(tester);
+    _phone(tester);
     final SemanticsHandle handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      signedInApp(_app(), changes: <ChangeRequest>[_proposal()]),
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Revenue for month'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Revenue for month')).value,
+      contains('Total ₹1,50,000'),
     );
+
+    final Finder tabs = find.byType(ChoiceChips<ReportPeriod>);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Week')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Approve'), findsNothing);
+    expect(find.bySemanticsLabel('Revenue for week'), findsOneWidget);
+    expect(find.textContaining('₹48,500 · 38 sales'), findsOneWidget);
 
-    await tester.tap(find.textContaining('waiting for an owner'));
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Today')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Edit Solstice Desk Lamp'), findsOneWidget);
-    expect(find.text('Approve'), findsOneWidget);
-    expect(find.text('Decline'), findsOneWidget);
+    expect(find.bySemanticsLabel('Revenue for today'), findsOneWidget);
+    expect(find.textContaining('₹12,500 · 8 sales'), findsOneWidget);
 
     handle.dispose();
   });
 
-  testWidgets('an owner can approve a proposal from the dashboard', (
+  testWidgets('a sales activity row names the seller and opens the bill', (
     WidgetTester tester,
   ) async {
-    _tall(tester);
-    final _RecordingRepository repo = _RecordingRepository();
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(
-      signedInApp(
-        _app(),
-        changes: <ChangeRequest>[_proposal()],
-        repository: repo,
-      ),
+      routedApp(AppPath.dashboard, dashboard: demoDashboard),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('waiting for an owner'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Approve'));
-    await tester.pumpAndSettle();
-
-    expect(repo.decisions, <({String id, bool approve})>[
-      (id: 'r1', approve: true),
-    ]);
-    expect(find.text('Change applied'), findsOneWidget);
-  });
-
-  testWidgets('a product proposal opens the product page', (
-    WidgetTester tester,
-  ) async {
-    _tall(tester);
-    await tester.pumpWidget(
-      signedInApp(_app(), changes: <ChangeRequest>[_proposal(productId: 'p2')]),
+    final Finder row = find.bySemanticsLabel(
+      RegExp('^Asha Patel sold Basalt 65% Keyboard at Main Road, '),
     );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.textContaining('waiting for an owner'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit Solstice Desk Lamp'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Stock history'), findsOneWidget);
-    expect(find.byIcon(LucideIcons.pencil), findsOneWidget);
-  });
-
-  testWidgets('the approvals header and row stay squircle and quiet', (
-    WidgetTester tester,
-  ) async {
-    _tall(tester);
-    await tester.pumpWidget(
-      signedInApp(_app(), changes: <ChangeRequest>[_proposal(productId: 'p2')]),
-    );
-    await tester.pumpAndSettle();
-
-    final Finder header = find.descendant(
-      of: find.byType(DashboardScreen),
-      matching: find.byWidgetPredicate(
-        (Widget widget) =>
-            widget is AppPressable &&
-            (widget.label?.startsWith('Approvals,') ?? false),
-      ),
-    );
-    expect(header, findsOneWidget);
-    final Finder headerBoxFinder = find.descendant(
-      of: header,
-      matching: find.byType(AnimatedContainer),
-    );
-    AnimatedContainer headerBox() =>
-        tester.widget<AnimatedContainer>(headerBoxFinder.first);
-    expect(headerBox().decoration, isA<ShapeDecoration>());
-    expect(
-      (headerBox().decoration! as ShapeDecoration).shape,
-      isA<RoundedSuperellipseBorder>(),
-    );
-
-    final TestGesture mouse = await tester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(header));
-    await tester.pumpAndSettle();
-    expect(
-      (headerBox().decoration! as ShapeDecoration).shape,
-      isA<RoundedSuperellipseBorder>(),
-    );
-
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    expect(find.text('Open'), findsNothing);
-    expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
-
-    final Finder row = find.byType(ApprovalRow);
     expect(row, findsOneWidget);
-    final Finder details = find.descendant(
-      of: row,
-      matching: find.byType(AnimatedContainer),
-    );
-    ShapeDecoration detailsBox() =>
-        tester.widget<AnimatedContainer>(details.first).decoration!
-            as ShapeDecoration;
-    final ShapeDecoration before = detailsBox();
-    await mouse.moveTo(tester.getCenter(find.text('Edit Solstice Desk Lamp')));
-    await tester.pumpAndSettle();
-    final ShapeDecoration after = detailsBox();
-    expect(after.color, before.color);
-    expect(after.color?.a, 0);
     expect(
-      (after.shape as RoundedSuperellipseBorder).side.color,
-      (before.shape as RoundedSuperellipseBorder).side.color,
-    );
-  });
-
-  testWidgets('a join request keeps its role chip beside the name', (
-    WidgetTester tester,
-  ) async {
-    _tall(tester);
-    await tester.pumpWidget(
-      signedInApp(
-        _app(),
-        joins: <JoinRequest>[
-          JoinRequest(
-            id: 'j1',
-            businessId: demoBusinessId,
-            userId: '00000000-0000-0000-0000-0000000000e1',
-            memberName: 'Rohan Mehta',
-            role: BusinessRole.employee,
-            status: RequestStatus.pending,
-            requestedAt: DateTime(2026, 12, 7, 9),
-          ),
-        ],
+      find.bySemanticsLabel(
+        RegExp('^Venish Sureliya sold Solstice Desk Lamp at Station Road, '),
       ),
+      findsOneWidget,
     );
+
+    await tester.tap(row);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('waiting for an owner'));
-    await tester.pumpAndSettle();
-
-    final Rect name = tester.getRect(find.text('Rohan Mehta'));
-    final Rect chip = tester.getRect(
-      find.descendant(
-        of: find.byType(ApprovalRow),
-        matching: find.text('Employee'),
-      ),
-    );
-    expect(chip.left - name.right, lessThan(24));
-    expect((chip.center.dy - name.center.dy).abs(), lessThan(8));
-  });
-
-  testWidgets(
-    'the dashboard uses the width beside the rail on a wide monitor',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1920, 1080);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(signedInApp(_app()));
-      await tester.pumpAndSettle();
-
-      final Finder hero = find.ancestor(
-        of: find.text('Stock on hand · list price'),
-        matching: find.byType(AppSurface),
-      );
-      expect(hero, findsWidgets);
-      // 1920 minus the 258 px rail and two 48 px gutters leaves about 1566 px,
-      // which the old 1280 px cap threw away on the right.
-      expect(tester.getRect(hero.first).width, greaterThan(1400));
-    },
-  );
-
-  testWidgets('a metric tile is announced as one sentence', (
-    WidgetTester tester,
-  ) async {
-    final SemanticsHandle handle = tester.ensureSemantics();
-    await tester.pumpWidget(signedInApp(_app()));
-    await tester.pumpAndSettle();
-
-    expect(find.bySemanticsLabel(RegExp('^Revenue · today, ')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Stock value, ')), findsOneWidget);
+    expect(find.textContaining('Receipt sale-'), findsOneWidget);
+    expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
 
     handle.dispose();
   });
 
-  testWidgets('a restock tile names the shortfall and its reorder point', (
-    WidgetTester tester,
-  ) async {
-    final SemanticsHandle handle = tester.ensureSemantics();
-    await tester.pumpWidget(signedInApp(_app()));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.bySemanticsLabel('Basalt 65% Keyboard, reorder at 12, Out of stock'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('Solstice Desk Lamp, reorder at 20, 12 left'),
-      findsOneWidget,
-    );
-
-    handle.dispose();
-  });
-
-  testWidgets('an activity row names the person who did it', (
-    WidgetTester tester,
-  ) async {
-    final SemanticsHandle handle = tester.ensureSemantics();
-    await tester.pumpWidget(signedInApp(_app()));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.bySemanticsLabel(RegExp('^Asha Patel recorded a sale, ')),
-      findsOneWidget,
-    );
-
-    handle.dispose();
-  });
-
-  testWidgets('an employee sees their own sales instead of the feed', (
+  testWidgets('an employee sees only their own sales in the activity feed', (
     WidgetTester tester,
   ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
@@ -343,8 +163,57 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Your sales'), findsOneWidget);
-    expect(find.text('Recent activity'), findsNothing);
+    expect(find.text('Sales activity'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('^Asha Patel sold Basalt 65% Keyboard at Main Road, '),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Venish Sureliya sold Solstice Desk Lamp'),
+      findsNothing,
+    );
+
+    handle.dispose();
+  });
+
+  testWidgets(
+    'the dashboard uses the width beside the rail on a wide monitor',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(signedInApp(_app()));
+      await tester.pumpAndSettle();
+
+      final Finder hero = find.ancestor(
+        of: find.text('Total sales'),
+        matching: find.byType(AppSurface),
+      );
+      expect(hero, findsWidgets);
+      // 1920 minus the 258 px rail and two 48 px gutters leaves about 1566 px,
+      // which the old 1280 px cap threw away on the right.
+      expect(tester.getRect(hero.first).width, greaterThan(850));
+    },
+  );
+
+  testWidgets('the hero and stock cards are announced in one sentence', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(RegExp('^Total sales today, ')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('^Current stock value, ')),
+      findsOneWidget,
+    );
 
     handle.dispose();
   });

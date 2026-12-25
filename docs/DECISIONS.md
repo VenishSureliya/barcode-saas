@@ -843,3 +843,43 @@ motion still swaps them immediately with no transition.
 
 **What would change our mind:** a navigation metaphor that deliberately wants
 both pages side by side, such as a split view.
+
+---
+
+## 33. The dashboard leads with sales and keeps only four modules
+
+The dashboard is now four decisions at a glance: **Total sales** (a giant figure
+with a Today / Week / Month dropdown), **Current stock value**, a **Revenue**
+chart with its own Today / Week / Month segmented filter, and **Sales activity**
+(who sold what, where, when and for how much). The old operational dashboard -
+stock-at-list hero, approvals queue, outlet table, restock list, employee
+"Your sales" panel and generic activity feed - is gone. Approvals stay on
+Manage and the restock planner is opened from Reports, so no workflow lost its
+entry point. Product search remains above the four modules because ringing up
+a sale is the one action a shop does from home; searching still takes over the
+page below it.
+
+`dashboardProvider` loads Today, Week and Month summaries and series together,
+plus the eight most recent sales, so the two independent period controls switch
+instantly with no extra round trip. `ReportPeriod` is the shared period type,
+with a compact `shortLabel` for pills and dropdown rows.
+
+The shared design language moved with it. `ChoiceChips` is a segmented pill
+track (quiet warm track, one filled blue pill for the current choice) instead of
+underlined text tabs; `StatTile` is a raised metric card with a short tone rule,
+quiet label, figure and memo instead of floating text; the revenue chart is a
+smooth blue line over a soft area with a faint grid, a blue selected-point
+value card, and tap, drag or hover selection with one written semantic summary.
+Sales activity rows carry an initials monogram and open that sale's bill, with
+Back returning to the dashboard.
+
+The new `sales_series` and `recent_sales` RPCs are `SECURITY DEFINER`: they
+assert business membership once and apply the same visibility rule as the sale
+tables - an owner sees every recent sale, an employee sees only their own - so
+an employee can read business totals without being able to enumerate
+colleagues' bills. Amounts stay integer paise; series buckets are generated in
+SQL so empty hours and days still appear on the chart.
+
+**What would change our mind:** a dashboard that needs an operational alert
+(such as pending approvals) surfaced before leaving for Manage, or sales
+activity becoming a full list that deserves its own routed page.

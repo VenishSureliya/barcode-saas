@@ -106,7 +106,7 @@ void main() {
     handle.dispose();
 
     expect(find.text('Add an account'), findsNothing);
-    expect(find.text('Needs restocking'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
   });
 
   testWidgets('the account page hosts appearance and app updates', (
@@ -188,7 +188,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Directory'), findsNothing);
-    expect(find.text('Needs restocking'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
   });
 
   testWidgets('a developer opens the console and every rail row is full width', (

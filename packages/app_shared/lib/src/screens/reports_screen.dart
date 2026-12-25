@@ -58,6 +58,11 @@ class ReportsScreen extends ConsumerWidget {
           onPressed: () =>
               context.go(AppPath.stockLedger, extra: AppPath.reports),
         ),
+        PageAction(
+          label: 'Restock plan',
+          icon: LucideIcons.clipboardCopy,
+          onPressed: () => context.go(AppPath.restock, extra: AppPath.reports),
+        ),
       ],
       filters: <Widget>[
         ChoiceChips<ReportPeriod>(
