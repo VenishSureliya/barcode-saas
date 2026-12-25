@@ -80,8 +80,11 @@ class _CartChipState extends ConsumerState<CartChip> {
 
   void _armHide() {
     _hideTimer?.cancel();
+    // Confirming removal is an explicit choice: keep the strip on screen until
+    // the reader presses Remove or cancels it, never hide it out from under.
+    if (_confirming) return;
     _hideTimer = Timer(_stay, () {
-      if (!mounted) return;
+      if (!mounted || _confirming) return;
       setState(() {
         _visible = false;
         _confirming = false;
@@ -92,10 +95,12 @@ class _CartChipState extends ConsumerState<CartChip> {
 
   void _setConfirming(bool value) {
     if (value == _confirming) return;
+    _hideTimer?.cancel();
     setState(() {
       _confirming = value;
       if (value) _removeMounted = true;
     });
+    if (!value) _armHide();
   }
 
   void _resetConfirmation() {

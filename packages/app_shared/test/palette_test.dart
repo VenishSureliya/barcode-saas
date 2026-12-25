@@ -115,14 +115,12 @@ void main() {
         'card ${(shares.card * 100).toStringAsFixed(1)}%, '
         'accent ${(shares.accent * 100).toStringAsFixed(1)}%';
 
-    // The two neutrals carry the page, and they carry it in that order: the
-    // page outranks the cards, and the cards outrank the accent. The floor is
-    // measured on the dashboard, the densest page in the app: it leads its
-    // cards there, but only just, which is what this lower bound records.
-    expect(shares.paper, greaterThan(shares.card), reason: measured);
-    expect(shares.card, greaterThan(shares.accent), reason: measured);
-    expect(shares.paper, greaterThanOrEqualTo(0.44), reason: measured);
-    expect(shares.card, greaterThanOrEqualTo(0.15), reason: measured);
+    // The flat dashboard leaves almost all of the frame on paper; raised card
+    // fill is limited to small controls and avatars, and the accent stays the
+    // 10 % minority. If sections get boxed again, the paper share drops and
+    // the card share jumps past these bounds.
+    expect(shares.paper, greaterThanOrEqualTo(0.75), reason: measured);
+    expect(shares.card, lessThanOrEqualTo(0.10), reason: measured);
 
     // The accent is a minority: the 10 % of 60-30-10, with room for a tinted
     // data series. A blue block the size of the stock hero would fail here.

@@ -883,3 +883,32 @@ SQL so empty hours and days still appear on the chart.
 **What would change our mind:** a dashboard that needs an operational alert
 (such as pending approvals) surfaced before leaving for Manage, or sales
 activity becoming a full list that deserves its own routed page.
+
+---
+
+## 34. The dashboard sits directly on the paper, and cart removal waits for confirmation
+
+The dashboard's four modules are no longer wrapped in white cards. The reference
+we are following separates content with whitespace, scale and small tone rules,
+not bordered boxes; our warm paper already supplies the quiet layer, so each
+card only added an inset, a second near-identical neutral and a border around
+the same content. Total sales, current stock value, revenue and sales activity
+now sit directly on the paper, aligned to the page edge. On a wide screen the
+two top sections share a row and the chart shares a row with activity, with
+generous gaps; on a phone they stack with whitespace. The only surfaces left
+are controls (search, period pill, segmented track, dropdown menu), the small
+stock icon chip and the chart tooltip. `StatTile` is flat again for the same
+reason, so Reports and Manage match the dashboard.
+
+The cart strip's three-second auto-hide timer now pauses while the reader is in
+the Remove confirmation. Tapping the X never clears or dismisses the strip: it
+slides the summary left to reveal the red Remove action, keeps the strip on
+screen for as long as that choice is open, and X again cancels back to the
+normal strip. Only pressing Remove clears the sale and hides the strip. Without
+pausing the timer the strip could disappear a moment after X was tapped, which
+read as the X deleting the cart.
+
+**What would change our mind:** a dashboard section that needs to be visually
+grouped with a different background (for example an embedded form or a
+different entity), or a cart flow that needs removal confirmed in a separate
+dialog rather than in place.

@@ -10,7 +10,6 @@ import '../theme/motion.dart';
 import '../widgets/dashboard/product_search.dart';
 import '../widgets/dashboard/sales_activity_feed.dart';
 import '../widgets/dashboard/sales_chart.dart';
-import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_pressable.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_surface.dart';
@@ -26,6 +25,11 @@ import '../widgets/ui/page_scaffold.dart';
 /// Week / Month filters, and the latest sales as tappable activity. Search
 /// stays at the top as the direct sell path; searching still takes over the
 /// page below it.
+///
+/// Like the reference this follows, the dashboard sits directly on the paper.
+/// Sections are separated by space and typography, not wrapped in cards or
+/// bordered boxes; the only surfaces are the controls themselves, a small icon
+/// chip and the chart's value tooltip.
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -116,24 +120,29 @@ class _DashboardBody extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool wide = constraints.maxWidth >= 1000;
-        final double gap = wide ? Space.xl : Space.lg;
+        const double gap = Space.huge;
 
-        final Widget sales = _TotalSalesCard(
+        final Widget sales = _TotalSalesSection(
           summary: _salesSummary,
           period: salesPeriod,
           onPeriod: onSalesPeriod,
           wide: wide,
         );
-        final Widget stock = _StockValueCard(summary: data.today, wide: wide);
-        final Widget chart = _RevenueCard(
+        final Widget stock = _StockValueSection(
+          summary: data.today,
+          wide: wide,
+        );
+        final Widget chart = _RevenueSection(
           series: _revenueSeries,
           summary: _revenueSummary,
           period: revenuePeriod,
           onPeriod: onRevenuePeriod,
           wide: wide,
-          cardWidth: wide ? (constraints.maxWidth * 8 / 13) - gap / 2 : 0,
+          sectionWidth: wide
+              ? (constraints.maxWidth - gap) * 8 / 13
+              : constraints.maxWidth,
         );
-        final Widget activity = _SalesActivityCard(
+        final Widget activity = _SalesActivitySection(
           activities: data.salesActivity,
         );
 
@@ -141,22 +150,20 @@ class _DashboardBody extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(flex: 3, child: sales),
-                    SizedBox(width: gap),
-                    Expanded(flex: 2, child: stock),
-                  ],
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(flex: 3, child: sales),
+                  const SizedBox(width: gap),
+                  Expanded(flex: 2, child: stock),
+                ],
               ),
-              SizedBox(height: gap),
+              const SizedBox(height: Space.huge),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Expanded(flex: 8, child: chart),
-                  SizedBox(width: gap),
+                  const SizedBox(width: gap),
                   Expanded(flex: 5, child: activity),
                 ],
               ),
@@ -168,11 +175,11 @@ class _DashboardBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             sales,
-            SizedBox(height: gap),
+            const SizedBox(height: Space.xxl),
             stock,
-            SizedBox(height: gap),
+            const SizedBox(height: Space.xxl),
             chart,
-            SizedBox(height: gap),
+            const SizedBox(height: Space.xxl),
             activity,
           ],
         );
@@ -182,8 +189,8 @@ class _DashboardBody extends StatelessWidget {
 }
 
 /// The giant number the page opens with: total sales for the chosen period.
-class _TotalSalesCard extends StatelessWidget {
-  const _TotalSalesCard({
+class _TotalSalesSection extends StatelessWidget {
+  const _TotalSalesSection({
     required this.summary,
     required this.period,
     required this.onPeriod,
@@ -209,108 +216,99 @@ class _TotalSalesCard extends StatelessWidget {
         '${summary.saleCount} ${summary.saleCount == 1 ? 'sale' : 'sales'}, '
         '${formatQty(summary.itemsSold)} items sold';
 
-    return AppSurface(
-      padding: EdgeInsets.fromLTRB(
-        wide ? Space.xl : Space.lg + 2,
-        Space.lg,
-        wide ? Space.xl : Space.lg + 2,
-        wide ? Space.xl : Space.lg + 2,
-      ),
-      radius: BorderRadius.circular(AppTheme.panelCorner),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 24,
-                      height: 3,
-                      decoration: ShapeDecoration(
-                        color: scheme.primary,
-                        shape: const RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Flexible(
-                      child: Text(
-                        'Total sales',
-                        style: theme.eyebrow,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.sm),
-              _PeriodDropdown(value: period, onChanged: onPeriod),
-            ],
-          ),
-          SizedBox(height: wide ? Space.lg : Space.md),
-          Semantics(
-            container: true,
-            label: label,
-            child: ExcludeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Row(
                 children: <Widget>[
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      formatPaise(summary.revenuePaise),
-                      maxLines: 1,
-                      style: theme.hero.copyWith(
-                        fontSize: wide ? 78 : 58,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: wide ? -3.2 : -2.4,
-                        height: 0.98,
-                        color: theme.fg,
+                  Container(
+                    width: 24,
+                    height: 3,
+                    decoration: ShapeDecoration(
+                      color: scheme.primary,
+                      shape: const RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(2)),
                       ),
                     ),
                   ),
-                  const SizedBox(height: Space.md),
-                  Wrap(
-                    spacing: Space.sm,
-                    runSpacing: 2,
-                    children: <Widget>[
-                      Text(
-                        summary.saleCount == 1
-                            ? '1 sale'
-                            : '${summary.saleCount} sales',
-                        style: theme.tiny.copyWith(
-                          color: theme.fg,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text('·', style: theme.tiny),
-                      Text(
-                        '${formatQty(summary.itemsSold)} items sold',
-                        style: theme.tiny,
-                      ),
-                      Text('·', style: theme.tiny),
-                      Text(
-                        '${formatPaise(summary.profitPaise)} gross profit',
-                        style: theme.tiny,
-                      ),
-                    ],
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      'Total sales',
+                      style: theme.eyebrow,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: Space.sm),
+            _PeriodDropdown(value: period, onChanged: onPeriod),
+          ],
+        ),
+        SizedBox(height: wide ? Space.lg : Space.md),
+        Semantics(
+          container: true,
+          label: label,
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatPaise(summary.revenuePaise),
+                    maxLines: 1,
+                    style: theme.hero.copyWith(
+                      fontSize: wide ? 86 : 64,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: wide ? -3.8 : -2.8,
+                      height: 0.95,
+                      color: theme.fg,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.md),
+                Wrap(
+                  spacing: Space.sm,
+                  runSpacing: 2,
+                  children: <Widget>[
+                    Text(
+                      summary.saleCount == 1
+                          ? '1 sale'
+                          : '${summary.saleCount} sales',
+                      style: theme.tiny.copyWith(
+                        color: theme.fg,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text('·', style: theme.tiny),
+                    Text(
+                      '${formatQty(summary.itemsSold)} items sold',
+                      style: theme.tiny,
+                    ),
+                    Text('·', style: theme.tiny),
+                    Text(
+                      '${formatPaise(summary.profitPaise)} gross profit',
+                      style: theme.tiny,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// The compact pill at the corner of the total-sales card.
+/// The compact pill at the corner of the total-sales section.
 class _PeriodDropdown extends StatefulWidget {
   const _PeriodDropdown({required this.value, required this.onChanged});
 
@@ -418,7 +416,7 @@ class _PeriodDropdownState extends State<_PeriodDropdown> {
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: Space.md),
                 decoration: ShapeDecoration(
-                  color: state.hovered ? scheme.accent : scheme.card,
+                  color: state.hovered ? scheme.card : scheme.background,
                   shape: AppTheme.squircle(
                     radius: BorderRadius.circular(999),
                     color: state.focused ? scheme.ring : scheme.border,
@@ -453,8 +451,8 @@ class _PeriodDropdownState extends State<_PeriodDropdown> {
 }
 
 /// The second headline figure: what is on the shelf at cost right now.
-class _StockValueCard extends StatelessWidget {
-  const _StockValueCard({required this.summary, required this.wide});
+class _StockValueSection extends StatelessWidget {
+  const _StockValueSection({required this.summary, required this.wide});
 
   final BusinessSummary summary;
   final bool wide;
@@ -476,75 +474,69 @@ class _StockValueCard extends StatelessWidget {
       label:
           'Current stock value, ${formatPaise(summary.stockValuePaise)}, $memo',
       child: ExcludeSemantics(
-        child: AppSurface(
-          padding: const EdgeInsets.all(Space.lg + 2),
-          radius: BorderRadius.circular(AppTheme.panelCorner),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 24,
-                          height: 3,
-                          decoration: ShapeDecoration(
-                            color: scheme.border,
-                            shape: const RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(2),
-                              ),
-                            ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 24,
+                        height: 3,
+                        decoration: ShapeDecoration(
+                          color: scheme.border,
+                          shape: const RoundedSuperellipseBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(2)),
                           ),
                         ),
-                        const SizedBox(width: Space.sm),
-                        Flexible(
-                          child: Text(
-                            'Current stock value',
-                            style: theme.eyebrow,
-                            maxLines: 2,
-                          ),
+                      ),
+                      const SizedBox(width: Space.sm),
+                      Flexible(
+                        child: Text(
+                          'Current stock value',
+                          style: theme.eyebrow,
+                          maxLines: 2,
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  AppSurface(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    color: theme.wash,
-                    borderColor: const Color(0x00000000),
-                    radius: BorderRadius.circular(AppTheme.corner),
-                    child: Icon(
-                      LucideIcons.packageCheck,
-                      size: 19,
-                      color: theme.link,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: wide ? Space.xl : Space.lg),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  formatPaise(summary.stockValuePaise),
-                  maxLines: 1,
-                  style: theme.metric.copyWith(
-                    fontSize: wide ? 44 : 38,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -1.4,
-                    height: 1,
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: Space.sm),
+                AppSurface(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  color: theme.wash,
+                  borderColor: const Color(0x00000000),
+                  radius: BorderRadius.circular(AppTheme.corner),
+                  child: Icon(
+                    LucideIcons.packageCheck,
+                    size: 19,
+                    color: theme.link,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: wide ? Space.xl : Space.lg),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                formatPaise(summary.stockValuePaise),
+                maxLines: 1,
+                style: theme.metric.copyWith(
+                  fontSize: wide ? 46 : 38,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -1.6,
+                  height: 1,
+                ),
               ),
-              const SizedBox(height: Space.sm),
-              Text(memo, style: theme.tiny),
-            ],
-          ),
+            ),
+            const SizedBox(height: Space.sm),
+            Text(memo, style: theme.tiny),
+          ],
         ),
       ),
     );
@@ -552,14 +544,14 @@ class _StockValueCard extends StatelessWidget {
 }
 
 /// Revenue over the selected period, with its own Today / Week / Month tabs.
-class _RevenueCard extends StatelessWidget {
-  const _RevenueCard({
+class _RevenueSection extends StatelessWidget {
+  const _RevenueSection({
     required this.series,
     required this.summary,
     required this.period,
     required this.onPeriod,
     required this.wide,
-    required this.cardWidth,
+    required this.sectionWidth,
   });
 
   final List<SalesPoint> series;
@@ -568,13 +560,13 @@ class _RevenueCard extends StatelessWidget {
   final ValueChanged<ReportPeriod> onPeriod;
   final bool wide;
 
-  /// Used only to choose the compact vs side-by-side header; zero on a phone.
-  final double cardWidth;
+  /// Used only to choose the compact vs side-by-side header.
+  final double sectionWidth;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final bool inlineTabs = wide && cardWidth >= 620;
+    final bool inlineTabs = wide && sectionWidth >= 620;
 
     final Widget header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -597,57 +589,51 @@ class _RevenueCard extends StatelessWidget {
       onChoose: onPeriod,
     );
 
-    return AppSurface(
-      padding: EdgeInsets.all(wide ? Space.xl : Space.lg + 2),
-      radius: BorderRadius.circular(AppTheme.panelCorner),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (inlineTabs)
-            Row(
-              children: <Widget>[
-                Expanded(child: header),
-                const SizedBox(width: Space.md),
-                SizedBox(width: 300, child: tabs),
-              ],
-            )
-          else ...<Widget>[header, const SizedBox(height: Space.md), tabs],
-          SizedBox(height: wide ? Space.lg : Space.md),
-          SalesChart(
-            points: series,
-            period: period,
-            plotHeight: wide ? 220 : 176,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (inlineTabs)
+          Row(
+            children: <Widget>[
+              Expanded(child: header),
+              const SizedBox(width: Space.md),
+              SizedBox(width: 300, child: tabs),
+            ],
+          )
+        else ...<Widget>[header, const SizedBox(height: Space.md), tabs],
+        SizedBox(height: wide ? Space.lg : Space.md),
+        SalesChart(
+          points: series,
+          period: period,
+          plotHeight: wide ? 240 : 196,
+        ),
+      ],
     );
   }
 }
 
 /// Who sold what: the latest sales as a tappable list.
-class _SalesActivityCard extends StatelessWidget {
-  const _SalesActivityCard({required this.activities});
+class _SalesActivitySection extends StatelessWidget {
+  const _SalesActivitySection({required this.activities});
 
   final List<SaleActivity> activities;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final bool wide = MediaQuery.sizeOf(context).width >= 1000;
 
-    return AppPanel(
-      title: 'Sales activity',
-      subtitle: 'Who sold what, newest first',
-      padding: EdgeInsets.all(wide ? Space.xl : Space.lg + 2),
-      trailing: activities.isEmpty
-          ? null
-          : Text(
-              activities.length == 1
-                  ? 'Latest sale'
-                  : 'Latest ${activities.length}',
-              style: theme.eyebrow,
-            ),
-      child: SalesActivityFeed(activities: activities.take(6).toList()),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Sales activity', style: theme.cardTitle),
+        ),
+        const SizedBox(height: Space.xs),
+        Text('Who sold what, newest first', style: theme.tiny),
+        const SizedBox(height: Space.md),
+        SalesActivityFeed(activities: activities.take(6).toList()),
+      ],
     );
   }
 }
