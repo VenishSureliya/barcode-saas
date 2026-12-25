@@ -1,26 +1,39 @@
+import 'dart:async';
+
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/inventory/barcode_scanner_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+import 'fake_scanner_platform.dart';
 
 /// The scanner is pushed from a field, so the host stands in for the form and
 /// gives the page something to return to.
 class _Host extends StatelessWidget {
-  const _Host();
+  const _Host({this.onResult});
+
+  final ValueChanged<String?>? onResult;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: ShadButton(
-        onPressed: () => showBarcodeScanner(context),
+        onPressed: () async {
+          final String? code = await showBarcodeScanner(context);
+          onResult?.call(code);
+        },
         child: const Text('Open'),
       ),
     );
   }
 }
 
-Widget _app() => ShadApp(theme: AppTheme.light(), home: const _Host());
+Widget _app({ValueChanged<String?>? onResult}) => ShadApp(
+  theme: AppTheme.light(),
+  home: _Host(onResult: onResult),
+);
 
 Future<void> _open(WidgetTester tester) async {
   await tester.tap(find.text('Open'));
@@ -54,6 +67,69 @@ void main() {
 
     expect(find.text('Scan a barcode'), findsNothing);
     expect(find.text('Open'), findsOneWidget);
+  });
+
+  testWidgets('a scan stops the camera before handing the code back', (
+    WidgetTester tester,
+  ) async {
+    final FakeScannerPlatform fake = installFakeScannerPlatform();
+    String? result;
+    bool finished = false;
+    await tester.pumpWidget(
+      _app(
+        onResult: (String? value) {
+          result = value;
+          finished = true;
+        },
+      ),
+    );
+    await _open(tester);
+    expect(fake.events, <String>['start']);
+
+    // Two frames from one trigger must not scan or stop twice.
+    fake.emit('8901234567891');
+    fake.emit('8901234567891');
+    await tester.pump();
+    await tester.pump();
+
+    // The caller must not receive the code while the scanner route is still
+    // on screen animating out; the bottom bar opens the cart on that answer.
+    expect(finished, isFalse);
+    expect(find.text('Scan a barcode'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(result, '8901234567891');
+    expect(finished, isTrue);
+    expect(fake.events, <String>['start', 'stop', 'dispose']);
+    expect(MobileScannerController.platformSessionOwner, isNull);
+    expect(find.byType(BarcodeScannerPage), findsNothing);
+  });
+
+  testWidgets('closing while the camera is still starting closes at once', (
+    WidgetTester tester,
+  ) async {
+    final FakeScannerPlatform fake = installFakeScannerPlatform()
+      ..startGate = Completer<void>();
+    bool finished = false;
+    await tester.pumpWidget(
+      _app(
+        onResult: (String? _) {
+          finished = true;
+        },
+      ),
+    );
+    await _open(tester);
+    expect(fake.events, <String>['start']);
+
+    await tester.tap(find.bySemanticsLabel('Close the scanner'));
+    await tester.pumpAndSettle();
+    expect(finished, isTrue);
+    expect(find.byType(BarcodeScannerPage), findsNothing);
+    // The pending start is released when it settles; it never reopens a scan.
+    fake.startGate!.complete();
+    await tester.pumpAndSettle();
+    expect(fake.events, containsAllInOrder(<String>['start', 'stop']));
+    expect(fake.events.skipWhile((String e) => e != 'dispose'), isNotEmpty);
   });
 
   testWidgets('the scanner controls meet the tap-target guideline', (

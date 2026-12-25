@@ -8,7 +8,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+import 'fake_scanner_platform.dart';
 
 const Session _employee = Session(
   account: demoAccount,
@@ -254,5 +257,35 @@ void main() {
     );
     expect(find.text('Add it'), findsOneWidget);
     expect(find.text('Nothing in the basket'), findsOneWidget);
+  });
+
+  testWidgets('a camera scan into the cart stops the camera and settles', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final FakeScannerPlatform camera = installFakeScannerPlatform();
+    final _Shell shell = _shell();
+
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_scanAction);
+    await tester.pumpAndSettle();
+    expect(find.byType(BarcodeScannerPage), findsOneWidget);
+    expect(camera.events, <String>['start']);
+
+    camera.emit('8901234567891');
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.cart,
+    );
+    expect(find.byType(BarcodeScannerPage), findsNothing);
+    expect(find.textContaining('· 3 at this outlet'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
+    expect(camera.events, <String>['start', 'stop', 'dispose']);
+    expect(MobileScannerController.platformSessionOwner, isNull);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }

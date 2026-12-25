@@ -31,7 +31,7 @@ Widget appPageTransition(
 
 /// Pushes a page over the whole app, for the screens that must not share the
 /// frame: the camera viewfinder and the sign-in flow.
-Route<T> appPageRoute<T>(Widget page) {
+PageRoute<T> appPageRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     transitionDuration: Motion.base,
     reverseTransitionDuration: Motion.base,

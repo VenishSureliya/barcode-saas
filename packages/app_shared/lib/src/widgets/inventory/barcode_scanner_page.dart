@@ -18,9 +18,16 @@ import '../ui/button_label.dart';
 /// 260 px window inside a modal makes a package label hard to line up. The page
 /// gives the preview the room it needs, and closing it returns to the field, so
 /// typing stays one tap away.
-Future<String?> showBarcodeScanner(BuildContext context) {
-  return Navigator.of(context)
-      .push<String>(appPageRoute<String>(const BarcodeScannerPage()));
+Future<String?> showBarcodeScanner(BuildContext context) async {
+  final PageRoute<String> route = appPageRoute<String>(
+    const BarcodeScannerPage(),
+  );
+  final String? value = await Navigator.of(context).push<String>(route);
+  // The push future completes as soon as the route is popped, before its exit
+  // transition finishes. Wait for the transition to finish so the scanner
+  // page is gone before the code is handed to the cart.
+  await route.completed;
+  return value;
 }
 
 /// The camera, the frame and the way back to the keyboard.
@@ -33,6 +40,11 @@ class BarcodeScannerPage extends StatefulWidget {
 
 class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   final MobileScannerController _controller = MobileScannerController(
+    // This page starts and stops the camera itself, in that order. Letting the
+    // widget auto-start races the widget's own disposal against the controller
+    // dispose and can leave the native camera/ML Kit session alive behind the
+    // next page, making the whole app lag until the process restarts.
+    autoStart: false,
     detectionSpeed: DetectionSpeed.noDuplicates,
     formats: const <BarcodeFormat>[
       BarcodeFormat.code128,
@@ -48,21 +60,87 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
     ],
   );
   bool _handled = false;
+  bool _leaving = false;
+  bool _disposed = false;
+  Future<void>? _stopFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    // MobileScanner attaches the controller during the first build; start once
+    // the widget exists so start() never waits on an unattached controller.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  void _start() {
+    if (_leaving || _disposed) return;
+    unawaited(_startCamera());
+  }
+
+  Future<void> _startCamera() async {
+    try {
+      await _controller.start();
+    } on Object {
+      // The camera error is shown in the preview's errorBuilder; the typed
+      // barcode path stays available.
+    }
+  }
+
+  /// Stops the camera once. It does not wait on a start that is still in
+  /// flight: closing the page must stay immediate, and disposing the
+  /// controller releases a pending start session. The shared future makes a
+  /// dispose arriving while the stop is running wait for it instead of
+  /// disposing the controller underneath it.
+  Future<void> _stopCamera() => _stopFuture ??= _stopCameraOnce();
+
+  Future<void> _stopCameraOnce() async {
+    try {
+      await _controller.stop();
+    } on Object {
+      // Nothing to stop when the camera never started.
+    }
+  }
+
+  Future<void> _finish(String? value) async {
+    if (_leaving) return;
+    _leaving = true;
+    await _stopCamera();
+    if (!mounted) return;
+    Navigator.of(context).pop(value);
+  }
 
   @override
   void dispose() {
-    unawaited(_controller.dispose());
+    _disposed = true;
+    _leaving = true;
+    unawaited(_disposeCamera());
     super.dispose();
   }
 
+  Future<void> _disposeCamera() async {
+    await _stopCamera();
+    try {
+      // A start that settled while the route was animating out may have left
+      // the camera running after the stop above was a no-op.
+      await _controller.stop();
+    } on Object {
+      // Already stopped, or the controller is disposed.
+    }
+    try {
+      await _controller.dispose();
+    } on Object {
+      // The page is gone; there is no one left to show a disposal failure to.
+    }
+  }
+
   void _onDetect(BarcodeCapture capture) {
-    if (_handled) return;
+    if (_handled || _leaving) return;
     for (final Barcode barcode in capture.barcodes) {
       final String? raw = barcode.rawValue;
       if (raw == null || raw.trim().isEmpty) continue;
       _handled = true;
       unawaited(HapticFeedback.mediumImpact());
-      Navigator.of(context).pop(raw);
+      unawaited(_finish(raw));
       return;
     }
   }
@@ -71,53 +149,62 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
 
-    return ColoredBox(
-      color: theme.colorScheme.background,
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            // The video takes the room it can get, but the page never assumes
-            // that room exists: at 200 % text on a 320 px phone the header and
-            // the action alone are taller than the screen, so the column
-            // scrolls instead of clipping the preview to nothing.
-            final double available = constraints.maxHeight - Space.lg * 2;
-            final double previewHeight = math.max(
-              200,
-              math.min(available * .58, 520),
-            );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        unawaited(_finish(null));
+      },
+      child: ColoredBox(
+        color: theme.colorScheme.background,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              // The video takes the room it can get, but the page never assumes
+              // that room exists: at 200 % text on a 320 px phone the header and
+              // the action alone are taller than the screen, so the column
+              // scrolls instead of clipping the preview to nothing.
+              final double available = constraints.maxHeight - Space.lg * 2;
+              final double previewHeight = math.max(
+                200,
+                math.min(available * .58, 520),
+              );
 
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(Space.lg),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 560,
-                    minHeight: math.max(0, available),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      _header(context),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Space.lg),
-                        child: _CameraWell(
-                          controller: _controller,
-                          onDetect: _onDetect,
-                          previewHeight: previewHeight,
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.lg),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 560,
+                      minHeight: math.max(0, available),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _header(context),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: Space.lg,
+                          ),
+                          child: _CameraWell(
+                            controller: _controller,
+                            onDetect: _onDetect,
+                            previewHeight: previewHeight,
+                          ),
                         ),
-                      ),
-                      ShadButton.outline(
-                        height: AppTheme.controlHeight,
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const ButtonLabel('Type it instead'),
-                      ),
-                    ],
+                        ShadButton.outline(
+                          height: AppTheme.controlHeight,
+                          onPressed: () => unawaited(_finish(null)),
+                          child: const ButtonLabel('Type it instead'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -134,7 +221,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
             _RoundButton(
               icon: LucideIcons.x,
               label: 'Close the scanner',
-              onTap: () => Navigator.of(context).pop(),
+              onTap: () => unawaited(_finish(null)),
             ),
             const Spacer(),
             ValueListenableBuilder<MobileScannerState>(
