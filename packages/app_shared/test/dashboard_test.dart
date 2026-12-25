@@ -1,7 +1,9 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/widgets/dashboard/sales_chart.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -226,6 +228,81 @@ void main() {
       expect(chart.width, greaterThan(650));
     },
   );
+
+  testWidgets('the numeric stats are centred in their sections', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Rect hero = tester.getRect(
+      find.bySemanticsLabel(RegExp('^Total sales today, ')),
+    );
+    expect(
+      tester.getCenter(find.text('₹12,500')).dx,
+      closeTo(hero.center.dx, 1),
+    );
+
+    final Rect stock = tester.getRect(
+      find.bySemanticsLabel(RegExp('^Current stock value, ')),
+    );
+    expect(
+      tester.getCenter(find.text('₹10,800')).dx,
+      closeTo(stock.center.dx, 1),
+    );
+
+    handle.dispose();
+  });
+
+  testWidgets('the revenue tooltip appears only while hovering the chart', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    const ValueKey<String> tooltip = ValueKey<String>('sales-chart-tooltip');
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(tooltip), findsNothing);
+
+    final Rect plot = tester.getRect(find.byType(TrendLine));
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.addPointer(location: const Offset(1, 1));
+    await tester.pump();
+
+    await mouse.moveTo(plot.center);
+    await tester.pumpAndSettle();
+    expect(find.byKey(tooltip), findsOneWidget);
+
+    await mouse.moveTo(const Offset(1, 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(tooltip), findsNothing);
+
+    await mouse.removePointer();
+  });
+
+  testWidgets('tapping the chart shows its tooltip until tapping outside', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    const ValueKey<String> tooltip = ValueKey<String>('sales-chart-tooltip');
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Rect plot = tester.getRect(find.byType(TrendLine));
+    expect(find.byKey(tooltip), findsNothing);
+
+    await tester.tapAt(plot.center);
+    await tester.pumpAndSettle();
+    expect(find.byKey(tooltip), findsOneWidget);
+
+    await tester.tap(find.text('Total sales'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(tooltip), findsNothing);
+  });
 
   testWidgets('the hero and stock cards are announced in one sentence', (
     WidgetTester tester,

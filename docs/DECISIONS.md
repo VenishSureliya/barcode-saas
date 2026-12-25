@@ -912,3 +912,23 @@ read as the X deleting the cart.
 grouped with a different background (for example an embedded form or a
 different entity), or a cart flow that needs removal confirmed in a separate
 dialog rather than in place.
+
+---
+
+## 35. Dashboard stats are centred and the chart tooltip waits for the pointer
+
+The two headline metrics - total sales and current stock value - centre their
+figures and supporting line inside their sections, following the reference's
+centred analytical numbers; the section label and period/icon cues stay at the
+edges so the numbers read as the focus.
+
+The revenue chart no longer keeps the latest point selected at rest. The line,
+area and axis sit clean until the plot is hovered with a pointer, or tapped and
+dragged on a touch screen; only then does the blue value tooltip and point
+marker appear. Moving the pointer away or tapping outside the plot clears the
+selection. The written semantic summary remains at all times for screen
+readers.
+
+**What would change our mind:** a dashboard where the latest value must be
+readable without interacting with the chart, which would justify a static
+annotation instead of a hover card.

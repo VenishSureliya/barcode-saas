@@ -14,8 +14,10 @@ import '../ui/app_surface.dart';
 /// faint baseline grid, and one floating value card for the point under the
 /// finger or pointer.
 ///
-/// The series is one colour and one series, so there is no legend. The latest
-/// point is selected at rest; tapping or dragging the plot chooses another.
+/// The series is one colour and one series, so there is no legend. The chart
+/// rests clean with no tooltip; hovering the plot (or tapping and dragging it
+/// on a touch screen) selects a point and shows its value. Moving the pointer
+/// away, or tapping outside the plot, clears the selection.
 /// The chart still carries one written summary for a screen reader, because a
 /// painted line cannot be interrogated.
 class SalesChart extends StatefulWidget {
@@ -45,7 +47,7 @@ class _SalesChartState extends State<SalesChart>
   );
   bool _started = false;
 
-  /// The point under the pointer or finger; null means the latest point.
+  /// The point under the pointer or finger; null leaves the chart at rest.
   int? _selected;
 
   @override
@@ -115,10 +117,7 @@ class _SalesChartState extends State<SalesChart>
           child: AnimatedBuilder(
             animation: _grow,
             builder: (BuildContext context, Widget? child) {
-              final int selected = (_selected ?? points.length - 1).clamp(
-                0,
-                points.length - 1,
-              );
+              final int? selected = _selected?.clamp(0, points.length - 1);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -128,67 +127,74 @@ class _SalesChartState extends State<SalesChart>
                       builder:
                           (BuildContext context, BoxConstraints constraints) {
                             final double width = constraints.maxWidth;
-                            final double selectedX =
-                                width * (selected + 0.5) / points.length;
+                            final double? selectedX = selected == null
+                                ? null
+                                : width * (selected + 0.5) / points.length;
 
                             void pick(double x) {
                               if (width <= 0) return;
                               final int index = (x / width * points.length)
                                   .floor()
                                   .clamp(0, points.length - 1);
-                              if (index != (_selected ?? points.length - 1)) {
+                              if (index != _selected) {
                                 setState(() => _selected = index);
                               }
                             }
 
-                            return Stack(
-                              clipBehavior: Clip.none,
-                              children: <Widget>[
-                                Positioned.fill(
-                                  child: MouseRegion(
-                                    onHover: (PointerHoverEvent event) =>
-                                        pick(event.localPosition.dx),
-                                    onExit: (_) {
-                                      if (_selected != null) {
-                                        setState(() => _selected = null);
-                                      }
-                                    },
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTapDown: (TapDownDetails details) =>
-                                          pick(details.localPosition.dx),
-                                      onHorizontalDragUpdate: (
-                                        DragUpdateDetails details,
-                                      ) => pick(details.localPosition.dx),
-                                      child: TrendLine(
-                                        values: values,
-                                        progress: _grow.value,
-                                        color: theme.colorScheme.primary,
-                                        surface: theme.colorScheme.card,
-                                        selected: selected,
-                                        gridColor: theme.colorScheme.border,
+                            void clear() {
+                              if (_selected != null) {
+                                setState(() => _selected = null);
+                              }
+                            }
+
+                            return TapRegion(
+                              onTapOutside: (_) => clear(),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: <Widget>[
+                                  Positioned.fill(
+                                    child: MouseRegion(
+                                      onHover: (PointerHoverEvent event) =>
+                                          pick(event.localPosition.dx),
+                                      onExit: (_) => clear(),
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTapDown: (TapDownDetails details) =>
+                                            pick(details.localPosition.dx),
+                                        onHorizontalDragUpdate: (
+                                          DragUpdateDetails details,
+                                        ) => pick(details.localPosition.dx),
+                                        child: TrendLine(
+                                          values: values,
+                                          progress: _grow.value,
+                                          color: theme.colorScheme.primary,
+                                          surface: theme.colorScheme.card,
+                                          selected: selected,
+                                          gridColor: theme.colorScheme.border,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                Positioned(
-                                  top: 0,
-                                  left: (selectedX - 78).clamp(
-                                    0.0,
-                                    math.max(0, width - 156),
-                                  ),
-                                  child: _ChartTooltip(
-                                    date: _tooltipDate(
-                                      points[selected].at,
-                                      widget.period,
+                                  if (selected != null && selectedX != null)
+                                    Positioned(
+                                      top: 0,
+                                      left: (selectedX - 78).clamp(
+                                        0.0,
+                                        math.max(0, width - 156),
+                                      ),
+                                      child: _ChartTooltip(
+                                        date: _tooltipDate(
+                                          points[selected].at,
+                                          widget.period,
+                                        ),
+                                        value: formatPaise(
+                                          points[selected].revenuePaise,
+                                        ),
+                                        sales: points[selected].saleCount,
+                                      ),
                                     ),
-                                    value: formatPaise(
-                                      points[selected].revenuePaise,
-                                    ),
-                                    sales: points[selected].saleCount,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             );
                           },
                     ),
@@ -226,6 +232,7 @@ class _ChartTooltip extends StatelessWidget {
 
     return IgnorePointer(
       child: SizedBox(
+        key: const ValueKey<String>('sales-chart-tooltip'),
         width: 156,
         child: AppSurface(
           color: scheme.primary,
