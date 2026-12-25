@@ -161,6 +161,41 @@ void main() {
     expect(find.textContaining('2 items \u00b7 '), findsOneWidget);
   });
 
+  testWidgets('the cart strip stays put while removal is being confirmed', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    // Opening the Remove option pauses the three-second auto-hide, so the
+    // strip cannot vanish while the reader is deciding.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.bySemanticsLabel('Remove cart'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('View cart'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+
+    // Cancelling returns to the normal strip and starts the idle timer again.
+    await tester.tap(find.bySemanticsLabel('Cancel removing cart'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('View cart'), findsNothing);
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+  });
+
   testWidgets('the cart strip lifts above the on-screen keyboard', (
     WidgetTester tester,
   ) async {

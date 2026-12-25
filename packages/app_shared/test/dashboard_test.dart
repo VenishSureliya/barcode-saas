@@ -36,6 +36,31 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets(
+    'the dashboard sections sit directly on the paper, not in cards',
+    (WidgetTester tester) async {
+      _phone(tester);
+      await tester.pumpWidget(signedInApp(_app()));
+      await tester.pumpAndSettle();
+
+      for (final String label in <String>[
+        'Total sales',
+        'Current stock value',
+        'Revenue',
+        'Sales activity',
+      ]) {
+        expect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(AppSurface),
+          ),
+          findsNothing,
+          reason: '$label should not be wrapped in a card',
+        );
+      }
+    },
+  );
+
   testWidgets('total sales leads with the big figure and switches period', (
     WidgetTester tester,
   ) async {
@@ -188,14 +213,17 @@ void main() {
       await tester.pumpWidget(signedInApp(_app()));
       await tester.pumpAndSettle();
 
-      final Finder hero = find.ancestor(
-        of: find.text('Total sales'),
-        matching: find.byType(AppSurface),
-      );
-      expect(hero, findsWidgets);
+      final Rect sales = tester.getRect(find.text('Total sales'));
+      final Rect stock = tester.getRect(find.text('Current stock value'));
       // 1920 minus the 258 px rail and two 48 px gutters leaves about 1566 px,
-      // which the old 1280 px cap threw away on the right.
-      expect(tester.getRect(hero.first).width, greaterThan(850));
+      // split between the two top sections; the old 1280 px cap threw away the
+      // right side of the monitor.
+      expect(stock.left, greaterThan(sales.left + 500));
+      expect(stock.top, closeTo(sales.top, 12));
+      final Rect chart = tester.getRect(
+        find.bySemanticsLabel(RegExp('Revenue for month')),
+      );
+      expect(chart.width, greaterThan(650));
     },
   );
 
