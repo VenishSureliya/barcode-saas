@@ -307,8 +307,24 @@ void main() {
       find.ancestor(of: find.text(label), matching: find.byType(AppPressable)),
     );
 
+    Finder pill(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byType(AnimatedContainer),
+    );
+
+    ShapeDecoration fill(String label) =>
+        tester.widget<AnimatedContainer>(pill(label)).decoration!
+            as ShapeDecoration;
+
+    final ShadColorScheme scheme = AppTheme.light().colorScheme;
+
     expect(find.byType(ShadButton), findsNothing);
     expect(tester.getSize(find.byType(AppPressable).first).height, 48);
+    expect(tester.getSize(pill('Today')).height, 38);
+    expect(fill('Today').color, scheme.primary);
+    // An unchosen pill rests on the same paper hue it fades to on hover, so
+    // the pointer entering never passes through a dark frame.
+    expect(fill('7 days').color, AppTheme.hidden(scheme.background));
     expect(tab('Today').selected, isTrue);
     expect(tab('7 days').selected, isFalse);
 

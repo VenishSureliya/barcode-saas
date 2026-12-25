@@ -256,6 +256,29 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('on a wide screen the numeric stats align to the left', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Rect hero = tester.getRect(
+      find.bySemanticsLabel(RegExp('^Total sales today, ')),
+    );
+    expect(tester.getTopLeft(find.text('₹12,500')).dx, closeTo(hero.left, 1));
+
+    final Rect stock = tester.getRect(
+      find.bySemanticsLabel(RegExp('^Current stock value, ')),
+    );
+    expect(tester.getTopLeft(find.text('₹10,800')).dx, closeTo(stock.left, 1));
+
+    handle.dispose();
+  });
+
   testWidgets('the revenue tooltip appears only while hovering the chart', (
     WidgetTester tester,
   ) async {

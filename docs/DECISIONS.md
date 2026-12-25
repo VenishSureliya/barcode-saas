@@ -932,3 +932,29 @@ readers.
 **What would change our mind:** a dashboard where the latest value must be
 readable without interacting with the chart, which would justify a static
 annotation instead of a hover card.
+
+---
+
+## 36. Centred stats stay phone-only, and the segmented pill is slimmer without a hover blink
+
+Centring the two headline figures works on a phone, where each section owns the
+full column width. On a wide screen the sales and stock sections share a row, so
+their labels, figures and supporting lines align left to the section edge; only
+narrow layouts centre them.
+
+`ChoiceChips` was visually oversized: a 48 px pill plus padding drew a 54 px
+track. The visual track is now 40 px with a 38 px pill and slightly smaller
+label, while each option keeps an invisible 48 px touch target; large text lets
+the track grow again. The loose inline dashboard period control also narrowed
+from 300 px to 260 px.
+
+The unchosen pill's hover fade used to start from `hidden(primary)` and end on
+paper at 72 % alpha. Because those two colours have different RGB channels, the
+100 ms fade passed through a dark blue-grey frame on first hover - the old
+"hover blink". Rest now starts from `hidden(background)`, the same paper hue it
+fades to, so the hover only changes alpha. A test locks the rest colour to that
+hue.
+
+**What would change our mind:** a phone layout that gives the figures a wider
+row of their own where left alignment reads better, or a segmented control that
+needs a larger pill to carry longer labels.
