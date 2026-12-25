@@ -256,11 +256,11 @@ class _TotalSalesSection extends StatelessWidget {
           label: label,
           child: ExcludeSemantics(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                  alignment: Alignment.center,
                   child: Text(
                     formatPaise(summary.revenuePaise),
                     maxLines: 1,
@@ -275,6 +275,7 @@ class _TotalSalesSection extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.md),
                 Wrap(
+                  alignment: WrapAlignment.center,
                   spacing: Space.sm,
                   runSpacing: 2,
                   children: <Widget>[
@@ -475,7 +476,7 @@ class _StockValueSection extends StatelessWidget {
           'Current stock value, ${formatPaise(summary.stockValuePaise)}, $memo',
       child: ExcludeSemantics(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Row(
               children: <Widget>[
@@ -522,7 +523,7 @@ class _StockValueSection extends StatelessWidget {
             SizedBox(height: wide ? Space.xl : Space.lg),
             FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.center,
               child: Text(
                 formatPaise(summary.stockValuePaise),
                 maxLines: 1,
@@ -535,7 +536,7 @@ class _StockValueSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.sm),
-            Text(memo, style: theme.tiny),
+            Text(memo, textAlign: TextAlign.center, style: theme.tiny),
           ],
         ),
       ),
