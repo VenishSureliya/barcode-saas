@@ -248,6 +248,13 @@ enum ReportPeriod {
 
   final String label;
 
+  /// The short name for compact controls such as the dashboard dropdown.
+  String get shortLabel => switch (this) {
+    ReportPeriod.today => 'Today',
+    ReportPeriod.week => 'Week',
+    ReportPeriod.month => 'Month',
+  };
+
   /// `[since, until)` in local time, which is what the database expects back
   /// as an instant.
   ({DateTime since, DateTime until}) get range {

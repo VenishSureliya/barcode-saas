@@ -5,27 +5,29 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../tenancy/tenancy_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_surface.dart';
 
-/// Weekly revenue as a line, drawn from theme colours only.
+/// Revenue over the chosen period: a blue line with a soft area below it, a
+/// faint baseline grid, and one floating value card for the point under the
+/// finger or pointer.
 ///
-/// A charting package would add ~1 MB and its own theming layer for one chart,
-/// so this is a painter instead. Revenue is a value over time, and a line reads
-/// the direction and the rate of change more directly than twelve bars: the
-/// eye follows the slope instead of comparing heights.
-///
-/// One series, one colour, no legend. The line draws once from left to right on
-/// first paint, then stays still; the whole plot is one semantics node with a
-/// written summary, because a screen reader cannot interrogate a painted line.
-///
-/// The average is a dashed rule rather than a second series: it answers "is
-/// this week normal?" without adding a legend or a second colour.
+/// The series is one colour and one series, so there is no legend. The latest
+/// point is selected at rest; tapping or dragging the plot chooses another.
+/// The chart still carries one written summary for a screen reader, because a
+/// painted line cannot be interrogated.
 class SalesChart extends StatefulWidget {
-  const SalesChart({required this.points, this.plotHeight = 190, super.key});
+  const SalesChart({
+    required this.points,
+    this.period = ReportPeriod.month,
+    this.plotHeight = 190,
+    super.key,
+  });
 
-  final List<TrendPoint> points;
+  final List<SalesPoint> points;
+  final ReportPeriod period;
   final double plotHeight;
 
   @override
@@ -43,15 +45,13 @@ class _SalesChartState extends State<SalesChart>
   );
   bool _started = false;
 
-  /// The week under the pointer, or null when the pointer is off the plot.
-  int? _hovered;
+  /// The point under the pointer or finger; null means the latest point.
+  int? _selected;
 
   @override
   void didUpdateWidget(covariant SalesChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A shorter series would leave the crosshair on a week that no longer
-    // exists; dropping it is safer than clamping to a stale index.
-    if (oldWidget.points.length != widget.points.length) _hovered = null;
+    if (!identical(oldWidget.points, widget.points)) _selected = null;
   }
 
   @override
@@ -74,366 +74,129 @@ class _SalesChartState extends State<SalesChart>
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
-    final List<TrendPoint> points = widget.points;
-
-    if (points.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.xl),
-        child: Text('No sales recorded yet.', style: theme.muted),
-      );
-    }
-
-    final List<String> labels = points
-        .map((TrendPoint point) => DateFormat('d MMM').format(point.weekStart))
-        .toList();
-    final List<int> values = points
-        .map((TrendPoint point) => point.revenuePaise)
-        .toList();
-
-    final int peak = math.max(1, values.reduce(math.max));
+    final List<SalesPoint> points = widget.points;
+    final List<int> values = <int>[
+      for (final SalesPoint point in points) point.revenuePaise,
+    ];
     final int total = values.fold<int>(0, (int sum, int value) => sum + value);
-    // An all-zero series has nothing to plot: peak would become one paisa and
-    // the axis would read "₹0.01" over an empty grid, which looks like a bug.
-    if (total == 0) {
+
+    if (points.isEmpty || total == 0) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.xl),
         child: Text(
-          'No sales recorded in these weeks yet.',
+          'No sales recorded in this ${widget.period.shortLabel.toLowerCase()} '
+          'yet.',
           style: theme.muted,
         ),
       );
     }
 
     final int average = total ~/ points.length;
-    final TrendPoint best = points.reduce(
-      (TrendPoint a, TrendPoint b) => a.revenuePaise >= b.revenuePaise ? a : b,
+    final SalesPoint best = points.reduce(
+      (SalesPoint a, SalesPoint b) => a.revenuePaise >= b.revenuePaise ? a : b,
     );
-    final String bestLabel = DateFormat('d MMM').format(best.weekStart);
-
-    // Axis labels grow with the text setting, so the gutter widens and the plot
-    // gets a little taller instead of the labels wrapping under themselves.
     final double textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final double axisWidth = (42 * textScale).clamp(42, 96);
     final double plotHeight = widget.plotHeight * textScale.clamp(1, 1.35);
 
+    final List<String> labels = <String>[
+      for (final SalesPoint point in points)
+        _axisLabel(point.at, widget.period),
+    ];
+
     return Semantics(
-      label: 'Weekly revenue, last ${points.length} weeks',
+      container: true,
+      label: 'Revenue for ${widget.period.shortLabel.toLowerCase()}',
       value:
           'Total ${formatPaise(total)}. Average ${formatPaise(average)}. '
-          'Best week $bestLabel at ${formatPaise(best.revenuePaise)}.',
+          'Best ${_tooltipDate(best.at, widget.period)} at '
+          '${formatPaise(best.revenuePaise)}.',
       child: ExcludeSemantics(
         child: RepaintBoundary(
           child: AnimatedBuilder(
             animation: _grow,
             builder: (BuildContext context, Widget? child) {
+              final int selected = (_selected ?? points.length - 1).clamp(
+                0,
+                points.length - 1,
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   SizedBox(
                     height: plotHeight,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        SizedBox(
-                          width: axisWidth,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: <Widget>[
-                              for (int step = 2; step >= 0; step--)
-                                Text(
-                                  compactPaise(peak * step ~/ 2),
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: theme.tiny.copyWith(fontSize: 11),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: Space.sm),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder:
-                                (BuildContext context, BoxConstraints box) {
-                                  final double plotWidth = box.maxWidth;
-                                  final int? hovered =
-                                      _hovered != null &&
-                                          _hovered! < values.length
-                                      ? _hovered
-                                      : null;
-                                  final double? hoverX = hovered == null
-                                      ? null
-                                      : plotWidth *
-                                            (hovered + .5) /
-                                            values.length;
-
-                                  return MouseRegion(
-                                    // One listener for the whole plot. Twelve
-                                    // tooltips, one per column, meant the old
-                                    // card flickered as the pointer crossed
-                                    // from column to column: each one closed
-                                    // while the next opened in the same spot.
-                                    // A single crosshair updates in place
-                                    // instead, and the value is shown in a
-                                    // fixed corner so nothing jumps.
-                                    onHover: (PointerHoverEvent event) {
-                                      if (plotWidth <= 0) return;
-                                      final int index =
-                                          (event.localPosition.dx /
-                                                  plotWidth *
-                                                  values.length)
-                                              .floor()
-                                              .clamp(0, values.length - 1);
-                                      if (index != _hovered) {
-                                        setState(() => _hovered = index);
-                                      }
-                                    },
-                                    onExit: (_) {
-                                      if (_hovered != null) {
-                                        setState(() => _hovered = null);
-                                      }
-                                    },
-                                    child: Stack(
-                                      clipBehavior: Clip.none,
-                                      children: <Widget>[
-                                        for (int step = 0; step <= 2; step++)
-                                          Positioned(
-                                            top: plotHeight * step / 2,
-                                            left: 0,
-                                            right: 0,
-                                            child: Container(
-                                              height: 1,
-                                              color: step == 2
-                                                  ? scheme.border
-                                                  : scheme.border.withValues(
-                                                      alpha: 0.55,
-                                                    ),
-                                            ),
-                                          ),
-                                        // The average sits above the grid
-                                        // but under the line as a reference
-                                        // rule: the line stays solid, and the
-                                        // eye can still see the level it is
-                                        // being compared with.
-                                        Positioned(
-                                          top: _plotY(
-                                            average,
-                                            peak,
-                                            plotHeight,
-                                          ),
-                                          left: 0,
-                                          right: 0,
-                                          child: _DashedRule(
-                                            color: scheme.mutedForeground
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          // Clamped so the label stays inside
-                                          // the plot when the average is close
-                                          // to the peak.
-                                          top:
-                                              (_plotY(
-                                                        average,
-                                                        peak,
-                                                        plotHeight,
-                                                      ) -
-                                                      14)
-                                                  .clamp(0, plotHeight - 14),
-                                          left: 0,
-                                          child: Text(
-                                            'avg',
-                                            style: theme.tiny.copyWith(
-                                              fontSize: 10,
-                                              color: scheme.mutedForeground,
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned.fill(
-                                          child: TrendLine(
-                                            values: values,
-                                            progress: _grow.value,
-                                            color: scheme.primary,
-                                            surface: scheme.card,
-                                          ),
-                                        ),
-                                        if (hovered != null && hoverX != null)
-                                          Positioned(
-                                            left: hoverX - .5,
-                                            top: 0,
-                                            bottom: 0,
-                                            child: Container(
-                                              width: 1,
-                                              color: scheme.primary.withValues(
-                                                alpha: .28,
-                                              ),
-                                            ),
-                                          ),
-                                        if (hovered != null && hoverX != null)
-                                          Positioned(
-                                            left: hoverX - 5.5,
-                                            top:
-                                                _plotY(
-                                                  values[hovered],
-                                                  peak,
-                                                  plotHeight,
-                                                ) -
-                                                5.5,
-                                            child: Container(
-                                              width: 11,
-                                              height: 11,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: scheme.primary,
-                                                border: Border.all(
-                                                  color: scheme.card,
-                                                  width: 2,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        if (hovered != null)
-                                          Positioned(
-                                            top: 0,
-                                            right: 0,
-                                            child: IgnorePointer(
-                                              child: AppSurface(
-                                                color: scheme.background,
-                                                radius: AppTheme.radius,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: Space.sm,
-                                                      vertical: 2,
-                                                    ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: <Widget>[
-                                                    Text(
-                                                      labels[hovered],
-                                                      style: theme.tiny,
-                                                    ),
-                                                    const SizedBox(
-                                                      width: Space.xs,
-                                                    ),
-                                                    Text(
-                                                      formatPaise(
-                                                        values[hovered],
-                                                      ),
-                                                      style: theme.tiny
-                                                          .copyWith(
-                                                            color: scheme
-                                                                .foreground,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: Space.sm),
-                  Padding(
-                    padding: EdgeInsets.only(left: axisWidth + Space.sm),
                     child: LayoutBuilder(
                       builder:
                           (BuildContext context, BoxConstraints constraints) {
-                            // Narrow phones get ~24 px per point: "15 Sep"
-                            // does not fit its own column, so the month
-                            // becomes a number ("15/9") and every label is
-                            // given three columns to sit in, centred under
-                            // its dot. Only every third column is labelled,
-                            // so the boxes never touch.
-                            final double column =
-                                constraints.maxWidth / points.length;
-                            final bool showMonth = column >= 34;
-                            // Every third week is labelled when the month fits
-                            // in the column; on a phone that would put four
-                            // dates in 280 px, so only every sixth is printed
-                            // and the latest week still gets one.
-                            final int stride = showMonth ? 3 : 6;
-                            final double labelBox = column * stride;
-                            final TextStyle axisStyle = theme.tiny.copyWith(
-                              fontSize: 11,
-                            );
+                            final double width = constraints.maxWidth;
+                            final double selectedX =
+                                width * (selected + 0.5) / points.length;
 
-                            // The row is exactly one line tall at whatever
-                            // text scale is active, measured rather than
-                            // guessed so 200 % text does not clip.
-                            final TextPainter ruler = TextPainter(
-                              text: TextSpan(
-                                text: labels.first,
-                                style: axisStyle,
-                              ),
-                              textDirection: TextDirection.ltr,
-                              textScaler: MediaQuery.textScalerOf(context),
-                              maxLines: 1,
-                            )..layout();
-                            final double labelHeight = ruler.height;
-                            ruler.dispose();
+                            void pick(double x) {
+                              if (width <= 0) return;
+                              final int index = (x / width * points.length)
+                                  .floor()
+                                  .clamp(0, points.length - 1);
+                              if (index != (_selected ?? points.length - 1)) {
+                                setState(() => _selected = index);
+                              }
+                            }
 
-                            return SizedBox(
-                              height: labelHeight,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: <Widget>[
-                                  for (int i = 0; i < points.length; i++)
-                                    if (i % stride == 0 ||
-                                        i == points.length - 1)
-                                      Positioned(
-                                        left: _labelLeft(
-                                          i,
-                                          points.length,
-                                          constraints.maxWidth,
-                                          labelBox,
-                                        ),
-                                        top: 0,
-                                        width: labelBox,
-                                        child: Text(
-                                          showMonth
-                                              ? labels[i]
-                                              : DateFormat(
-                                                  'd/M',
-                                                ).format(points[i].weekStart),
-                                          textAlign: TextAlign.center,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          style: axisStyle,
-                                        ),
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: <Widget>[
+                                Positioned.fill(
+                                  child: MouseRegion(
+                                    onHover: (PointerHoverEvent event) =>
+                                        pick(event.localPosition.dx),
+                                    onExit: (_) {
+                                      if (_selected != null) {
+                                        setState(() => _selected = null);
+                                      }
+                                    },
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapDown: (TapDownDetails details) =>
+                                          pick(details.localPosition.dx),
+                                      onHorizontalDragUpdate: (
+                                        DragUpdateDetails details,
+                                      ) => pick(details.localPosition.dx),
+                                      child: TrendLine(
+                                        values: values,
+                                        progress: _grow.value,
+                                        color: theme.colorScheme.primary,
+                                        surface: theme.colorScheme.card,
+                                        selected: selected,
+                                        gridColor: theme.colorScheme.border,
                                       ),
-                                ],
-                              ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  left: (selectedX - 78).clamp(
+                                    0.0,
+                                    math.max(0, width - 156),
+                                  ),
+                                  child: _ChartTooltip(
+                                    date: _tooltipDate(
+                                      points[selected].at,
+                                      widget.period,
+                                    ),
+                                    value: formatPaise(
+                                      points[selected].revenuePaise,
+                                    ),
+                                    sales: points[selected].saleCount,
+                                  ),
+                                ),
+                              ],
                             );
                           },
                     ),
                   ),
-                  const SizedBox(height: Space.md),
-                  // The dashed rule is only useful if its value is written
-                  // down; these two figures are that sentence.
-                  Wrap(
-                    spacing: Space.lg,
-                    runSpacing: Space.xs,
-                    children: <Widget>[
-                      Text(
-                        'Average ${compactPaise(average)}',
-                        style: theme.tiny,
-                      ),
-                      Text(
-                        'Best $bestLabel · ${compactPaise(best.revenuePaise)}',
-                        style: theme.tiny,
-                      ),
-                    ],
+                  const SizedBox(height: Space.sm),
+                  _AxisLabels(
+                    labels: labels,
+                    style: theme.tiny.copyWith(fontSize: 11),
                   ),
                 ],
               );
@@ -445,8 +208,133 @@ class _SalesChartState extends State<SalesChart>
   }
 }
 
-/// The plotted line: a 2 px path through each week's revenue, with a dot per
-/// point and a larger dot on the newest week.
+class _ChartTooltip extends StatelessWidget {
+  const _ChartTooltip({
+    required this.date,
+    required this.value,
+    required this.sales,
+  });
+
+  final String date;
+  final String value;
+  final int sales;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final ShadColorScheme scheme = theme.colorScheme;
+
+    return IgnorePointer(
+      child: SizedBox(
+        width: 156,
+        child: AppSurface(
+          color: scheme.primary,
+          borderColor: scheme.primary,
+          radius: BorderRadius.circular(AppTheme.corner),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm + 2,
+            vertical: Space.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                date,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.tiny.copyWith(
+                  color: scheme.primaryForeground.withValues(alpha: .78),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: theme.figure.copyWith(
+                    color: scheme.primaryForeground,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (sales > 0) ...<Widget>[
+                const SizedBox(height: 1),
+                Text(
+                  sales == 1 ? '1 sale' : '$sales sales',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.tiny.copyWith(
+                    color: scheme.primaryForeground.withValues(alpha: .78),
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Four evenly spaced date labels under the plot. Four stays legible at
+/// 200 % text and on a 320 px phone; the tooltip carries the exact bucket.
+class _AxisLabels extends StatelessWidget {
+  const _AxisLabels({required this.labels, required this.style});
+
+  final List<String> labels;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<int> indices = <int>[];
+    final int count = labels.length;
+    if (count <= 4) {
+      for (int i = 0; i < count; i++) {
+        indices.add(i);
+      }
+    } else {
+      for (int i = 0; i < 4; i++) {
+        final int index = (i * (count - 1) / 3).round();
+        if (!indices.contains(index)) indices.add(index);
+      }
+    }
+
+    return Row(
+      children: <Widget>[
+        for (final int index in indices)
+          Expanded(
+            child: Text(
+              labels[index],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: style,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _axisLabel(DateTime at, ReportPeriod period) => switch (period) {
+  ReportPeriod.today => DateFormat('h a').format(at),
+  ReportPeriod.week => DateFormat('EEE').format(at),
+  ReportPeriod.month => DateFormat('d MMM').format(at),
+};
+
+String _tooltipDate(DateTime at, ReportPeriod period) => switch (period) {
+  ReportPeriod.today => DateFormat('h:mm a, d MMM').format(at),
+  ReportPeriod.week => DateFormat('EEE, d MMM').format(at),
+  ReportPeriod.month => DateFormat('d MMM').format(at),
+};
+
+/// The plotted line and its soft area, drawn from the theme's colours.
 ///
 /// [progress] is the draw-on amount, 0 to 1, measured left to right. It is a
 /// field rather than an animation so the state that owns it stays the only
@@ -458,6 +346,8 @@ class TrendLine extends StatelessWidget {
     required this.progress,
     required this.color,
     required this.surface,
+    this.selected,
+    this.gridColor,
     super.key,
   });
 
@@ -465,13 +355,14 @@ class TrendLine extends StatelessWidget {
   final List<int> values;
 
   final double progress;
-
-  /// The line and the dots.
   final Color color;
-
-  /// The page behind the line: the newest dot is ringed in it so it reads as
-  /// the end of the path even where it crosses the average rule.
   final Color surface;
+
+  /// The selected point, or null for no crosshair.
+  final int? selected;
+
+  /// Faint horizontal rules; null leaves the plot clean.
+  final Color? gridColor;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +372,8 @@ class TrendLine extends StatelessWidget {
         progress: progress.clamp(0, 1),
         color: color,
         surface: surface,
+        selected: selected,
+        gridColor: gridColor,
       ),
     );
   }
@@ -492,49 +385,67 @@ class _TrendLinePainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.surface,
+    required this.selected,
+    required this.gridColor,
   });
 
   final List<int> values;
   final double progress;
   final Color color;
   final Color surface;
+  final int? selected;
+  final Color? gridColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.isEmpty || progress <= 0) return;
-
-    final int peak = math.max(1, values.reduce(math.max));
-    final int last = values.length - 1;
+    if (values.isEmpty) return;
     final double width = size.width;
     final double height = size.height;
     if (width <= 0 || height <= 0) return;
 
-    // Points sit at the centre of their week's column, so the x-axis labels
-    // below line up with the dots instead of drifting half a column.
+    final int peak = math.max(1, values.reduce(math.max));
+    final int last = values.length - 1;
+
     double x(int index) => width * (index + 0.5) / values.length;
     double y(int value) => _plotY(value, peak, height);
 
-    final double tip = width * progress;
-    final Path path = Path()..moveTo(x(0), y(values[0]));
-    for (int i = 1; i < values.length; i++) {
-      if (x(i) <= tip) {
-        path.lineTo(x(i), y(values[i]));
-        continue;
+    if (gridColor case final Color rule) {
+      final Paint grid = Paint()
+        ..color = rule.withValues(alpha: .65)
+        ..strokeWidth = 1;
+      for (int step = 0; step <= 2; step++) {
+        final double gy = _plotY(peak * step ~/ 2, peak, height);
+        canvas.drawLine(Offset(0, gy), Offset(width, gy), grid);
       }
-      // Finish the segment in progress so the tip slides instead of jumping
-      // from point to point.
-      final double from = x(i - 1);
-      final double span = x(i) - from;
-      final double t = span <= 0 ? 1 : ((tip - from) / span).clamp(0.0, 1.0);
-      path.lineTo(
-        from + span * t,
-        y(values[i - 1]) + (y(values[i]) - y(values[i - 1])) * t,
-      );
-      break;
     }
 
+    if (progress <= 0) return;
+
+    final List<Offset> points = <Offset>[
+      for (int i = 0; i < values.length; i++) Offset(x(i), y(values[i])),
+    ];
+    final Path line = _smoothPath(points, _plotInset, height - _plotInset);
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, width * progress, height));
+
+    final Path area = Path.from(line)
+      ..lineTo(points.last.dx, height - _plotInset)
+      ..lineTo(points.first.dx, height - _plotInset)
+      ..close();
+    final Paint fill = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          color.withValues(alpha: .16),
+          color.withValues(alpha: .015),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, width, height));
+    canvas.drawPath(area, fill);
+
     canvas.drawPath(
-      path,
+      line,
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
@@ -542,19 +453,24 @@ class _TrendLinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+    canvas.restore();
 
-    final Paint dot = Paint()..color = color;
-    for (int i = 0; i < values.length; i++) {
-      if (x(i) > tip) break;
-      final bool newest = i == last;
-      if (newest) {
-        canvas.drawCircle(
-          Offset(x(i), y(values[i])),
-          6,
-          Paint()..color = surface,
+    if (selected case final int index
+        when index >= 0 && index <= last && x(index) <= width * progress) {
+      final double sx = x(index);
+      final double sy = y(values[index]);
+      final Paint dash = Paint()
+        ..color = color.withValues(alpha: .35)
+        ..strokeWidth = 1;
+      for (double dy = _plotInset; dy < height - _plotInset; dy += 6) {
+        canvas.drawLine(
+          Offset(sx, dy),
+          Offset(sx, math.min(dy + 3, height - _plotInset)),
+          dash,
         );
       }
-      canvas.drawCircle(Offset(x(i), y(values[i])), newest ? 4.5 : 3, dot);
+      canvas.drawCircle(Offset(sx, sy), 6.5, Paint()..color = surface);
+      canvas.drawCircle(Offset(sx, sy), 4.2, Paint()..color = color);
     }
   }
 
@@ -563,6 +479,8 @@ class _TrendLinePainter extends CustomPainter {
       old.progress != progress ||
       old.color != color ||
       old.surface != surface ||
+      old.selected != selected ||
+      old.gridColor != gridColor ||
       !_sameNumbers(old.values, values);
 
   static bool _sameNumbers(List<int> a, List<int> b) {
@@ -574,58 +492,35 @@ class _TrendLinePainter extends CustomPainter {
   }
 }
 
-/// Left edge of a label box centred under point [index], kept inside the plot
-/// at the right edge so the last date is not cut by the card.
-double _labelLeft(int index, int count, double width, double box) {
-  final double centre = width * (index + .5) / count;
-  final double left = centre - box / 2;
-  final double rightmost = width - box;
-  return left > rightmost ? rightmost : left;
+Path _smoothPath(List<Offset> points, double top, double bottom) {
+  final Path path = Path()..moveTo(points.first.dx, points.first.dy);
+  for (int i = 0; i < points.length - 1; i++) {
+    final Offset p0 = i > 0 ? points[i - 1] : points[i];
+    final Offset p1 = points[i];
+    final Offset p2 = points[i + 1];
+    final Offset p3 = i + 2 < points.length ? points[i + 2] : p2;
+    final Offset c1 = Offset(
+      p1.dx + (p2.dx - p0.dx) / 6,
+      (p1.dy + (p2.dy - p0.dy) / 6).clamp(top, bottom),
+    );
+    final Offset c2 = Offset(
+      p2.dx - (p3.dx - p1.dx) / 6,
+      (p2.dy - (p3.dy - p1.dy) / 6).clamp(top, bottom),
+    );
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  return path;
 }
 
 /// Where a value lands vertically in a plot [height] tall, with [peak] at the
 /// top of the scale.
 ///
 /// The peak and zero sit [_plotInset] px inside the frame rather than on its
-/// edge, so a dot at either end is drawn whole instead of being sliced by the
-/// plot's bounds. The centre of the scale still lands on the middle gridline,
-/// so only the two extremes move, and they move by the same amount.
+/// edge, so the dot and the area fill are drawn whole instead of being sliced
+/// by the plot's bounds.
 double _plotY(int value, int peak, double height) {
   return _plotInset + (height - _plotInset * 2) * (1 - value / peak);
 }
 
 /// Half the widest dot plus its ring, so neither is clipped.
-const double _plotInset = 8;
-
-/// A one-pixel rule broken into 3 px dashes.
-class _DashedRule extends StatelessWidget {
-  const _DashedRule({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 1,
-      width: double.infinity,
-      child: CustomPaint(painter: _DashPainter(color)),
-    );
-  }
-}
-
-class _DashPainter extends CustomPainter {
-  const _DashPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = color;
-    for (double x = 0; x < size.width; x += 6) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, 3, 1), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter oldDelegate) => oldDelegate.color != color;
-}
+const double _plotInset = 10;

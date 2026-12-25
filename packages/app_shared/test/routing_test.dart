@@ -335,7 +335,7 @@ void main() {
       shell.router.routerDelegate.currentConfiguration.uri.path,
       AppPath.dashboard,
     );
-    expect(find.text('Outlets this month'), findsOneWidget);
+    expect(find.text('Total sales'), findsOneWidget);
   });
 
   testWidgets('an employee cannot reach Manage by typing its address', (

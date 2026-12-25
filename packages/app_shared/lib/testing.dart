@@ -419,6 +419,16 @@ final DashboardData demoDashboard = DashboardData(
     outletCount: 2,
     productCount: 2,
   ),
+  week: const BusinessSummary(
+    revenuePaise: 4850000,
+    cogsPaise: 2900000,
+    saleCount: 38,
+    itemsSold: 74,
+    stockValuePaise: 1080000,
+    lowStockCount: 2,
+    outletCount: 2,
+    productCount: 2,
+  ),
   month: const BusinessSummary(
     revenuePaise: 15000000,
     cogsPaise: 9000000,
@@ -429,56 +439,79 @@ final DashboardData demoDashboard = DashboardData(
     outletCount: 2,
     productCount: 2,
   ),
-  trend: <TrendPoint>[
-    for (int week = 11; week >= 0; week--)
-      TrendPoint(
-        weekStart: _now.subtract(Duration(days: week * 7)),
-        revenuePaise: 900000 + week * 60000,
+  todaySeries: <SalesPoint>[
+    for (int i = 0; i < 7; i++)
+      SalesPoint(
+        at: _now.subtract(Duration(hours: 6 - i)),
+        revenuePaise: const <int>[
+          80000,
+          140000,
+          210000,
+          120000,
+          260000,
+          190000,
+          250000,
+        ][i],
+        saleCount: i == 4 ? 2 : 1,
       ),
   ],
-  outlets: demoOutletSnapshots,
-  lowStock: <StockOnHand>[
-    StockOnHand(product: demoProducts[0], qty: 0),
-    StockOnHand(product: demoProducts[1], qty: 12),
+  weekSeries: <SalesPoint>[
+    for (int i = 0; i < 7; i++)
+      SalesPoint(
+        at: _now.subtract(Duration(days: 6 - i)),
+        revenuePaise: const <int>[
+          620000,
+          480000,
+          710000,
+          590000,
+          840000,
+          360000,
+          1250000,
+        ][i],
+        saleCount: const <int>[5, 4, 6, 5, 7, 3, 8][i],
+      ),
   ],
-  activity: <ActivityEvent>[
-    ActivityEvent(
-      occurredAt: _now,
+  monthSeries: <SalesPoint>[
+    for (int i = 0; i < 30; i++)
+      SalesPoint(
+        at: _now.subtract(Duration(days: 29 - i)),
+        revenuePaise:
+            500000 + const <int>[0, 100000, -100000, 0, 200000, -200000][i % 6],
+        saleCount: 3 + (i % 3),
+      ),
+  ],
+  salesActivity: <SaleActivity>[
+    SaleActivity(
+      saleId: 'sale-0001',
+      soldAt: _now.subtract(const Duration(hours: 2)),
       actorName: 'Asha Patel',
-      action: 'sale.recorded',
-      detail: const <String, Object?>{'total_paise': 650000},
+      outletName: 'Main Road',
+      totalPaise: 1300000,
+      items: 2,
+      productNames: const <String>['Basalt 65% Keyboard'],
     ),
-    ActivityEvent(
-      occurredAt: _now.subtract(const Duration(hours: 2)),
+    SaleActivity(
+      saleId: 'sale-0002',
+      soldAt: _now.subtract(const Duration(days: 1)),
       actorName: 'Venish Sureliya',
-      action: 'product.created',
-      detail: const <String, Object?>{'name': 'Basalt 65% Keyboard'},
+      outletName: 'Station Road',
+      totalPaise: 275000,
+      items: 2,
+      productNames: const <String>['Solstice Desk Lamp'],
     ),
   ],
-  pendingApprovals: 1,
 );
 
-/// The same business as an employee sees it: no activity feed, their own totals.
+/// The same business as an employee sees it: business totals, but only the
+/// sales they made themselves in the activity feed.
 final DashboardData demoEmployeeDashboard = DashboardData(
   today: demoDashboard.today,
+  week: demoDashboard.week,
   month: demoDashboard.month,
-  mineToday: const PersonSummary(
-    revenuePaise: 200000,
-    cogsPaise: 120000,
-    saleCount: 2,
-    itemsSold: 3,
-  ),
-  mineMonth: const PersonSummary(
-    revenuePaise: 2400000,
-    cogsPaise: 1400000,
-    saleCount: 18,
-    itemsSold: 31,
-  ),
-  trend: demoDashboard.trend,
-  outlets: demoOutletSnapshots,
-  lowStock: demoDashboard.lowStock,
-  activity: const <ActivityEvent>[],
-  pendingApprovals: 0,
+  todaySeries: demoDashboard.todaySeries,
+  weekSeries: demoDashboard.weekSeries,
+  monthSeries: demoDashboard.monthSeries,
+  salesActivity: <SaleActivity>[demoDashboard.salesActivity.first],
 );
 
 final List<Member> demoTeam = <Member>[

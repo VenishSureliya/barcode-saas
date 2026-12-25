@@ -1,5 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/screens/manage_screen.dart';
 import 'package:app_shared/src/widgets/dashboard/sales_chart.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/semantics.dart';
@@ -51,9 +52,7 @@ void main() {
     await tester.pumpWidget(signedInApp(_app()));
     await tester.pumpAndSettle();
 
-    final Finder chart = find.bySemanticsLabel(
-      RegExp('Weekly revenue, last 12 weeks'),
-    );
+    final Finder chart = find.bySemanticsLabel(RegExp('Revenue for month'));
     expect(chart, findsOneWidget);
     expect(tester.getSemantics(chart).value, contains('Total '));
 
@@ -135,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Outlets this month'), findsOneWidget);
+    expect(find.text('Current stock value'), findsOneWidget);
   });
 
   testWidgets('the desktop layout survives 200 % text scaling', (
@@ -152,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Recent activity'), findsOneWidget);
+    expect(find.text('Sales activity'), findsOneWidget);
   });
 
   testWidgets('the smallest phone survives 200 % text scaling', (
@@ -169,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Outlets this month'), findsOneWidget);
+    expect(find.text('Current stock value'), findsOneWidget);
   });
 
   testWidgets('an open approvals list survives 200 % text scaling', (
@@ -185,7 +184,10 @@ void main() {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(
       signedInApp(
-        _app(),
+        ShadApp(
+          theme: AppTheme.light(),
+          home: const ManageScreen(role: BusinessRole.owner),
+        ),
         joins: <JoinRequest>[
           JoinRequest(
             id: 'j1',
@@ -218,12 +220,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.textContaining('waiting for an owner'));
-    await tester.pumpAndSettle();
-
     expect(tester.takeException(), isNull);
-    expect(find.text('Add Paper Cups'), findsOneWidget);
-    expect(find.text('Approve'), findsNWidgets(2));
+    expect(find.text('Waiting to join'), findsOneWidget);
+    expect(find.text('Catalogue changes'), findsOneWidget);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
 
     handle.dispose();

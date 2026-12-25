@@ -11,7 +11,7 @@ void main() {
       await tester.pumpWidget(signedInApp(const MobileApp()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Outlets this month'), findsOneWidget);
+      expect(find.text('Total sales'), findsOneWidget);
 
       await tester.tap(find.text('Inventory').last);
       await tester.pumpAndSettle();
@@ -20,7 +20,7 @@ void main() {
 
       await tester.tap(find.text('Dashboard').last);
       await tester.pumpAndSettle();
-      expect(find.text('Outlets this month'), findsOneWidget);
+      expect(find.text('Total sales'), findsOneWidget);
     } finally {
       semantics.dispose();
     }
@@ -34,10 +34,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(reads, 1);
 
-    await tester.drag(
-      find.text('Stock on hand · list price'),
-      const Offset(0, 320),
-    );
+    await tester.drag(find.text('Total sales'), const Offset(0, 320));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -51,7 +48,7 @@ void main() {
     await tester.pumpWidget(signedInApp(const MobileApp()));
     await tester.pumpAndSettle();
 
-    final Finder hero = find.text('Stock on hand · list price');
+    final Finder hero = find.text('Total sales');
     final double restingY = tester.getTopLeft(hero).dy;
 
     final TestGesture gesture = await tester.startGesture(
