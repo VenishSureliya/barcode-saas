@@ -213,8 +213,8 @@ GoRouter buildAppRouter({
 String _toDashboard(BuildContext context, GoRouterState state) =>
     AppPath.dashboard;
 
-/// A tab: the body cross-fades, exactly as it did when the frame swapped the
-/// page itself.
+/// A tab: the body hands over through the paper, exactly as it did when the
+/// frame swapped the page itself.
 Page<void> _tabPage(GoRouterState state, Widget child) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
@@ -228,19 +228,13 @@ Page<void> _tabPage(GoRouterState state, Widget child) {
           Animation<double> secondaryAnimation,
           Widget child,
         ) {
-          if (Motion.reduced(context)) return child;
-          final Animation<double> eased = animation.drive(
-            CurveTween(curve: Motion.emphasized),
-          );
-          return FadeTransition(
-            opacity: eased,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.008),
-                end: Offset.zero,
-              ).animate(eased),
-              child: child,
-            ),
+          return appPageTransition(
+            context,
+            animation,
+            secondaryAnimation,
+            child,
+            curve: Motion.emphasized,
+            travel: 0.008,
           );
         },
   );
@@ -265,7 +259,12 @@ Page<void> _page(GoRouterState state, Widget child) {
           Animation<double> secondaryAnimation,
           Widget child,
         ) {
-          return appPageTransition(context, animation, child);
+          return appPageTransition(
+            context,
+            animation,
+            secondaryAnimation,
+            child,
+          );
         },
   );
 }

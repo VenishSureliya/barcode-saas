@@ -828,3 +828,18 @@ close control: it clears on its own without manual dismissal.
 
 **What would change our mind:** an error that needs an explicit acknowledgement
 rather than a timed read.
+
+---
+
+## 32. Page changes hand over through the paper
+
+Switching tabs and opening a page used to cross-fade the incoming route straight
+over the outgoing one, so for a moment both pages drew on top of each other and
+the old content bled through the new. `appPageTransition` now hands over through
+the paper: the old page fades out in the first 45 % of the 180 ms transition and
+the new page fades and lifts in during the rest, so the two never share a
+visible frame. Tabs keep their small 0.8 % travel and pages the 2 % lift; reduced
+motion still swaps them immediately with no transition.
+
+**What would change our mind:** a navigation metaphor that deliberately wants
+both pages side by side, such as a split view.

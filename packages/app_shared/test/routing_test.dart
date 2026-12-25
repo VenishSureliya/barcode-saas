@@ -1,5 +1,8 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/screens/dashboard_screen.dart';
+import 'package:app_shared/src/screens/inventory_screen.dart';
+import 'package:app_shared/src/widgets/inventory/product_form.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -39,6 +42,44 @@ void _wide(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+/// The opacity of the route transition around [screen], ignoring the page's
+/// own reveal so the check is about the handover between two routes.
+double _routeOpacity(WidgetTester tester, Finder screen) {
+  final Finder opacities = find.ancestor(
+    of: screen,
+    matching: find.byType(Opacity, skipOffstage: false),
+  );
+  return tester.widgetList<Opacity>(opacities).first.opacity;
+}
+
+Future<void> _expectNoOverlap(
+  WidgetTester tester,
+  Finder leaving,
+  Finder arriving,
+) async {
+  for (int i = 0; i <= 10; i++) {
+    final double out = leaving.evaluate().isEmpty
+        ? 0
+        : _routeOpacity(tester, leaving);
+    final double into = arriving.evaluate().isEmpty
+        ? 0
+        : _routeOpacity(tester, arriving);
+    expect(
+      out == 0 || into == 0,
+      isTrue,
+      reason: 'both pages visible at step $i: out=$out in=$into',
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
 }
 
 /// Every address the engine was told about, which is what the browser shows.
@@ -95,6 +136,51 @@ void main() {
       shell.router.routerDelegate.currentConfiguration.uri.path,
       AppPath.inventory,
     );
+  });
+
+  testWidgets('switching tabs never shows both pages at once', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final ({GoRouter router, Widget app}) shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    await tester.tap(find.text('Inventory').last);
+    await tester.pump();
+
+    await _expectNoOverlap(
+      tester,
+      find.byType(DashboardScreen),
+      find.byType(InventoryScreen),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DashboardScreen), findsNothing);
+    expect(find.byType(InventoryScreen), findsOneWidget);
+  });
+
+  testWidgets('opening a page inside a tab never shows both pages at once', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.inventory);
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add product'));
+    await tester.pump();
+
+    await _expectNoOverlap(
+      tester,
+      find.byType(InventoryScreen),
+      find.byType(ProductFormPage),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InventoryScreen), findsNothing);
+    expect(find.byType(ProductFormPage), findsOneWidget);
   });
 
   testWidgets('opening a page inside a tab keeps the rail', (
