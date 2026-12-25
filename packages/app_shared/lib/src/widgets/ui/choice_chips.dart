@@ -11,8 +11,9 @@ import 'app_pressable.dart';
 /// the current option. It replaced the old underline tabs so the period,
 /// outlet and direction pickers read as one system. A tight parent (a page
 /// column, a card) stretches the up-to-four options evenly across the track;
-/// a loose parent keeps the control as wide as its words. Every option stays a
-/// 48 px target and collapses to an instant swap under reduced motion.
+/// a loose parent keeps the control as wide as its words. The visual track is
+/// 40 px tall, but each option keeps a 48 px touch target, and the whole
+/// control collapses to an instant swap under reduced motion.
 class ChoiceChips<T> extends StatelessWidget {
   const ChoiceChips({
     required this.values,
@@ -32,6 +33,7 @@ class ChoiceChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -45,6 +47,7 @@ class ChoiceChips<T> extends StatelessWidget {
               label: labelOf(value),
               selected: value == selected,
               enabled: enabled,
+              stretch: fill,
               onTap: () => onChoose(value),
             ),
         ];
@@ -68,15 +71,30 @@ class ChoiceChips<T> extends StatelessWidget {
           );
         }
 
-        return DecoratedBox(
-          decoration: ShapeDecoration(
-            color: theme.quiet,
-            shape: AppTheme.squircle(
-              radius: BorderRadius.circular(999),
-              color: theme.colorScheme.border,
+        // The pill and track are slimmer than the 48 px hit area: the track
+        // hugs that center while the invisible top and bottom of each option
+        // still catches a finger. Large text lets the track grow with words.
+        return Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            Positioned.fill(
+              top: largeText ? 0 : 4,
+              bottom: largeText ? 0 : 4,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: theme.quiet,
+                  shape: AppTheme.squircle(
+                    radius: BorderRadius.circular(999),
+                    color: theme.colorScheme.border,
+                  ),
+                ),
+              ),
             ),
-          ),
-          child: Padding(padding: const EdgeInsets.all(3), child: content),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: content,
+            ),
+          ],
         );
       },
     );
@@ -90,18 +108,21 @@ class _Segment extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.enabled,
+    required this.stretch,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
   final bool enabled;
+  final bool stretch;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
 
     return AppPressable(
       onTap: selected ? () {} : onTap,
@@ -117,33 +138,52 @@ class _Segment extends StatelessWidget {
             : state.hovered
             ? theme.fg
             : scheme.mutedForeground;
+        // Rest and hover share the paper hue, so the hover fade only changes
+        // alpha instead of passing through a dark blue-grey frame.
         final Color fill = selected
             ? scheme.primary
-            : state.hovered && !selected
+            : state.hovered
             ? scheme.background.withValues(alpha: .72)
-            : AppTheme.hidden(scheme.primary);
+            : AppTheme.hidden(scheme.background);
 
-        return AnimatedContainer(
-          duration: Motion.of(context, Motion.fast),
-          curve: Motion.standard,
+        return ConstrainedBox(
           constraints: const BoxConstraints(minHeight: AppTheme.controlHeight),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: Space.md),
-          decoration: ShapeDecoration(
-            color: fill,
-            shape: AppTheme.squircle(
-              radius: BorderRadius.circular(999),
-              color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
-              width: 2,
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.body.copyWith(
-              color: foreground,
-              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+          child: Align(
+            alignment: Alignment.center,
+            widthFactor: stretch ? null : 1,
+            heightFactor: 1,
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.standard,
+              width: stretch ? double.infinity : null,
+              constraints: BoxConstraints(
+                minHeight: largeText ? AppTheme.controlHeight : 38,
+              ),
+              alignment: Alignment.center,
+              padding: EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: largeText ? Space.xs : 0,
+              ),
+              decoration: ShapeDecoration(
+                color: fill,
+                shape: AppTheme.squircle(
+                  radius: BorderRadius.circular(999),
+                  color: state.focused
+                      ? scheme.ring
+                      : AppTheme.hidden(scheme.ring),
+                  width: 2,
+                ),
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.body.copyWith(
+                  color: foreground,
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                ),
+              ),
             ),
           ),
         );

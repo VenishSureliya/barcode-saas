@@ -256,11 +256,13 @@ class _TotalSalesSection extends StatelessWidget {
           label: label,
           child: ExcludeSemantics(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: wide
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: <Widget>[
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.center,
+                  alignment: wide ? Alignment.centerLeft : Alignment.center,
                   child: Text(
                     formatPaise(summary.revenuePaise),
                     maxLines: 1,
@@ -275,7 +277,7 @@ class _TotalSalesSection extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.md),
                 Wrap(
-                  alignment: WrapAlignment.center,
+                  alignment: wide ? WrapAlignment.start : WrapAlignment.center,
                   spacing: Space.sm,
                   runSpacing: 2,
                   children: <Widget>[
@@ -523,7 +525,7 @@ class _StockValueSection extends StatelessWidget {
             SizedBox(height: wide ? Space.xl : Space.lg),
             FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.center,
+              alignment: wide ? Alignment.centerLeft : Alignment.center,
               child: Text(
                 formatPaise(summary.stockValuePaise),
                 maxLines: 1,
@@ -536,7 +538,11 @@ class _StockValueSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Space.sm),
-            Text(memo, textAlign: TextAlign.center, style: theme.tiny),
+            Text(
+              memo,
+              textAlign: wide ? TextAlign.start : TextAlign.center,
+              style: theme.tiny,
+            ),
           ],
         ),
       ),
@@ -598,7 +604,7 @@ class _RevenueSection extends StatelessWidget {
             children: <Widget>[
               Expanded(child: header),
               const SizedBox(width: Space.md),
-              SizedBox(width: 300, child: tabs),
+              SizedBox(width: 260, child: tabs),
             ],
           )
         else ...<Widget>[header, const SizedBox(height: Space.md), tabs],
