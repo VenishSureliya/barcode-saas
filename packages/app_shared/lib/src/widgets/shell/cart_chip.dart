@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,11 +19,14 @@ const double _viewCartWidth = 104;
 /// Width of the confirmation slot that slides in from the right.
 const double _removeSlotWidth = 108;
 
-/// The persistent floating cart chip, shown across the app while the sale has
+/// The floating cart chip, shown across the app briefly while the sale has
 /// items.
 ///
 /// It fills the available phone width like a bottom cart strip: the sale
-/// summary and View cart action sit on the left, with the X on the right.
+/// summary and View cart action sit on the left, with the X on the right. It
+/// sits above the tab bar and clears itself after three seconds; changing the
+/// basket brings it back for another look.
+///
 /// Tapping X does not dismiss the chip immediately; the row slides left in
 /// place to reveal a Remove confirmation in the same chip, and confirming
 /// clears the current sale. Tapping X again cancels.
@@ -36,8 +41,54 @@ class CartChip extends ConsumerStatefulWidget {
 }
 
 class _CartChipState extends ConsumerState<CartChip> {
+  static const Duration _stay = Duration(seconds: 3);
+
+  Timer? _hideTimer;
+  bool _visible = false;
   bool _confirming = false;
   bool _removeMounted = false;
+
+  static bool _hasItems(List<SaleBasketLine> lines) =>
+      lines.any((SaleBasketLine line) => line.quantity > 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _visible = _hasItems(ref.read(saleBasketProvider));
+    if (_visible) _armHide();
+    ref.listenManual<List<SaleBasketLine>>(saleBasketProvider, (
+      List<SaleBasketLine>? previous,
+      List<SaleBasketLine> next,
+    ) {
+      if (identical(previous, next)) return;
+      final bool show = _hasItems(next);
+      _hideTimer?.cancel();
+      setState(() {
+        _visible = show;
+        _confirming = false;
+        _removeMounted = false;
+      });
+      if (show) _armHide();
+    });
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _armHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(_stay, () {
+      if (!mounted) return;
+      setState(() {
+        _visible = false;
+        _confirming = false;
+        _removeMounted = false;
+      });
+    });
+  }
 
   void _setConfirming(bool value) {
     if (value == _confirming) return;
@@ -57,24 +108,44 @@ class _CartChipState extends ConsumerState<CartChip> {
 
   @override
   Widget build(BuildContext context) {
-    // Adding or changing something in the sale while the confirmation is open
-    // is a new intent: put the chip back in its normal state.
-    ref.listen<List<SaleBasketLine>>(saleBasketProvider, (
-      List<SaleBasketLine>? previous,
-      List<SaleBasketLine> next,
-    ) {
-      if (!identical(previous, next)) _resetConfirmation();
-    });
-
     final List<SaleBasketLine> lines = ref.watch(saleBasketProvider);
-    if (lines.isEmpty) return const SizedBox.shrink();
-
     final double count = lines.fold<double>(
       0,
       (double sum, SaleBasketLine line) =>
           sum + (line.quantity > 0 ? line.quantity : 0),
     );
-    if (count <= 0) return const SizedBox.shrink();
+    final Widget chip = count <= 0
+        ? const SizedBox.shrink()
+        : _chip(context, lines, count);
+    final Duration motion = Motion.of(context, Motion.base);
+
+    return IgnorePointer(
+      ignoring: !_visible,
+      child: AnimatedSwitcher(
+        duration: motion,
+        switchInCurve: Motion.standard,
+        switchOutCurve: Motion.standard,
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          final Animation<Offset> slide = Tween<Offset>(
+            begin: const Offset(0, .08),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Motion.standard));
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: slide, child: child),
+          );
+        },
+        child: _visible && count > 0
+            ? KeyedSubtree(
+                key: const ValueKey<String>('cart-chip'),
+                child: chip,
+              )
+            : const SizedBox.shrink(key: ValueKey<String>('cart-chip-hidden')),
+      ),
+    );
+  }
+
+  Widget _chip(BuildContext context, List<SaleBasketLine> lines, double count) {
     final int total = lines.fold<int>(
       0,
       (int sum, SaleBasketLine line) => sum + line.totalPaise,

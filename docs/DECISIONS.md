@@ -704,19 +704,20 @@ total; both the summary and the filled View cart button open `/cart`.
 Tapping X no longer hides the strip immediately. The strip slides left in place
 and reveals a destructive Remove action in the same chip; tapping X again
 cancels, changing the basket resets it, and confirming Remove clears the sale
-basket. This replaces the old dismiss-only `DismissedCart` snapshot: the chip
-is visible whenever the sale has items (outside the Cart page), and removing it
-means removing what is in it. Motion uses the shared 180 ms standard transition
-and collapses to an instant swap under reduced motion.
+basket. The strip sits above the phone tab bar (never over it), clears itself
+after three seconds on its own, and returns whenever the basket changes; the
+sale stays alive after the strip steps aside, so checking out does not depend
+on dismissing it. Motion uses the shared 180 ms standard transition and
+collapses to an instant swap under reduced motion.
 
 The strip also follows the on-screen keyboard. The app frame does not resize
 for the IME, so while `MediaQuery.viewInsets` reports a keyboard the phone tab
 bar steps aside and the strip sits 12 px above the keyboard; when the keyboard
-closes the tab bar returns and the strip settles back above it. This keeps a
-sale visible while the person is still typing in search or a form.
+closes the tab bar returns and the strip settles back above it. This keeps the
+strip reachable while the person is still typing in search or a form.
 
-**What would change our mind:** a reason to hide the chip while keeping the
-sale alive, which would bring back a separate dismiss state alongside Remove.
+**What would change our mind:** a sale that needs the strip permanently visible
+instead of returning on each basket change.
 
 ---
 
@@ -811,3 +812,19 @@ real asset changes still need a full release.
 and reopens the app (which needs a native restart call in a new release), or a
 native release flow that can avoid Android's installer entirely on normal
 sideloaded phones.
+
+---
+
+## 31. Toasts clear themselves above the phone navigation
+
+A phone toast sat at the bottom of the window over the tab bar and, because
+its enter and leave effects had different total durations, `ShadToaster`'s hide
+future was cancelled when it rebuilt. The toast became transparent but stayed in
+the tree at the bottom of the screen, blocking taps on the navigation bar until
+the app restarted. Enter and leave now share one duration, so the toast is
+actually removed after three seconds for a confirmation (a refusal stays
+longer). It is positioned above the tab bar and above the keyboard, and has no
+close control: it clears on its own without manual dismissal.
+
+**What would change our mind:** an error that needs an explicit acknowledgement
+rather than a timed read.

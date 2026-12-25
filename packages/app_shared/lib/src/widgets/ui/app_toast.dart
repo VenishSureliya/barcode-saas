@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
+import '../shell/bottom_bar.dart';
 import 'app_surface.dart';
 
 /// What a toast is telling the person.
@@ -16,12 +17,12 @@ enum AppToastTone { info, success, error }
 ///
 /// [ShadToast] paints its own [BoxDecoration], so its background is made
 /// transparent here and the surface is painted by [AppSurface] inside it. The
-/// message, the close control and the padding come from one place, so every
-/// toast in the app is the same shape.
+/// message and padding come from one place, so every toast in the app is the
+/// same shape.
 ///
-/// A confirmation is only useful if the person is looking when it appears, so
-/// a refusal stays a little longer than a success and both stay longer than a
-/// passing note.
+/// A confirmation clears itself after three seconds; a refusal stays longer
+/// because there is something to read and act on. A toast is never something
+/// the person has to dismiss by hand.
 void showAppToast(
   BuildContext context, {
   required String title,
@@ -30,14 +31,30 @@ void showAppToast(
 }) {
   final bool error = tone == AppToastTone.error;
   final bool reduced = Motion.reduced(context);
-  final double width = MediaQuery.sizeOf(context).width;
+  final Size size = MediaQuery.sizeOf(context);
+  final bool phone = size.width < 640;
+  final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+  // A phone toast sits above the tab bar (or the keyboard when it is open),
+  // never on top of the navigation.
+  final double bottom = phone
+      ? (keyboard > 0
+                    ? keyboard
+                    : MediaQuery.viewPaddingOf(context).bottom +
+                          BottomBar.heightOf(context))
+                .clamp(0, double.infinity) +
+            Space.md
+      : MediaQuery.viewPaddingOf(context).bottom + Space.lg;
 
   ShadToaster.of(context).show(
     ShadToast(
       // A phone reads the bottom edge; a desktop keeps the corner out of the
       // way of the page.
-      alignment: width < 640 ? Alignment.bottomCenter : Alignment.bottomRight,
-      duration: error ? const Duration(seconds: 7) : const Duration(seconds: 4),
+      alignment: phone ? Alignment.bottomCenter : Alignment.bottomRight,
+      offset: Offset(Space.lg, bottom),
+      duration: error ? const Duration(seconds: 7) : const Duration(seconds: 3),
+      // The in and out entrances must share one total duration. ShadToaster's
+      // hide future is cancelled if the rebuilt effect list changes it, which
+      // would leave an invisible toast covering the bottom controls.
       animateIn: reduced
           ? const <AnimateEffect<dynamic>>[]
           : const <AnimateEffect<dynamic>>[
@@ -55,7 +72,7 @@ void showAppToast(
               FadeEffect(
                 begin: 1,
                 end: 0,
-                duration: Motion.fast,
+                duration: Motion.base,
                 curve: Motion.standard,
               ),
             ],
@@ -111,7 +128,7 @@ class _ToastSurface extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(
                     Space.lg,
                     Space.md,
-                    Space.sm,
+                    Space.lg,
                     Space.md,
                   ),
                   child: Row(
@@ -150,34 +167,12 @@ class _ToastSurface extends StatelessWidget {
                           ],
                         ),
                       ),
-                      _ToastClose(foreground: foreground),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ToastClose extends StatelessWidget {
-  const _ToastClose({required this.foreground});
-
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Semantics(
-        label: 'Dismiss',
-        child: ShadIconButton.ghost(
-          width: AppTheme.controlHeight,
-          height: AppTheme.controlHeight,
-          icon: Icon(LucideIcons.x, size: 16, color: foreground),
-          onPressed: () => ShadToaster.of(context).hide(),
         ),
       ),
     );

@@ -61,6 +61,10 @@ void main() {
     final Size chip = tester.getSize(find.byType(CartChip));
     expect(chip.width, closeTo(390 - Space.md * 2, .5));
     expect(chip.height, greaterThanOrEqualTo(64));
+    expect(
+      tester.getRect(find.byType(CartChip)).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(BottomBar)).top),
+    );
 
     // It stays over other pages.
     await tester.tap(_inBar('Inventory'));
@@ -125,6 +129,36 @@ void main() {
     expect(find.byType(ProductSearch), findsOneWidget);
     expect(find.text('Search products to sell'), findsOneWidget);
     expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
+  });
+
+  testWidgets('the cart strip clears itself after three seconds', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('In cart'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('In cart'), findsNothing);
+    expect(find.text('View cart'), findsNothing);
+    // The cart itself is still there; only the strip stepped aside.
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+
+    // The next change to the sale brings the strip back for another look.
+    await tester.tap(
+      find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('In cart'), findsOneWidget);
+    expect(find.textContaining('2 items \u00b7 '), findsOneWidget);
   });
 
   testWidgets('the cart strip lifts above the on-screen keyboard', (

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,6 +47,16 @@ class BottomBar extends ConsumerWidget {
   /// The narrowest width where six destinations and the centre action still
   /// give every tab a 48 px target.
   static const double _fullBarWidth = 360;
+
+  /// The height the bar takes at the bottom of the window, including its
+  /// gutters and any 200 % text growth. Toasts use it to stay above the
+  /// navigation instead of covering the tabs.
+  static double heightOf(BuildContext context) {
+    final double text = MediaQuery.textScalerOf(context).scale(10.5);
+    final double scan = 48 + 2 + text * 1.1;
+    final double tab = 2.5 + 6 + 22 + 4 + text * 1.2;
+    return Space.xs * 2 + math.max(60, math.max(scan, tab));
+  }
 
   Future<void> _scan(BuildContext context, WidgetRef ref) async {
     final String? code = await ref.read(barcodeScannerProvider)(context);
