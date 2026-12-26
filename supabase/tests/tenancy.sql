@@ -940,6 +940,110 @@ begin
   end if;
 end $$;
 
+-- A cancelled sale returns its stock, drops out of the totals, stays marked
+-- cancelled, and leaves a cancellation entry in the activity.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare
+  alpha uuid := (select v::uuid from public._fixture where k = 'alpha');
+  main_outlet uuid := (select v::uuid from public._fixture where k = 'alpha_main');
+  widget uuid := (select v::uuid from public._fixture where k = 'widget');
+  before_shelf numeric;
+  after_sale numeric;
+  after_cancel numeric;
+  baseline record;
+  after record;
+  made uuid;
+  refused boolean := false;
+begin
+  select coalesce(sum(qty), 0) into before_shelf
+    from public.stock_movements
+   where product_id = widget and outlet_id = main_outlet;
+  select * into baseline
+    from public.business_summary(alpha, '2000-01-01'::timestamptz, '2100-01-01'::timestamptz);
+
+  made := public.record_sale(
+    alpha,
+    main_outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 2)),
+    'cash'
+  );
+
+  select coalesce(sum(qty), 0) into after_sale
+    from public.stock_movements
+   where product_id = widget and outlet_id = main_outlet;
+  if after_sale <> before_shelf - 2 then
+    raise exception 'the test sale did not take two (shelf is %)', after_sale;
+  end if;
+
+  perform public.cancel_sale(made);
+
+  select coalesce(sum(qty), 0) into after_cancel
+    from public.stock_movements
+   where product_id = widget and outlet_id = main_outlet;
+  if after_cancel <> before_shelf then
+    raise exception 'cancelling did not restore stock (shelf is %)', after_cancel;
+  end if;
+
+  if (select count(*)
+        from public.stock_movements
+       where product_id = widget
+         and outlet_id = main_outlet
+         and kind = 'return'
+         and qty = 2
+         and note = 'Sale cancelled') <> 1 then
+    raise exception 'cancelling did not write one return movement';
+  end if;
+
+  select * into after
+    from public.business_summary(alpha, '2000-01-01'::timestamptz, '2100-01-01'::timestamptz);
+  if after.revenue_paise <> baseline.revenue_paise
+     or after.cogs_paise <> baseline.cogs_paise
+     or after.sale_count <> baseline.sale_count
+     or after.items_sold <> baseline.items_sold then
+    raise exception 'a cancelled sale stayed in the totals';
+  end if;
+
+  if not exists (
+    select 1 from public.sales
+     where id = made and cancelled_at is not null and cancelled_by = auth.uid()
+  ) then
+    raise exception 'the sale was not marked cancelled';
+  end if;
+
+  if not exists (
+    select 1 from public.audit_events
+     where action = 'sale.cancelled' and subject = made::text
+  ) then
+    raise exception 'the cancellation was not audited';
+  end if;
+
+  if not exists (
+    select 1 from public.business_activity(alpha, 100)
+     where action = 'sale.cancelled' and detail ->> 'sale_id' = made::text
+  ) then
+    raise exception 'the owner activity feed does not log the cancellation';
+  end if;
+
+  if not exists (
+    select 1 from public.recent_sales(alpha, 50)
+     where sale_id = made and event_kind = 'cancelled'
+  ) then
+    raise exception 'the dashboard activity does not show the cancellation';
+  end if;
+
+  begin
+    perform public.cancel_sale(made);
+  exception
+    when raise_exception then refused := true;
+  end;
+  if not refused then
+    raise exception 'a cancelled sale was cancelled twice';
+  end if;
+end $$;
+reset role;
+
 -- Asha left Alpha; her access is gone, her history is not.
 set role authenticated;
 set "request.jwt.claim.sub" = '00000000-0000-0000-0000-00000000000a';

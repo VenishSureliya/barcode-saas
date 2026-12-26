@@ -482,8 +482,19 @@ final DashboardData demoDashboard = DashboardData(
   ],
   salesActivity: <SaleActivity>[
     SaleActivity(
+      saleId: 'sale-0002',
+      at: _now.subtract(const Duration(minutes: 30)),
+      actorName: 'Venish Sureliya',
+      sellerName: 'Venish Sureliya',
+      outletName: 'Station Road',
+      totalPaise: 275000,
+      items: 2,
+      productNames: const <String>['Solstice Desk Lamp'],
+      kind: SaleActivityKind.cancellation,
+    ),
+    SaleActivity(
       saleId: 'sale-0001',
-      soldAt: _now.subtract(const Duration(hours: 2)),
+      at: _now.subtract(const Duration(hours: 2)),
       actorName: 'Asha Patel',
       outletName: 'Main Road',
       totalPaise: 1300000,
@@ -492,7 +503,7 @@ final DashboardData demoDashboard = DashboardData(
     ),
     SaleActivity(
       saleId: 'sale-0002',
-      soldAt: _now.subtract(const Duration(days: 1)),
+      at: _now.subtract(const Duration(days: 1)),
       actorName: 'Venish Sureliya',
       outletName: 'Station Road',
       totalPaise: 275000,
@@ -511,7 +522,12 @@ final DashboardData demoEmployeeDashboard = DashboardData(
   todaySeries: demoDashboard.todaySeries,
   weekSeries: demoDashboard.weekSeries,
   monthSeries: demoDashboard.monthSeries,
-  salesActivity: <SaleActivity>[demoDashboard.salesActivity.first],
+  salesActivity: <SaleActivity>[
+    for (final SaleActivity activity in demoDashboard.salesActivity)
+      if (activity.actorName == 'Asha Patel' ||
+          activity.sellerName == 'Asha Patel')
+        activity,
+  ],
 );
 
 final List<Member> demoTeam = <Member>[
@@ -925,6 +941,7 @@ class DemoStore extends TenancyRepository {
           (double sum, BillLine line) => sum + line.qty,
         ),
         paymentMethod: bill.paymentMethod,
+        cancelledAt: bill.cancelledAt,
       ),
   ]..sort((BillSummary a, BillSummary b) => b.soldAt.compareTo(a.soldAt));
 
@@ -1416,6 +1433,47 @@ class DemoStore extends TenancyRepository {
       lines: billLines,
     );
     return id;
+  }
+
+  @override
+  Future<void> cancelSale(String saleId) async {
+    final Bill? bill = _bills[saleId];
+    if (bill == null) {
+      throw const TenancyFailure('That sale was not found.');
+    }
+    if (bill.cancelled) {
+      throw const TenancyFailure('This sale is already cancelled.');
+    }
+    final DateTime now = DateTime.now();
+    final String outletId = bill.outletId ?? demoOutletId;
+    for (final BillLine line in bill.lines) {
+      Product? product;
+      for (final Product item in _catalogue) {
+        if (item.name == line.productName) {
+          product = item;
+          break;
+        }
+      }
+      if (product == null) continue;
+      _move(
+        product: product,
+        outletId: outletId,
+        kind: 'return',
+        qty: line.qty,
+        at: now,
+        note: 'Sale cancelled',
+      );
+    }
+    _bills[saleId] = Bill(
+      id: bill.id,
+      outletId: bill.outletId,
+      outletName: bill.outletName,
+      soldAt: bill.soldAt,
+      totalPaise: bill.totalPaise,
+      paymentMethod: bill.paymentMethod,
+      lines: bill.lines,
+      cancelledAt: now,
+    );
   }
 
   // --- people and membership ------------------------------------------------

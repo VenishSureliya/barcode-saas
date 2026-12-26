@@ -45,12 +45,16 @@ class Bill {
     required this.lines,
     this.outletId,
     this.paymentMethod,
+    this.cancelledAt,
   });
 
   final String id;
   final String outletName;
   final String? outletId;
   final DateTime soldAt;
+  final DateTime? cancelledAt;
+
+  bool get cancelled => cancelledAt != null;
 
   /// The total stored on the sale row. The receipt prints this, not a fresh
   /// sum, so a reprint can never disagree with what was charged.
@@ -85,6 +89,7 @@ class BillSummary {
     required this.totalPaise,
     required this.items,
     this.paymentMethod,
+    this.cancelledAt,
   });
 
   final String id;
@@ -93,4 +98,7 @@ class BillSummary {
   final int totalPaise;
   final double items;
   final String? paymentMethod;
+  final DateTime? cancelledAt;
+
+  bool get cancelled => cancelledAt != null;
 }

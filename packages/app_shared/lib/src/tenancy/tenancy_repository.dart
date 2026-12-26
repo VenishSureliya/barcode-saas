@@ -412,12 +412,16 @@ class TenancyRepository {
           .map(
             (Map<String, dynamic> row) => SaleActivity(
               saleId: row['sale_id'] as String,
-              soldAt: _date(row['sold_at']),
+              at: _date(row['occurred_at']),
               actorName: row['actor_name'] as String? ?? 'Unknown',
+              sellerName: row['seller_name'] as String?,
               outletName: row['outlet_name'] as String? ?? 'Unknown outlet',
               totalPaise: _int(row['total_paise']),
               items: _decimal(row['items']),
               productNames: _textList(row['item_names']),
+              kind: row['event_kind'] == 'cancelled'
+                  ? SaleActivityKind.cancellation
+                  : SaleActivityKind.sale,
             ),
           )
           .toList(),
@@ -556,7 +560,7 @@ class TenancyRepository {
     final List<Map<String, dynamic>> rows = await _client
         .from('sales')
         .select(
-          'id, total_paise, payment_method, sold_at, '
+          'id, total_paise, payment_method, sold_at, cancelled_at, '
           'outlets(name), sale_items(qty)',
         )
         .eq('business_id', businessId)
@@ -583,6 +587,7 @@ class TenancyRepository {
         totalPaise: _int(row['total_paise']),
         items: items,
         paymentMethod: row['payment_method'] as String?,
+        cancelledAt: _maybeDate(row['cancelled_at']),
       );
     }).toList();
   });
@@ -592,7 +597,8 @@ class TenancyRepository {
     final Map<String, dynamic> row = await _client
         .from('sales')
         .select(
-          'id, outlet_id, total_paise, payment_method, sold_at, outlets(name), '
+          'id, outlet_id, total_paise, payment_method, sold_at, cancelled_at, '
+          'outlets(name), '
           'sale_items(qty, unit_price_paise, unit_cost_paise, '
           'products(name, unit))',
         )
@@ -611,6 +617,7 @@ class TenancyRepository {
       soldAt: _date(row['sold_at']),
       totalPaise: _int(row['total_paise']),
       paymentMethod: row['payment_method'] as String?,
+      cancelledAt: _maybeDate(row['cancelled_at']),
       lines: <BillLine>[
         for (final Object? line in rawLines)
           if (line is Map<String, dynamic>)
@@ -928,6 +935,14 @@ class TenancyRepository {
       },
     );
     return raw as String;
+  });
+
+  /// Cancels one sale, returning its stock and logging the cancellation.
+  Future<void> cancelSale(String saleId) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'cancel_sale',
+      params: <String, Object?>{'p_sale': saleId},
+    );
   });
 
   // --- developer -------------------------------------------------------------

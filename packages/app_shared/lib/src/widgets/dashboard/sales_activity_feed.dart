@@ -12,7 +12,8 @@ import '../ui/app_pressable.dart';
 import '../ui/initials_avatar.dart';
 
 /// Recent sales as a clean, tappable list: who sold what, where and for how
-/// much. Each row opens that sale's bill, with Back bringing the reader home.
+/// much, followed by cancellations as they happen. Each row opens that sale's
+/// bill, with Back bringing the reader home.
 class SalesActivityFeed extends StatelessWidget {
   const SalesActivityFeed({required this.activities, this.onOpen, super.key});
 
@@ -64,7 +65,8 @@ class _SaleRow extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
-    final String when = DateFormat('d MMM, HH:mm').format(activity.soldAt);
+    final bool cancelled = activity.cancelled;
+    final String when = DateFormat('d MMM, HH:mm').format(activity.at);
     final String items = activity.items > 0
         ? '${formatQty(activity.items)} '
               '${activity.items == 1 ? 'item' : 'items'}'
@@ -72,9 +74,20 @@ class _SaleRow extends StatelessWidget {
     final String products = activity.productNames.isEmpty
         ? 'items'
         : activity.productNames.join(', ');
-    final String label =
-        '${activity.actorName} sold $products at ${activity.outletName}, '
-        '$when, ${formatPaise(activity.totalPaise)}';
+    final String label = cancelled
+        ? '${activity.actorName} cancelled the sale of $products at '
+              '${activity.outletName}, $when, ${formatPaise(activity.totalPaise)}'
+        : '${activity.actorName} sold $products at ${activity.outletName}, '
+              '$when, ${formatPaise(activity.totalPaise)}';
+    final String? seller = activity.sellerName;
+    final bool otherSeller =
+        cancelled && seller != null && seller != activity.actorName;
+    final TextStyle amountStyle = theme.figure.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: cancelled ? scheme.mutedForeground : null,
+      decoration: cancelled ? TextDecoration.lineThrough : null,
+    );
 
     final Widget details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,7 +97,10 @@ class _SaleRow extends StatelessWidget {
           TextSpan(
             children: <InlineSpan>[
               TextSpan(text: activity.actorName, style: theme.bodyStrong),
-              TextSpan(text: ' sold ', style: theme.body),
+              TextSpan(
+                text: cancelled ? ' cancelled the sale of ' : ' sold ',
+                style: theme.body,
+              ),
               TextSpan(text: activity.productSummary, style: theme.bodyStrong),
             ],
           ),
@@ -96,20 +112,23 @@ class _SaleRow extends StatelessWidget {
           spacing: Space.sm,
           runSpacing: 2,
           children: <Widget>[
+            if (cancelled)
+              Text(
+                'Cancelled',
+                style: theme.tiny.copyWith(
+                  color: theme.dangerText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             Text(when, style: theme.tiny),
             Text(activity.outletName, style: theme.tiny),
             if (items.isNotEmpty) Text(items, style: theme.tiny),
+            if (otherSeller) Text('sold by $seller', style: theme.tiny),
           ],
         ),
         if (stacked) ...<Widget>[
           const SizedBox(height: Space.xs),
-          Text(
-            formatPaise(activity.totalPaise),
-            style: theme.figure.copyWith(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text(formatPaise(activity.totalPaise), style: amountStyle),
         ],
       ],
     );
@@ -118,14 +137,7 @@ class _SaleRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: <Widget>[
-        Text(
-          formatPaise(activity.totalPaise),
-          maxLines: 1,
-          style: theme.figure.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        Text(formatPaise(activity.totalPaise), maxLines: 1, style: amountStyle),
         const SizedBox(height: 2),
         Icon(LucideIcons.chevronRight, size: 14, color: scheme.mutedForeground),
       ],
