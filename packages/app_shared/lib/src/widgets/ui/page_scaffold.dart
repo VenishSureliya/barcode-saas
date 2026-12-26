@@ -17,7 +17,8 @@ import 'reveal.dart';
 /// On a phone the Back link and the decorative rule are dropped: the top bar
 /// names the page and the platform's back gesture already returns. Only true
 /// page actions appear there, as one consistent row of 48 px icon controls.
-/// Filters and sorts never share that row; they sit below it as quiet tabs.
+/// Filters and sorts sit below it as quiet tabs; on a desk a page can ask for
+/// its filters to close the same row as its actions.
 ///
 /// Every section gets a place in one staggered entrance, which is why a screen
 /// only has to list its widgets - the page owns the timing.
@@ -27,6 +28,7 @@ class PageScaffold extends StatelessWidget {
     this.leading,
     this.actions = const <Widget>[],
     this.filters = const <Widget>[],
+    this.inlineFilters = false,
     this.onRefresh,
     this.gutter = Space.huge,
     this.maxWidth = defaultMaxWidth,
@@ -46,6 +48,11 @@ class PageScaffold extends StatelessWidget {
   /// Choice strips such as a period, outlet or direction. They render below
   /// the actions in a tab-like style, separate from buttons.
   final List<Widget> filters;
+
+  /// On a desk, place the filters on the same row as the actions: the page's
+  /// buttons stay on the left and the filter strip closes the right edge.
+  /// Phones keep the actions row and the full-width filter strip stacked.
+  final bool inlineFilters;
 
   final List<Widget> children;
 
@@ -89,9 +96,68 @@ class PageScaffold extends StatelessWidget {
           children: actions,
         );
 
+        final bool inlineWide = wide && inlineFilters && filters.isNotEmpty;
+        final Widget rule = SizedBox(
+          height: 2,
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: theme.colorScheme.border),
+                    ),
+                  ),
+                ),
+              ),
+              RuleReveal(width: 64, color: theme.colorScheme.primary),
+            ],
+          ),
+        );
         final List<Widget> top = <Widget>[];
 
-        if (wide) {
+        if (inlineWide) {
+          final Widget actionsLeft = Wrap(
+            alignment: WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: actions,
+          );
+          final Widget filtersRight = Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.xl,
+            runSpacing: Space.sm,
+            children: filters,
+          );
+          top.add(
+            PageActionScope(
+              compact: false,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  if (leading case final Widget widget) ...<Widget>[
+                    Flexible(child: widget),
+                    const SizedBox(width: Space.sm),
+                  ],
+                  if (actions.isNotEmpty) actionsLeft,
+                  if (leading != null || actions.isNotEmpty)
+                    const SizedBox(width: Space.xl),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: filtersRight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+          top.add(const SizedBox(height: Space.md));
+          top.add(rule);
+          top.add(const SizedBox(height: Space.xl));
+        } else if (wide) {
           if (leading != null || actions.isNotEmpty) {
             // On a desk the way back stays on the left and the actions keep
             // the right, closed by the hairline and its short blue mark.
@@ -116,25 +182,7 @@ class PageScaffold extends StatelessWidget {
               ),
             );
             top.add(const SizedBox(height: Space.md));
-            top.add(
-              SizedBox(
-                height: 2,
-                child: Stack(
-                  children: <Widget>[
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: theme.colorScheme.border),
-                          ),
-                        ),
-                      ),
-                    ),
-                    RuleReveal(width: 64, color: theme.colorScheme.primary),
-                  ],
-                ),
-              ),
-            );
+            top.add(rule);
             top.add(const SizedBox(height: Space.xl));
           }
         } else if (actions.isNotEmpty) {
@@ -152,7 +200,7 @@ class PageScaffold extends StatelessWidget {
           top.add(SizedBox(height: filters.isEmpty ? Space.lg : Space.sm));
         }
 
-        if (filters.isNotEmpty) {
+        if (filters.isNotEmpty && !inlineWide) {
           top.add(_PageFilters(children: filters));
           top.add(const SizedBox(height: Space.lg));
         }

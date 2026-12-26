@@ -958,3 +958,24 @@ hue.
 **What would change our mind:** a phone layout that gives the figures a wider
 row of their own where left alignment reads better, or a segmented control that
 needs a larger pill to carry longer labels.
+
+---
+
+## 37. Reports puts its actions and period on one desk row, and loose chips stay compact
+
+The shared segmented control was sizing each option to the maximum bounded
+width whenever it sat in a loose parent such as a `Wrap`, so the Reports period
+filter stacked three full-width bars down the web page. Each option now sizes
+to its own label unless a tight parent stretches it across a track; the 40 px
+track and 38 px pill stay compact in a row.
+
+Reports opts into `PageScaffold.inlineFilters`: on a desk its three action
+buttons start at the left edge and the Today / Week / Month period control
+closes the same row on the right, just above the hairline. Phones keep the
+compact action row and the full-width period strip stacked. The Reports periods
+use the short `Today`, `Week`, `Month` labels so they read like the dashboard
+control.
+
+**What would change our mind:** a page with several multi-option filter groups
+(such as the stock ledger) needs its own full-width filter row rather than
+sharing the action row.

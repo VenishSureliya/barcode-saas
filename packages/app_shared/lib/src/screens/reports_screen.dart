@@ -68,11 +68,12 @@ class ReportsScreen extends ConsumerWidget {
         ChoiceChips<ReportPeriod>(
           values: ReportPeriod.values,
           selected: period,
-          labelOf: (ReportPeriod value) => value.label,
+          labelOf: (ReportPeriod value) => value.shortLabel,
           onChoose: (ReportPeriod value) =>
               ref.read(reportPeriodProvider.notifier).choose(value),
         ),
       ],
+      inlineFilters: true,
       children: <Widget>[
         AsyncContent<List<OutletSnapshot>>(
           value: data,
