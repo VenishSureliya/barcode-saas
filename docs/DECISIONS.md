@@ -979,3 +979,26 @@ control.
 **What would change our mind:** a page with several multi-option filter groups
 (such as the stock ledger) needs its own full-width filter row rather than
 sharing the action row.
+
+---
+
+## 38. Toasts can be swiped away in either direction
+
+Every app toast now responds to a horizontal drag. The surface tracks the
+finger one-for-one; releasing past 35 % of its width or with a sideways fling
+over 650 px/s carries it out in that direction with an ease-out travel of
+260 ms, fading only in the final part of the trip. A shorter, slower drag
+settles back to rest with the shared emphasized curve. Under reduced motion the
+toast leaves at once without a travel animation.
+
+The surface owns the idle timer (3 s for confirmations, 7 s for refusals) so a
+touch or drag can pause it and a failed swipe restarts the full window; the
+toaster's own timer is parked out of the way. Swiping never plays the toaster's
+default fade as well - the surface finishes its own exit and then clears the
+toast without a second animation. Only the cleared cart/toast covering issue
+from earlier remains the reason its layout slot is removed synchronously once
+the trip ends.
+
+**What would change our mind:** a toast with an action button that needs its own
+tap target, in which case the drag would start only from the toast's non-action
+area.

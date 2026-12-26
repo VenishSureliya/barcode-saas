@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -21,8 +23,9 @@ enum AppToastTone { info, success, error }
 /// same shape.
 ///
 /// A confirmation clears itself after three seconds; a refusal stays longer
-/// because there is something to read and act on. A toast is never something
-/// the person has to dismiss by hand.
+/// because there is something to read and act on. Any toast can also be swiped
+/// left or right: it follows the finger, then glides off in that direction and
+/// fades. Touching it pauses the idle timer so it cannot disappear mid-swipe.
 void showAppToast(
   BuildContext context, {
   required String title,
@@ -51,7 +54,9 @@ void showAppToast(
       // way of the page.
       alignment: phone ? Alignment.bottomCenter : Alignment.bottomRight,
       offset: Offset(Space.lg, bottom),
-      duration: error ? const Duration(seconds: 7) : const Duration(seconds: 3),
+      // The surface owns the idle timer so a drag can pause it; the toaster's
+      // own timer is parked out of the way and only cleared by hide().
+      duration: const Duration(days: 1),
       // The in and out entrances must share one total duration. ShadToaster's
       // hide future is cancelled if the rebuilt effect list changes it, which
       // would leave an invisible toast covering the bottom controls.
@@ -83,9 +88,237 @@ void showAppToast(
       radius: BorderRadius.zero,
       shadows: const <BoxShadow>[],
       closeIcon: const SizedBox.shrink(),
-      title: _ToastSurface(title: title, description: description, tone: tone),
+      title: _SwipeableToast(
+        key: UniqueKey(),
+        title: title,
+        description: description,
+        tone: tone,
+        autoHide: error
+            ? const Duration(seconds: 7)
+            : const Duration(seconds: 3),
+      ),
     ),
   );
+}
+
+/// The toast body with a horizontal swipe-to-dismiss gesture.
+///
+/// Dragging moves the surface one-for-one under the finger. Releasing past a
+/// third of its width, or with enough sideways velocity, carries it out in
+/// that direction and fades it near the end of the trip; a shorter drag settles
+/// back to rest. The idle timer pauses while the finger is down.
+class _SwipeableToast extends StatefulWidget {
+  const _SwipeableToast({
+    required this.title,
+    this.description,
+    required this.tone,
+    required this.autoHide,
+    super.key,
+  });
+
+  final String title;
+  final String? description;
+  final AppToastTone tone;
+  final Duration autoHide;
+
+  @override
+  State<_SwipeableToast> createState() => _SwipeableToastState();
+}
+
+enum _SwipePhase { idle, dragging, returning, dismissing }
+
+class _SwipeableToastState extends State<_SwipeableToast>
+    with SingleTickerProviderStateMixin {
+  static const double _dismissFraction = 0.35;
+  static const double _flingVelocity = 650;
+
+  late final AnimationController _settle = AnimationController(vsync: this);
+  Timer? _autoHide;
+  _SwipePhase _phase = _SwipePhase.idle;
+  double _offset = 0;
+  double _opacity = 1;
+  double _width = 0;
+  double _startOffset = 0;
+  double _targetOffset = 0;
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _settle.addListener(_tick);
+    _settle.addStatusListener(_settled);
+    _armAutoHide();
+  }
+
+  @override
+  void dispose() {
+    _autoHide?.cancel();
+    _settle.dispose();
+    super.dispose();
+  }
+
+  void _armAutoHide() {
+    _autoHide?.cancel();
+    _autoHide = Timer(widget.autoHide, () {
+      if (!mounted ||
+          _phase == _SwipePhase.dragging ||
+          _phase == _SwipePhase.dismissing) {
+        return;
+      }
+      ShadToaster.maybeOf(context)?.hide();
+    });
+  }
+
+  void _tick() {
+    if (!mounted) return;
+    setState(() {
+      if (_phase == _SwipePhase.dismissing) {
+        // Travel first, then fade as it leaves the edge.
+        final double travel = Curves.easeOutCubic.transform(_settle.value);
+        _offset = _startOffset + (_targetOffset - _startOffset) * travel;
+        _opacity =
+            1 -
+            const Interval(
+              0.28,
+              1,
+              curve: Curves.easeIn,
+            ).transform(_settle.value);
+      } else if (_phase == _SwipePhase.returning) {
+        final double back = Motion.emphasized.transform(_settle.value);
+        _offset = _startOffset * (1 - back);
+        _opacity = 1;
+      }
+    });
+  }
+
+  void _settled(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    if (_phase == _SwipePhase.dismissing) {
+      _finish();
+    } else if (_phase == _SwipePhase.returning) {
+      setState(() {
+        _phase = _SwipePhase.idle;
+        _offset = 0;
+        _opacity = 1;
+      });
+      _armAutoHide();
+    }
+  }
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    _autoHide?.cancel();
+    ShadToaster.maybeOf(context)?.hide(animate: false);
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (_phase == _SwipePhase.dismissing || _finished) return;
+    _settle.stop();
+    _autoHide?.cancel();
+    setState(() => _phase = _SwipePhase.dragging);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_phase != _SwipePhase.dragging) return;
+    setState(() => _offset += details.delta.dx);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (_phase != _SwipePhase.dragging) return;
+    final double velocity = details.primaryVelocity ?? 0;
+    final double width = _width > 0 ? _width : 320;
+    final double? direction = velocity.abs() >= _flingVelocity
+        ? velocity.sign
+        : _offset.abs() >= width * _dismissFraction
+        ? _offset.sign
+        : null;
+    if (direction != null && direction != 0) {
+      _dismiss(direction);
+    } else {
+      _returnToRest();
+    }
+  }
+
+  void _onDragCancel() {
+    if (_phase == _SwipePhase.dragging) _returnToRest();
+  }
+
+  void _dismiss(double direction) {
+    if (Motion.reduced(context)) {
+      _finish();
+      return;
+    }
+    setState(() {
+      _phase = _SwipePhase.dismissing;
+      _startOffset = _offset;
+      _targetOffset = direction * (_width + 64);
+    });
+    _settle
+      ..duration = Motion.slow
+      ..forward(from: 0);
+  }
+
+  void _returnToRest() {
+    if (Motion.reduced(context)) {
+      setState(() {
+        _phase = _SwipePhase.idle;
+        _offset = 0;
+        _opacity = 1;
+      });
+      _armAutoHide();
+      return;
+    }
+    setState(() {
+      _phase = _SwipePhase.returning;
+      _startOffset = _offset;
+    });
+    _settle
+      ..duration = Motion.base
+      ..forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        _width = constraints.maxWidth;
+        return IgnorePointer(
+          ignoring: _phase == _SwipePhase.dismissing,
+          child: Listener(
+            onPointerDown: (PointerDownEvent event) {
+              if (_phase == _SwipePhase.dismissing || _finished) return;
+              _autoHide?.cancel();
+            },
+            onPointerUp: (PointerUpEvent event) {
+              if (_phase == _SwipePhase.idle) _armAutoHide();
+            },
+            onPointerCancel: (PointerCancelEvent event) {
+              if (_phase == _SwipePhase.idle) _armAutoHide();
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: _onDragStart,
+              onHorizontalDragUpdate: _onDragUpdate,
+              onHorizontalDragEnd: _onDragEnd,
+              onHorizontalDragCancel: _onDragCancel,
+              child: Opacity(
+                opacity: _opacity.clamp(0, 1),
+                child: Transform.translate(
+                  offset: Offset(_offset, 0),
+                  child: _ToastSurface(
+                    title: widget.title,
+                    description: widget.description,
+                    tone: widget.tone,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _ToastSurface extends StatelessWidget {

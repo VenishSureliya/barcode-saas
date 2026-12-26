@@ -103,6 +103,165 @@ void main() {
     expect(navTaps, 1);
   });
 
+  testWidgets('swiping right carries a toast off and fades it', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        (BuildContext context) => showAppToast(
+          context,
+          title: 'Sale recorded',
+          description: 'Rs 1,500 at Main Road.',
+          tone: AppToastTone.success,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final Offset start = tester.getCenter(find.text('Sale recorded'));
+    final TestGesture drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(110, 0));
+    await tester.pump();
+    expect(
+      tester.getCenter(find.text('Sale recorded')).dx,
+      greaterThan(start.dx + 50),
+    );
+
+    await drag.moveBy(const Offset(240, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // Mid-trip it is still visible, further along in the swipe direction, and
+    // fading as it leaves.
+    expect(find.text('Sale recorded'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Sale recorded')).dx,
+      greaterThan(start.dx + 150),
+    );
+    expect(
+      tester
+          .widgetList<Opacity>(
+            find.ancestor(
+              of: find.text('Sale recorded'),
+              matching: find.byType(Opacity),
+            ),
+          )
+          .any((Opacity opacity) => opacity.opacity < 1),
+      isTrue,
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Sale recorded'), findsNothing);
+    expect(find.byType(ShadToast), findsNothing);
+  });
+
+  testWidgets('swiping left carries a toast off to the left', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        (BuildContext context) => showAppToast(
+          context,
+          title: 'Sale recorded',
+          tone: AppToastTone.success,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final Offset start = tester.getCenter(find.text('Sale recorded'));
+    final TestGesture drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(-110, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(-240, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.text('Sale recorded'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Sale recorded')).dx,
+      lessThan(start.dx - 100),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Sale recorded'), findsNothing);
+    expect(find.byType(ShadToast), findsNothing);
+  });
+
+  testWidgets('a short slow swipe springs back and keeps the idle timer', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        (BuildContext context) => showAppToast(
+          context,
+          title: 'Sale recorded',
+          tone: AppToastTone.success,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final Offset start = tester.getCenter(find.text('Sale recorded'));
+    await tester.timedDrag(
+      find.text('Sale recorded'),
+      const Offset(-40, 0),
+      const Duration(milliseconds: 500),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sale recorded'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Sale recorded')).dx,
+      closeTo(start.dx, 0.5),
+    );
+
+    // The timer starts again after the failed swipe.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Sale recorded'), findsNothing);
+  });
+
+  testWidgets('holding a toast pauses its auto-hide until released', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        (BuildContext context) => showAppToast(
+          context,
+          title: 'Sale recorded',
+          tone: AppToastTone.success,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final TestGesture hold = await tester.startGesture(
+      tester.getCenter(find.text('Sale recorded')),
+    );
+    await tester.pump();
+
+    // Past the three-second idle window, but the finger is still down.
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Sale recorded'), findsOneWidget);
+
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Sale recorded'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Sale recorded'), findsNothing);
+  });
+
   testWidgets('a refusal is marked with the warning, not a tick', (
     WidgetTester tester,
   ) async {
