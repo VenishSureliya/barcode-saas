@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,13 +17,12 @@ const double _viewCartWidth = 104;
 /// Width of the confirmation slot that slides in from the right.
 const double _removeSlotWidth = 108;
 
-/// The floating cart chip, shown across the app briefly while the sale has
-/// items.
+/// The floating cart chip, shown across the app whenever the sale has items.
 ///
 /// It fills the available phone width like a bottom cart strip: the sale
 /// summary and View cart action sit on the left, with the X on the right. It
-/// sits above the tab bar and clears itself after three seconds; changing the
-/// basket brings it back for another look.
+/// sits above the tab bar and stays for as long as the cart holds something;
+/// it never steps aside on a timer or when the page is touched elsewhere.
 ///
 /// Tapping X does not dismiss the chip immediately; the row slides left in
 /// place to reveal a Remove confirmation in the same chip, and confirming
@@ -41,66 +38,32 @@ class CartChip extends ConsumerStatefulWidget {
 }
 
 class _CartChipState extends ConsumerState<CartChip> {
-  static const Duration _stay = Duration(seconds: 3);
-
-  Timer? _hideTimer;
-  bool _visible = false;
   bool _confirming = false;
   bool _removeMounted = false;
-
-  static bool _hasItems(List<SaleBasketLine> lines) =>
-      lines.any((SaleBasketLine line) => line.quantity > 0);
 
   @override
   void initState() {
     super.initState();
-    _visible = _hasItems(ref.read(saleBasketProvider));
-    if (_visible) _armHide();
     ref.listenManual<List<SaleBasketLine>>(saleBasketProvider, (
       List<SaleBasketLine>? previous,
       List<SaleBasketLine> next,
     ) {
       if (identical(previous, next)) return;
-      final bool show = _hasItems(next);
-      _hideTimer?.cancel();
-      setState(() {
-        _visible = show;
-        _confirming = false;
-        _removeMounted = false;
-      });
-      if (show) _armHide();
-    });
-  }
-
-  @override
-  void dispose() {
-    _hideTimer?.cancel();
-    super.dispose();
-  }
-
-  void _armHide() {
-    _hideTimer?.cancel();
-    // Confirming removal is an explicit choice: keep the strip on screen until
-    // the reader presses Remove or cancels it, never hide it out from under.
-    if (_confirming) return;
-    _hideTimer = Timer(_stay, () {
-      if (!mounted || _confirming) return;
-      setState(() {
-        _visible = false;
-        _confirming = false;
-        _removeMounted = false;
-      });
+      if (_confirming || _removeMounted) {
+        setState(() {
+          _confirming = false;
+          _removeMounted = false;
+        });
+      }
     });
   }
 
   void _setConfirming(bool value) {
     if (value == _confirming) return;
-    _hideTimer?.cancel();
     setState(() {
       _confirming = value;
       if (value) _removeMounted = true;
     });
-    if (!value) _armHide();
   }
 
   void _resetConfirmation() {
@@ -119,34 +82,28 @@ class _CartChipState extends ConsumerState<CartChip> {
       (double sum, SaleBasketLine line) =>
           sum + (line.quantity > 0 ? line.quantity : 0),
     );
-    final Widget chip = count <= 0
-        ? const SizedBox.shrink()
-        : _chip(context, lines, count);
     final Duration motion = Motion.of(context, Motion.base);
 
-    return IgnorePointer(
-      ignoring: !_visible,
-      child: AnimatedSwitcher(
-        duration: motion,
-        switchInCurve: Motion.standard,
-        switchOutCurve: Motion.standard,
-        transitionBuilder: (Widget child, Animation<double> animation) {
-          final Animation<Offset> slide = Tween<Offset>(
-            begin: const Offset(0, .08),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: Motion.standard));
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(position: slide, child: child),
-          );
-        },
-        child: _visible && count > 0
-            ? KeyedSubtree(
-                key: const ValueKey<String>('cart-chip'),
-                child: chip,
-              )
-            : const SizedBox.shrink(key: ValueKey<String>('cart-chip-hidden')),
-      ),
+    return AnimatedSwitcher(
+      duration: motion,
+      switchInCurve: Motion.standard,
+      switchOutCurve: Motion.standard,
+      transitionBuilder: (Widget child, Animation<double> animation) {
+        final Animation<Offset> slide = Tween<Offset>(
+          begin: const Offset(0, .08),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Motion.standard));
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(position: slide, child: child),
+        );
+      },
+      child: count > 0
+          ? KeyedSubtree(
+              key: const ValueKey<String>('cart-chip'),
+              child: _chip(context, lines, count),
+            )
+          : const SizedBox.shrink(key: ValueKey<String>('cart-chip-hidden')),
     );
   }
 

@@ -1002,3 +1002,28 @@ the trip ends.
 **What would change our mind:** a toast with an action button that needs its own
 tap target, in which case the drag would start only from the toast's non-action
 area.
+
+---
+
+## 39. The cart strip stays while the cart has items, and the cart survives a restart
+
+The cart strip no longer runs a three-second auto-hide timer. While any line in
+the basket has a positive quantity the strip stays visible over the page, and
+only clearing the cart (or opening the Cart page, which shows the same sale)
+removes it. Tapping elsewhere does nothing to it; X still opens the Remove
+confirmation and Remove clears the sale.
+
+The basket is now saved on the device through `SharedPreferences`, scoped by
+business and signed-in account, so one person's/account's draft cannot appear
+for another on the same device. Each line stores the product snapshot the
+counter has read out (id, name, unit, price, cost, active/category fields) and
+its quantity; on launch the provider restores the saved lines asynchronously
+and ignores malformed or missing storage instead of blocking the till. Every
+add, increment, decrement, remove and clear writes the new basket (or deletes
+the key when empty). The restore is generation-guarded so a late read cannot
+overwrite a basket the user has already started changing, and business or
+account switches reload the matching saved cart.
+
+**What would change our mind:** a shared multi-device counter that needs the
+draft synced through the server, or a policy that requires sign-out to discard
+the pending sale on a device.
