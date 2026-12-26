@@ -325,6 +325,20 @@ void main() {
     // An unchosen pill rests on the same paper hue it fades to on hover, so
     // the pointer entering never passes through a dark frame.
     expect(fill('7 days').color, AppTheme.hidden(scheme.background));
+    // In a loose parent the options keep their intrinsic width and sit side
+    // by side instead of stretching into stacked full-width bars.
+    expect(
+      tester.getTopLeft(find.text('7 days')).dx,
+      greaterThan(tester.getTopRight(find.text('Today')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('7 days')).dy,
+      closeTo(tester.getTopLeft(find.text('Today')).dy, 0.5),
+    );
+    expect(
+      tester.getSize(find.byType(AppPressable).first).width,
+      lessThan(200),
+    );
     expect(tab('Today').selected, isTrue);
     expect(tab('7 days').selected, isFalse);
 

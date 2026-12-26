@@ -1,6 +1,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/reports_screen.dart';
+import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,43 @@ void _sized(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('on a desk the report actions lead left and periods sit right', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 1200));
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    final Rect first = tester.getRect(
+      find.widgetWithText(ShadButton, 'Sales history'),
+    );
+    final Rect last = tester.getRect(
+      find.widgetWithText(ShadButton, 'Restock plan'),
+    );
+    final Finder period = find.byType(ChoiceChips<ReportPeriod>);
+    final Rect chips = tester.getRect(period);
+
+    // Buttons start at the page's left edge, not the right edge.
+    expect(first.left, closeTo(Space.huge, 1));
+    expect(last.right, lessThan(chips.left));
+
+    // Period chips occupy one compact row on the right, sharing the buttons'
+    // vertical centre.
+    expect(chips.right, closeTo(1400 - Space.huge, 1));
+    expect(chips.center.dy, closeTo(first.center.dy, 1));
+    expect(chips.width, lessThan(320));
+    for (final String label in <String>['Today', 'Week', 'Month']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    final Offset today = tester.getCenter(find.text('Today'));
+    final Offset week = tester.getCenter(find.text('Week'));
+    final Offset month = tester.getCenter(find.text('Month'));
+    expect(week.dy, closeTo(today.dy, 0.5));
+    expect(month.dy, closeTo(today.dy, 0.5));
+    expect(today.dx, lessThan(week.dx));
+    expect(week.dx, lessThan(month.dx));
+  });
+
   testWidgets('outlet comparison scores each shop with a share and margin', (
     WidgetTester tester,
   ) async {

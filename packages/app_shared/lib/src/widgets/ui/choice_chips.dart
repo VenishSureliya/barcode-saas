@@ -159,7 +159,6 @@ class _Segment extends StatelessWidget {
               constraints: BoxConstraints(
                 minHeight: largeText ? AppTheme.controlHeight : 38,
               ),
-              alignment: Alignment.center,
               padding: EdgeInsets.symmetric(
                 horizontal: Space.md,
                 vertical: largeText ? Space.xs : 0,
@@ -174,14 +173,18 @@ class _Segment extends StatelessWidget {
                   width: 2,
                 ),
               ),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.body.copyWith(
-                  color: foreground,
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.body.copyWith(
+                    color: foreground,
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                  ),
                 ),
               ),
             ),
