@@ -275,6 +275,53 @@ void main() {
       closeTo(stock.center.dx, 1),
     );
 
+    // The small titles follow the centred numbers on a phone, and the old
+    // stock icon box is gone.
+    expect(tester.getTopLeft(find.text('Total sales')).dx, greaterThan(90));
+    expect(
+      tester.getTopLeft(find.text('Current stock value')).dx,
+      greaterThan(90),
+    );
+    expect(find.byIcon(LucideIcons.packageCheck), findsNothing);
+
+    handle.dispose();
+  });
+
+  testWidgets('revenue puts its total on the title row to the right', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Rect revenue = tester.getRect(find.text('Revenue'));
+    final Rect total = tester.getRect(
+      find.textContaining('₹1,50,000 · 96 sales'),
+    );
+    expect(total.top, lessThan(revenue.bottom));
+    expect(total.center.dy, closeTo(revenue.center.dy, 12));
+    expect(total.left, greaterThan(revenue.right));
+    expect(total.right, closeTo(390 - 20, 1));
+  });
+
+  testWidgets('the period dropdown has balanced text and arrow margins', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Finder trigger = find.bySemanticsLabel('Total sales period, Today');
+    final AnimatedContainer pill = tester.widget<AnimatedContainer>(
+      find.descendant(of: trigger, matching: find.byType(AnimatedContainer)),
+    );
+    final EdgeInsets padding = pill.padding! as EdgeInsets;
+    expect(padding.left, Space.md);
+    expect(padding.right, Space.sm);
+    expect(padding.right, lessThan(padding.left));
+    expect(tester.getSize(trigger).height, AppTheme.controlHeight);
+
     handle.dispose();
   });
 

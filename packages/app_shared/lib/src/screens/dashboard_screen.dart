@@ -215,41 +215,73 @@ class _TotalSalesSection extends StatelessWidget {
         'Total sales $periodName, ${formatPaise(summary.revenuePaise)}, '
         '${summary.saleCount} ${summary.saleCount == 1 ? 'sale' : 'sales'}, '
         '${formatQty(summary.itemsSold)} items sold';
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+
+    final Widget titleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Container(
+          width: 24,
+          height: 3,
+          decoration: ShapeDecoration(
+            color: scheme.primary,
+            shape: const RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.all(Radius.circular(2)),
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.sm),
+        Flexible(
+          child: Text(
+            'Total sales',
+            style: theme.eyebrow,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+    final Widget periodButton = _PeriodDropdown(
+      value: period,
+      onChanged: onPeriod,
+    );
+    final Widget header;
+    if (wide) {
+      header = Row(
+        children: <Widget>[
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: titleRow),
+          ),
+          const SizedBox(width: Space.sm),
+          periodButton,
+        ],
+      );
+    } else if (largeText) {
+      header = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Align(alignment: Alignment.center, child: titleRow),
+          const SizedBox(height: Space.xs),
+          Align(alignment: Alignment.centerRight, child: periodButton),
+        ],
+      );
+    } else {
+      header = SizedBox(
+        height: AppTheme.controlHeight,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            titleRow,
+            Positioned(right: 0, child: periodButton),
+          ],
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 24,
-                    height: 3,
-                    decoration: ShapeDecoration(
-                      color: scheme.primary,
-                      shape: const RoundedSuperellipseBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(2)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Flexible(
-                    child: Text(
-                      'Total sales',
-                      style: theme.eyebrow,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: Space.sm),
-            _PeriodDropdown(value: period, onChanged: onPeriod),
-          ],
-        ),
+        header,
         SizedBox(height: wide ? Space.lg : Space.md),
         Semantics(
           container: true,
@@ -416,8 +448,8 @@ class _PeriodDropdownState extends State<_PeriodDropdown> {
               child: AnimatedContainer(
                 duration: Motion.of(context, Motion.fast),
                 curve: Motion.standard,
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                height: 38,
+                padding: const EdgeInsets.only(left: Space.md, right: Space.sm),
                 decoration: ShapeDecoration(
                   color: state.hovered ? scheme.card : scheme.background,
                   shape: AppTheme.squircle(
@@ -480,49 +512,36 @@ class _StockValueSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 24,
-                        height: 3,
-                        decoration: ShapeDecoration(
-                          color: scheme.border,
-                          shape: const RoundedSuperellipseBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(2)),
-                          ),
+            SizedBox(
+              height: wide ? AppTheme.controlHeight : null,
+              child: Align(
+                alignment: wide ? Alignment.centerLeft : Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 24,
+                      height: 3,
+                      decoration: ShapeDecoration(
+                        color: scheme.border,
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
                         ),
                       ),
-                      const SizedBox(width: Space.sm),
-                      Flexible(
-                        child: Text(
-                          'Current stock value',
-                          style: theme.eyebrow,
-                          maxLines: 2,
-                        ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Flexible(
+                      child: Text(
+                        'Current stock value',
+                        style: theme.eyebrow,
+                        maxLines: 2,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: Space.sm),
-                AppSurface(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  color: theme.wash,
-                  borderColor: const Color(0x00000000),
-                  radius: BorderRadius.circular(AppTheme.corner),
-                  child: Icon(
-                    LucideIcons.packageCheck,
-                    size: 19,
-                    color: theme.link,
-                  ),
-                ),
-              ],
+              ),
             ),
-            SizedBox(height: wide ? Space.xl : Space.lg),
+            const SizedBox(height: Space.lg),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: wide ? Alignment.centerLeft : Alignment.center,
@@ -574,20 +593,41 @@ class _RevenueSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool inlineTabs = wide && sectionWidth >= 620;
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
 
-    final Widget header = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Semantics(header: true, child: Text('Revenue', style: theme.cardTitle)),
-        const SizedBox(height: Space.xs),
-        Text(
-          '${formatPaise(summary.revenuePaise)} · '
-          '${summary.saleCount == 1 ? '1 sale' : '${summary.saleCount} sales'}',
-          style: theme.tiny,
-        ),
-      ],
+    final Widget title = Semantics(
+      header: true,
+      child: Text('Revenue', style: theme.cardTitle),
     );
+    final Widget total = Text(
+      '${formatPaise(summary.revenuePaise)} · '
+      '${summary.saleCount == 1 ? '1 sale' : '${summary.saleCount} sales'}',
+      maxLines: largeText ? 2 : 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.end,
+      style: theme.tiny,
+    );
+    final Widget header;
+    if (largeText) {
+      header = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          title,
+          const SizedBox(height: Space.xs),
+          total,
+        ],
+      );
+    } else {
+      header = Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: <Widget>[
+          title,
+          const SizedBox(width: Space.sm),
+          Expanded(child: total),
+        ],
+      );
+    }
 
     final Widget tabs = ChoiceChips<ReportPeriod>(
       values: ReportPeriod.values,

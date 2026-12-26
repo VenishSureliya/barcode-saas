@@ -1057,3 +1057,25 @@ employees still only see their own sales and the cancellations on them.
 **What would change our mind:** a partial return/refund flow where only some
 lines come back, or a shop policy requiring an owner's approval on every
 employee cancellation.
+
+---
+
+## 41. Dashboard headers follow the phone alignment, and Revenue reads on one line
+
+On a phone the two headline sections now centre their small titles along with
+their figures: "Total sales" (with its blue rule) and "Current stock value"
+(with its grey rule) sit centred over the hero numbers, while wide screens keep
+them left-aligned with the figures. The stock section no longer carries the
+pale icon chip at its top right; the label and memo carry it without a
+decorative tile. The total-sales period pill trims its right padding so the
+chevron sits with the same visual margin as the word on the left, and its
+height matches the shared segmented pill.
+
+Under Revenue the title stays left and the total (`₹… · N sales`) moves onto the
+same row at the right edge instead of sitting as a subheading; only large text
+stacks the total under the title. The Today / Week / Month controls throughout
+the app stay on the single shared `ChoiceChips` control, so every page draws
+the same 38 px pill in a 40 px track with a 48 px target.
+
+**What would change our mind:** a phone layout that needs the section title and
+period selector stacked to make room for a very large period label.
