@@ -205,25 +205,39 @@ class SalesPoint {
   final int saleCount;
 }
 
-/// One recent sale as the dashboard's sales-activity list reads it.
+/// What kind of event a sale-activity row records.
+enum SaleActivityKind { sale, cancellation }
+
+/// One line of the dashboard's sales activity: a sale recorded, or that sale
+/// cancelled later. [at] is when this event happened, so a cancellation sorts
+/// at the moment it was made rather than at the original sale time.
 class SaleActivity {
   const SaleActivity({
     required this.saleId,
-    required this.soldAt,
+    required this.at,
     required this.actorName,
     required this.outletName,
     required this.totalPaise,
     required this.items,
     required this.productNames,
+    this.kind = SaleActivityKind.sale,
+    this.sellerName,
   });
 
   final String saleId;
-  final DateTime soldAt;
+  final DateTime at;
   final String actorName;
   final String outletName;
   final int totalPaise;
   final double items;
   final List<String> productNames;
+  final SaleActivityKind kind;
+
+  /// Who rang up the original sale, when that differs from the actor of this
+  /// event (for example an owner cancelling an employee's sale).
+  final String? sellerName;
+
+  bool get cancelled => kind == SaleActivityKind.cancellation;
 
   /// The product names in a short sentence for the row, e.g. "Solstice Desk
   /// Lamp and 1 more".

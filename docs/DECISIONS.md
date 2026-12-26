@@ -1027,3 +1027,33 @@ account switches reload the matching saved cart.
 **What would change our mind:** a shared multi-device counter that needs the
 draft synced through the server, or a policy that requires sign-out to discard
 the pending sale on a device.
+
+---
+
+## 40. A sale can be cancelled from its bill, restoring stock and logging the cancellation
+
+A sale is never deleted. Its bill gains a destructive **Cancel sale** action
+(hidden once the sale is already cancelled) which asks for confirmation, then
+calls `cancel_sale`. The database marks `sales.cancelled_at` / `cancelled_by`,
+writes a positive `return` stock movement for every sale line at its stored
+cost with the note "Sale cancelled", and writes a `sale.cancelled` audit event.
+Only an owner or the seller of that sale can cancel it, and a second request is
+refused. The stock ledger therefore stays append-only: the original sale and
+its reversal both remain as history.
+
+The cancelled bill stays in the bill history, clearly marked **Cancelled**, and
+its detail page shows a red Status entry with the cancellation time and a note
+that stock returned to the shelf. A reprint of a cancelled sale carries
+`CANCELLED` in its title and status, so an old receipt cannot pass as live.
+
+Every sales report excludes cancelled sales (`business_summary`,
+`my_sales_summary`, `sales_trend`, `outlet_comparison`, `outlet_top_items`,
+`sales_series`, `product_last_sale`), while stock values include the returned
+movements. `recent_sales` now returns both the original sale event and a
+cancellation event at its own time with its own actor, so the dashboard's Sales
+activity logs "who cancelled the sale of what" and opens the cancelled bill;
+employees still only see their own sales and the cancellations on them.
+
+**What would change our mind:** a partial return/refund flow where only some
+lines come back, or a shop policy requiring an owner's approval on every
+employee cancellation.

@@ -30,6 +30,7 @@ class BillHistoryRow extends StatelessWidget {
     final String method = bill.paymentMethod == null
         ? items
         : '$items · ${bill.paymentMethod}';
+    final bool cancelled = bill.cancelled;
 
     final Widget details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,8 +44,10 @@ class BillHistoryRow extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          '$stamp · $method',
-          style: theme.tiny,
+          cancelled ? 'Cancelled · $stamp · $method' : '$stamp · $method',
+          style: cancelled
+              ? theme.tiny.copyWith(color: theme.dangerText)
+              : theme.tiny,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -60,7 +63,8 @@ class BillHistoryRow extends StatelessWidget {
     return AppRowButton(
       onPressed: onPressed,
       label:
-          'Sale at ${bill.outletName}, $stamp, ${formatPaise(bill.totalPaise)}',
+          '${bill.cancelled ? 'Cancelled sale' : 'Sale'} at ${bill.outletName}, '
+          '$stamp, ${formatPaise(bill.totalPaise)}',
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           if (constraints.maxWidth < 420) {

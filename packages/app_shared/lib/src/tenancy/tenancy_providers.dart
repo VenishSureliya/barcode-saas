@@ -554,6 +554,7 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(deadStockProvider);
   ref.invalidate(priceChangesProvider);
   ref.invalidate(mySalesProvider);
+  ref.invalidate(billHistoryProvider);
 }
 
 /// One read a page shows. Re-run after a pull-to-refresh so the loader stays

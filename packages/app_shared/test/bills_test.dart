@@ -129,6 +129,56 @@ void main() {
     expect(find.text('Bills'), findsOneWidget);
   });
 
+  testWidgets('cancelling a sale restores its stock and marks the bill', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1400));
+    final DemoStore store = DemoStore();
+    double stockAtMain() => store.stockList
+        .firstWhere(
+          (StockLevel level) =>
+              level.productId == 'p1' && level.outletId == demoOutletId,
+        )
+        .qty;
+    final double before = stockAtMain();
+
+    await tester.pumpWidget(
+      routedApp(AppPath.bill('sale-0001'), store: store, repository: store),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel sale'), findsOneWidget);
+    await tester.tap(find.text('Cancel sale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel this sale?'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Cancel sale'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The bill is now marked cancelled and offers no second cancellation.
+    expect(find.text('Cancel sale'), findsNothing);
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect((await store.bill('sale-0001')).cancelled, isTrue);
+
+    // Both keyboards on the bill are back on the shelf.
+    expect(stockAtMain(), before + 2);
+    expect(
+      store.ledgerList.any(
+        (StockLedgerEntry entry) =>
+            entry.productName == 'Basalt 65% Keyboard' &&
+            entry.kind == 'return' &&
+            entry.qty == 2 &&
+            entry.note == 'Sale cancelled',
+      ),
+      isTrue,
+    );
+  });
+
   testWidgets('an empty window says so instead of drawing a blank card', (
     WidgetTester tester,
   ) async {

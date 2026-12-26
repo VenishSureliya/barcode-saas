@@ -137,6 +137,7 @@ Future<Uint8List> buildReceiptPdf({
             _metaRow('Bill no.', '#${_shortId(bill.id)}'),
             _metaRow('Date', _stamp(bill.soldAt)),
             _metaRow('Outlet', bill.outletName),
+            if (bill.cancelled) _metaRow('Status', 'CANCELLED'),
             pw.SizedBox(height: 8),
             _starRule(),
             pw.SizedBox(height: 10),
@@ -171,7 +172,7 @@ Future<Uint8List> buildReceiptPdf({
 
 String _receiptTitle(Bill bill) {
   final String method = (bill.paymentMethod ?? 'cash').trim().toUpperCase();
-  return '$method RECEIPT';
+  return bill.cancelled ? '$method RECEIPT - CANCELLED' : '$method RECEIPT';
 }
 
 /// A star rule across the whole slip, matching the reference receipt.

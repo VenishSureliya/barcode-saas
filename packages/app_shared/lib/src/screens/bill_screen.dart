@@ -10,9 +10,11 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
@@ -41,6 +43,7 @@ class BillScreen extends ConsumerStatefulWidget {
 
 class _BillScreenState extends ConsumerState<BillScreen> {
   bool _printing = false;
+  bool _cancelling = false;
 
   @override
   Widget build(BuildContext context) {
@@ -50,10 +53,18 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     return PageScaffold(
       leading: AppBackButton(label: widget.backLabel),
       actions: <Widget>[
+        if (bill != null && !bill.cancelled)
+          PageAction(
+            label: _cancelling ? 'Cancelling?' : 'Cancel sale',
+            icon: LucideIcons.ban,
+            destructive: true,
+            enabled: !_cancelling && !_printing,
+            onPressed: () => _cancelSale(bill),
+          ),
         PageAction(
           label: _printing ? 'Opening?' : 'Receipt',
           icon: LucideIcons.printer,
-          enabled: bill != null && !_printing,
+          enabled: bill != null && !_printing && !_cancelling,
           onPressed: bill == null ? null : () => _printReceipt(bill),
         ),
       ],
@@ -67,6 +78,62 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _cancelSale(Bill bill) async {
+    if (_cancelling || bill.cancelled) return;
+    final bool confirmed =
+        await showAppDialog<bool>(
+          context: context,
+          builder: (BuildContext context) => AppDialog(
+            title: Semantics(
+              header: true,
+              child: const Text('Cancel this sale?'),
+            ),
+            description: Text(
+              'The sale will be marked cancelled, its stock returned to '
+              '${bill.outletName}, and the cancellation recorded in activity.',
+            ),
+            actions: <Widget>[
+              ShadButton.outline(
+                height: 48,
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const ButtonLabel('Keep sale'),
+              ),
+              ShadButton.destructive(
+                height: 48,
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const ButtonLabel('Cancel sale'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+
+    setState(() => _cancelling = true);
+    try {
+      await ref.read(tenancyRepositoryProvider).cancelSale(bill.id);
+      if (!mounted) return;
+      refreshBusiness(ref);
+      ref.invalidate(billProvider(widget.saleId));
+      setState(() => _cancelling = false);
+      showAppToast(
+        context,
+        title: 'Sale cancelled',
+        description: 'Stock returned to ${bill.outletName}.',
+        tone: AppToastTone.success,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _cancelling = false);
+      showAppToast(
+        context,
+        title: 'The sale was not cancelled',
+        description: failureMessage(error),
+        tone: AppToastTone.error,
+      );
+    }
   }
 
   Future<void> _printReceipt(Bill bill) async {
@@ -129,6 +196,15 @@ class _BillBody extends ConsumerWidget {
               '${bill.paymentMethod == null ? '' : ' · ${bill.paymentMethod}'}',
           child: MetricLedger(
             entries: <LedgerEntry>[
+              if (bill.cancelledAt case final DateTime cancelledAt)
+                LedgerEntry(
+                  label: 'Status',
+                  value: 'Cancelled',
+                  memo:
+                      '${DateFormat('d MMMM yyyy, HH:mm').format(cancelledAt)}'
+                      ' · stock returned to the shelf',
+                  alert: true,
+                ),
               LedgerEntry(
                 label: 'Total',
                 value: formatPaise(bill.totalPaise),

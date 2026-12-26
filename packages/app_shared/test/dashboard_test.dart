@@ -137,6 +137,28 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a cancelled sale is logged in sales activity', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.bySemanticsLabel(
+        RegExp(
+          '^Venish Sureliya cancelled the sale of Solstice Desk Lamp at '
+          'Station Road, ',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Cancelled'), findsOneWidget);
+
+    handle.dispose();
+  });
+
   testWidgets('a sales activity row names the seller and opens the bill', (
     WidgetTester tester,
   ) async {
