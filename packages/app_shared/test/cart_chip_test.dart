@@ -1,3 +1,4 @@
+import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/dashboard/product_search.dart';
 import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 typedef _Shell = ({GoRouter router, Widget app});
 
@@ -36,6 +38,12 @@ Finder _inBar(String label) =>
     find.descendant(of: find.byType(BottomBar), matching: find.text(label));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('the cart strip fills the width and confirms removal in place', (
     WidgetTester tester,
   ) async {
@@ -131,7 +139,7 @@ void main() {
     expect(find.bySemanticsLabel('2 in basket'), findsOneWidget);
   });
 
-  testWidgets('the cart strip clears itself after three seconds', (
+  testWidgets('the cart strip stays while the cart has items', (
     WidgetTester tester,
   ) async {
     _phone(tester);
@@ -145,19 +153,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('In cart'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 3));
+    // No timer steps the strip aside while the cart still holds something.
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
-    expect(find.text('In cart'), findsNothing);
-    expect(find.text('View cart'), findsNothing);
-    // The cart itself is still there; only the strip stepped aside.
+    expect(find.text('View cart'), findsOneWidget);
+    expect(find.text('In cart'), findsOneWidget);
+
+    // Touching elsewhere on the page does not hide it either.
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('View cart'), findsOneWidget);
     expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
 
-    // The next change to the sale brings the strip back for another look.
+    // Changing the sale updates the strip in place and keeps it visible.
     await tester.tap(
       find.bySemanticsLabel('Increase quantity of Solstice Desk Lamp'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('In cart'), findsOneWidget);
+    expect(find.text('View cart'), findsOneWidget);
     expect(find.textContaining('2 items \u00b7 '), findsOneWidget);
   });
 
@@ -174,9 +187,6 @@ void main() {
     await tester.tap(find.widgetWithText(ShadButton, 'Add'));
     await tester.pumpAndSettle();
 
-    // Opening the Remove option pauses the three-second auto-hide, so the
-    // strip cannot vanish while the reader is deciding.
-    await tester.pump(const Duration(seconds: 2));
     await tester.tap(find.bySemanticsLabel('Remove cart'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
@@ -187,12 +197,12 @@ void main() {
     expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
     expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
 
-    // Cancelling returns to the normal strip and starts the idle timer again.
+    // Cancelling returns to the normal strip, still visible.
     await tester.tap(find.bySemanticsLabel('Cancel removing cart'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('View cart'), findsNothing);
+    expect(find.text('View cart'), findsOneWidget);
     expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
   });
 
@@ -258,5 +268,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.bySemanticsLabel('Remove cart and all items'), findsOneWidget);
+  });
+
+  test(
+    'the basket store keeps the product snapshot and clears cleanly',
+    () async {
+      final SaleBasketStore store = SaleBasketStore();
+      final Product keyboard = demoProducts.first;
+      await store.write(
+        businessId: demoBusinessId,
+        accountId: demoAccount.id,
+        lines: <SaleBasketLine>[SaleBasketLine(product: keyboard, quantity: 2)],
+      );
+
+      final List<SaleBasketLine> restored = await store.read(
+        businessId: demoBusinessId,
+        accountId: demoAccount.id,
+      );
+      expect(restored, hasLength(1));
+      expect(restored.single.product.id, keyboard.id);
+      expect(restored.single.product.name, keyboard.name);
+      expect(restored.single.product.pricePaise, keyboard.pricePaise);
+      expect(restored.single.quantity, 2);
+
+      // Another account or business does not see the same draft.
+      expect(
+        await store.read(businessId: demoBusinessId, accountId: 'someone-else'),
+        isEmpty,
+      );
+
+      await store.write(
+        businessId: demoBusinessId,
+        accountId: demoAccount.id,
+        lines: const <SaleBasketLine>[],
+      );
+      expect(
+        await store.read(businessId: demoBusinessId, accountId: demoAccount.id),
+        isEmpty,
+      );
+
+      // A malformed draft is ignored instead of failing the app on launch.
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SaleBasketStore.keyFor(demoBusinessId, demoAccount.id): '{not json',
+      });
+      expect(
+        await store.read(businessId: demoBusinessId, accountId: demoAccount.id),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets('a cart survives closing and reopening the app', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell first = _shell();
+    await tester.pumpWidget(first.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'lamp');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ShadButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 item \u00b7 '), findsOneWidget);
+    // Let the device-store write finish before simulating the app closing.
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+
+    final _Shell reopened = _shell();
+    await tester.pumpWidget(reopened.app);
+    await tester.pumpAndSettle();
+
+    // The restored sale brings the strip back with the same item.
+    expect(find.text('In cart'), findsOneWidget);
+    expect(find.textContaining('1 item \u00b7 '), findsOneWidget);
+    expect(find.bySemanticsLabel('Cart, 1 item'), findsOneWidget);
+
+    await tester.tap(find.text('View cart'));
+    await tester.pumpAndSettle();
+    expect(
+      reopened.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.cart,
+    );
+    expect(find.text('Solstice Desk Lamp'), findsWidgets);
+    expect(find.bySemanticsLabel('1 in basket'), findsOneWidget);
   });
 }
