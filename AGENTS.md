@@ -71,7 +71,12 @@ member, or use the commands CI uses. `flutter analyze` must be clean.
   extension) instead of literal numbers.
 - Apply `docs/DESIGN_GUIDELINES.md` (distilled from Impeccable, the Vercel Web
   Interface Guidelines and the Claude Design Auditor) when reviewing or
-  building UI.
+  building UI. `DESIGN_GUIDELINES.md` remains the design authority.
+- Apply `docs/PRODUCT_THINKING.md` for problem framing, low-literacy and money
+  clarity rules, feature-bloat gates, terminology and the Now/Next/Later
+  roadmap.
+- Use `docs/USER_RESEARCH.md` for the five shop personas, ranked findings,
+  counter usability-test plan and competitor lessons.
 - Off-white paper background (`#F7F3EB`), hairline borders, no drop shadows or
   glass effects.
 - Motion: 100 ms feedback, 180–260 ms transitions, respect
