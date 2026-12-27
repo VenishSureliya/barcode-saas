@@ -69,6 +69,9 @@ member, or use the commands CI uses. `flutter analyze` must be clean.
   outgrows that budget.
 - Use tokens from `app_theme.dart` (`Space`, `AppTheme.radius`, typography
   extension) instead of literal numbers.
+- Apply `docs/DESIGN_GUIDELINES.md` (distilled from Impeccable, the Vercel Web
+  Interface Guidelines and the Claude Design Auditor) when reviewing or
+  building UI.
 - Off-white paper background (`#F7F3EB`), hairline borders, no drop shadows or
   glass effects.
 - Motion: 100 ms feedback, 180–260 ms transitions, respect

@@ -77,7 +77,7 @@ class UpdateCard extends ConsumerWidget {
         // the card can never be mistaken for each other.
         Text(
           '${waiting ? 'Installed' : 'Version'} '
-          '${status.current?.label ?? '...'}',
+          '${status.current?.label ?? '…'}',
           style: theme.bodyStrong,
         ),
         if (line.isNotEmpty) ...<Widget>[
@@ -102,7 +102,7 @@ class UpdateCard extends ConsumerWidget {
             onPressed: status.isBusy ? null : controller.check,
             child: ButtonLabel(
               status.phase == UpdatePhase.checking
-                  ? 'Checking'
+                  ? 'Checking…'
                   : 'Check for updates',
             ),
           ),
@@ -165,7 +165,7 @@ class UpdateCard extends ConsumerWidget {
               child: ButtonLabel(
                 status.phase == UpdatePhase.downloading
                     ? (patch
-                          ? 'Downloading...'
+                          ? 'Downloading…'
                           : 'Downloading ${(status.progress * 100).round()}%')
                     : patch && status.phase == UpdatePhase.available
                     ? 'Download update'
@@ -184,7 +184,7 @@ class UpdateCard extends ConsumerWidget {
     final String weight = size.isEmpty ? '' : ' ($size)';
     return switch (status.phase) {
       UpdatePhase.unsupported || UpdatePhase.idle => '',
-      UpdatePhase.checking => 'Checking for updates...',
+      UpdatePhase.checking => 'Checking for updates…',
       UpdatePhase.upToDate => 'You are on the latest version.',
       UpdatePhase.available =>
         status.patch
@@ -196,7 +196,7 @@ class UpdateCard extends ConsumerWidget {
                       ' is ready$weight',
       UpdatePhase.downloading =>
         status.patch
-            ? status.message ?? 'Downloading the update...'
+            ? status.message ?? 'Downloading the update…'
             : status.background
             ? 'Downloading in the background, so Install is one tap.'
             : 'Downloading, do not close the app.',

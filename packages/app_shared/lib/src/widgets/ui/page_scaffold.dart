@@ -7,6 +7,29 @@ import 'page_action.dart';
 import 'pull_to_refresh.dart';
 import 'reveal.dart';
 
+/// Reports how much of the page bottom is covered by the floating cart strip.
+///
+/// The shell wraps the routed page in this inherited widget so a page never has
+/// to guess whether the strip is showing, how tall it is at the current text
+/// scale, or whether the current route is the Cart page (where the strip is
+/// hidden because the page itself is the basket). [PageScaffold] adds this to
+/// its own bottom breathing room so the last field or action can always scroll
+/// clear of the strip.
+class CartStripInset extends InheritedWidget {
+  const CartStripInset({required this.height, required super.child, super.key});
+
+  /// Total bottom space the strip occupies, including its gap and keyboard
+  /// lift. Zero when no strip is visible.
+  final double height;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CartStripInset>()?.height ?? 0;
+
+  @override
+  bool updateShouldNotify(CartStripInset oldWidget) =>
+      height != oldWidget.height;
+}
+
 /// The frame every screen page shares: one scroll view, one width cap, one
 /// page-action row, one filter area, and a hairline on a desk.
 ///
@@ -83,6 +106,7 @@ class PageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final double cartInset = CartStripInset.of(context);
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -211,7 +235,7 @@ class PageScaffold extends StatelessWidget {
             wide ? gutter : 20,
             wide ? 28 : 16,
             wide ? gutter : 20,
-            56,
+            56 + cartInset,
           ),
           child: Align(
             alignment: Alignment.topCenter,

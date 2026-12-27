@@ -11,28 +11,92 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
+import '../ui/app_dialog.dart';
 import '../ui/app_field.dart';
 import '../ui/app_panel.dart';
 import '../ui/app_row_button.dart';
+import '../ui/app_text_field.dart';
 import '../ui/app_toast.dart';
 import '../ui/button_label.dart';
 import '../ui/choice_chips.dart';
-import '../ui/field_semantics.dart';
+import '../ui/leave_guard.dart';
+import '../ui/loading_trace.dart';
 import '../ui/page_scaffold.dart';
 import 'outlet_choice.dart';
 import 'stock_breakdown.dart';
 
 /// The full page around [StockMovementForm].
-class StockMovementPage extends StatelessWidget {
+class StockMovementPage extends StatefulWidget {
   const StockMovementPage({required this.product, super.key});
 
   final Product product;
 
   @override
+  State<StockMovementPage> createState() => _StockMovementPageState();
+}
+
+class _StockMovementPageState extends State<StockMovementPage> {
+  final GlobalKey<_StockMovementFormState> _formKey =
+      GlobalKey<_StockMovementFormState>();
+
+  late final Future<bool> Function() _leaveGuard = _confirmLeave;
+
+  Future<bool> _confirmLeave() async {
+    final _StockMovementFormState? form = _formKey.currentState;
+    return form == null || await form.confirmDiscard();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    LeaveGuard.register(_leaveGuard);
+  }
+
+  @override
+  void dispose() {
+    LeaveGuard.unregister(_leaveGuard);
+    super.dispose();
+  }
+
+  Future<void> _back() async {
+    final _StockMovementFormState? form = _formKey.currentState;
+    if (form != null && !await form.confirmDiscard()) return;
+    if (!mounted) return;
+    goBack(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PageScaffold(
-      leading: const AppBackButton(label: 'Inventory'),
-      children: <Widget>[StockMovementForm(product: product)],
+      leading: _GuardedBackButton(label: 'Inventory', onPressed: _back),
+      children: <Widget>[
+        StockMovementForm(key: _formKey, product: widget.product),
+      ],
+    );
+  }
+}
+
+/// The page's Back control, held to the same question as Cancel.
+class _GuardedBackButton extends StatelessWidget {
+  const _GuardedBackButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      heightFactor: 1,
+      child: ShadButton.ghost(
+        height: AppTheme.controlHeight,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        textStyle: theme.bodyStrong.copyWith(height: 1.15),
+        leading: const Icon(LucideIcons.arrowLeft, size: 17),
+        onPressed: onPressed,
+        child: ButtonLabel(label),
+      ),
     );
   }
 }
@@ -114,7 +178,15 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
   String? _outletId;
   String? _toOutletId;
   bool _busy = false;
+  bool _dirty = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _qty.addListener(_markDirty);
+    _note.addListener(_markDirty);
+  }
 
   @override
   void dispose() {
@@ -123,9 +195,38 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     super.dispose();
   }
 
+  void _markDirty() {
+    if (_dirty) return;
+    if (mounted) {
+      setState(() => _dirty = true);
+    } else {
+      _dirty = true;
+    }
+  }
+
+  /// True when the person may leave: either nothing was edited, or they chose
+  /// to discard. A save in flight is never interrupted.
+  Future<bool> confirmDiscard() async {
+    if (_busy) return false;
+    if (!_dirty) return true;
+    return confirmDiscardChanges(
+      context,
+      title: 'Discard stock change?',
+      message: 'The stock change you started has not been saved.',
+    );
+  }
+
+  Future<void> _cancel() async {
+    if (!await confirmDiscard()) return;
+    if (!mounted) return;
+    _dirty = false;
+    context.go(AppPath.product(widget.product.id));
+  }
+
   void _chooseIntent(StockIntent intent) {
     final List<_Reason> reasons = _Reason.of(intent);
     setState(() {
+      _dirty = true;
       _intent = intent;
       // A transfer has no reason, so the last one is kept rather than cleared:
       // going back to Add should not silently pick "Damaged or lost".
@@ -304,204 +405,293 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
         .toList();
     final List<_Reason> reasons = _Reason.of(_intent);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Text('Stock', style: theme.eyebrow),
-        const SizedBox(height: Space.xs),
-        Semantics(
-          header: true,
-          child: Text(
-            widget.product.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.pageTitle,
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop || _busy || !_dirty || RouteLeaveGuard.isManaged(context)) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          final ModalRoute<dynamic>? route = ModalRoute.of(context);
+          if (route != null && !route.isCurrent) return;
+          if (!await confirmDiscard()) return;
+          if (!context.mounted) return;
+          _dirty = false;
+          final GoRouter? router = GoRouter.maybeOf(context);
+          if (router != null) {
+            context.go(AppPath.product(widget.product.id));
+          } else {
+            Navigator.of(context).pop();
+          }
+        });
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text('Stock', style: theme.eyebrow),
+          const SizedBox(height: Space.xs),
+          Semantics(
+            header: true,
+            child: Text(
+              widget.product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.pageTitle,
+            ),
           ),
-        ),
-        const SizedBox(height: Space.xs),
-        Text(
-          'Stock is counted outlet by outlet. Every change is kept in the '
-          'history.',
-          style: theme.tiny,
-        ),
-        const SizedBox(height: Space.lg),
-        AppPanel(
-          title: 'On the shelf',
-          subtitle: outlets.length == 1
-              ? 'The count this product has right now.'
-              : 'The count this product has right now, shop by shop.',
-          child: StockBreakdown(
-            product: widget.product,
-            levels: levels,
-            outlets: outlets,
+          const SizedBox(height: Space.xs),
+          Text(
+            'Stock is counted outlet by outlet. Every change is kept in the '
+            'history.',
+            style: theme.tiny,
           ),
-        ),
-        const SizedBox(height: Space.lg),
-        AppPanel(
-          title: 'Record a change',
-          subtitle: 'Pick what happened, then the shop and the count.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Three named errands rather than a "What happened" list: the
-              // person arrives knowing they have stock to add, remove or move,
-              // and each row says which one it is and what it covers.
-              for (int i = 0; i < intents.length; i++) ...<Widget>[
-                if (i > 0)
-                  Container(height: 1, color: theme.colorScheme.border),
-                _IntentRow(
-                  key: Key('stock-intent-${intents[i].name}'),
-                  intent: intents[i],
-                  selected: intents[i] == _intent,
-                  enabled: !_busy,
-                  onTap: () => _chooseIntent(intents[i]),
-                ),
-              ],
-              if (!owner) ...<Widget>[
-                const SizedBox(height: Space.sm),
-                Text(
-                  'Moving stock between shops is an owner’s job; adding and '
-                  'removing stock is open to everyone.',
-                  style: theme.tiny,
-                ),
-              ],
-              const SizedBox(height: Space.lg),
-              OutletChoice(
-                key: Key(
-                  _intent == StockIntent.transfer ? 'stock-from' : 'stock-at',
-                ),
-                outlets: outlets,
-                selectedId: outletId,
-                enabled: !_busy,
-                label: _intent == StockIntent.transfer ? 'From' : 'At',
-                onSelected: (String id) => setState(() {
-                  _outletId = id;
-                  if (_toOutletId == id) _toOutletId = null;
-                  _error = null;
-                }),
-              ),
-              if (_intent == StockIntent.transfer &&
-                  outletId != null) ...<Widget>[
-                const SizedBox(height: Space.md),
-                OutletChoice(
-                  key: const Key('stock-to'),
-                  outlets: targets,
-                  selectedId: _toOutletId,
-                  enabled: !_busy && targets.isNotEmpty,
-                  label: 'To',
-                  hint: targets.isEmpty
-                      ? 'There is no other open shop to transfer stock to.'
-                      : null,
-                  onSelected: (String id) => setState(() => _toOutletId = id),
-                ),
-              ],
-              if (outletId != null) ...<Widget>[
-                const SizedBox(height: Space.sm),
-                Text(
-                  '${formatQty(onHand)} $unit on hand here now',
-                  style: theme.tiny,
-                ),
-              ],
-              if (reasons.isNotEmpty) ...<Widget>[
-                const SizedBox(height: Space.lg),
-                AppField(
-                  label: 'Why',
-                  child: ChoiceChips<_Reason>(
-                    values: reasons,
-                    selected: _reason,
-                    labelOf: (_Reason reason) => reason.label,
-                    onChoose: _busy
-                        ? (_Reason _) {}
-                        : (_Reason reason) => setState(() => _reason = reason),
-                  ),
-                ),
-              ],
-              const SizedBox(height: Space.lg),
-              _numberFields(unit),
-              if (_error != null) ...<Widget>[
-                const SizedBox(height: Space.md),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: theme.body.copyWith(color: theme.dangerText),
-                  ),
-                ),
-              ],
-              const SizedBox(height: Space.lg),
-              Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                alignment: WrapAlignment.end,
-                children: <Widget>[
-                  ShadButton.outline(
-                    height: 48,
+          const SizedBox(height: Space.lg),
+          AppPanel(
+            title: 'On the shelf',
+            subtitle: outlets.length == 1
+                ? 'The count this product has right now.'
+                : 'The count this product has right now, shop by shop.',
+            child: StockBreakdown(
+              product: widget.product,
+              levels: levels,
+              outlets: outlets,
+            ),
+          ),
+          const SizedBox(height: Space.lg),
+          AppPanel(
+            title: 'Record a change',
+            subtitle: 'Pick what happened, then the shop and the count.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                // Three named errands rather than a "What happened" list: the
+                // person arrives knowing they have stock to add, remove or move,
+                // and each row says which one it is and what it covers.
+                for (int i = 0; i < intents.length; i++) ...<Widget>[
+                  if (i > 0)
+                    Container(height: 1, color: theme.colorScheme.border),
+                  _IntentRow(
+                    key: Key('stock-intent-${intents[i].name}'),
+                    intent: intents[i],
+                    selected: intents[i] == _intent,
                     enabled: !_busy,
-                    onPressed: _busy
-                        ? null
-                        : () => context.go(AppPath.product(widget.product.id)),
-                    child: const ButtonLabel('Cancel'),
-                  ),
-                  ShadButton(
-                    key: const Key('stock-save'),
-                    height: 48,
-                    enabled: !_busy && outlets.isNotEmpty,
-                    onPressed: _busy || outlets.isEmpty ? null : _submit,
-                    child: ButtonLabel(_submitLabel(outlets)),
+                    onTap: () => _chooseIntent(intents[i]),
                   ),
                 ],
-              ),
-            ],
+                if (!owner) ...<Widget>[
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    'Moving stock between shops is an owner’s job; adding and '
+                    'removing stock is open to everyone.',
+                    style: theme.tiny,
+                  ),
+                ],
+                const SizedBox(height: Space.lg),
+                Semantics(
+                  container: true,
+                  label: _intent == StockIntent.transfer ? 'From' : 'At',
+                  explicitChildNodes: true,
+                  child: OutletChoice(
+                    key: Key(
+                      _intent == StockIntent.transfer
+                          ? 'stock-from'
+                          : 'stock-at',
+                    ),
+                    outlets: outlets,
+                    selectedId: outletId,
+                    enabled: !_busy,
+                    label: _intent == StockIntent.transfer ? 'From' : 'At',
+                    onSelected: (String id) => setState(() {
+                      _dirty = true;
+                      _outletId = id;
+                      if (_toOutletId == id) _toOutletId = null;
+                      _error = null;
+                    }),
+                  ),
+                ),
+                if (_intent == StockIntent.transfer &&
+                    outletId != null) ...<Widget>[
+                  const SizedBox(height: Space.md),
+                  Semantics(
+                    container: true,
+                    label: 'To',
+                    explicitChildNodes: true,
+                    child: OutletChoice(
+                      key: const Key('stock-to'),
+                      outlets: targets,
+                      selectedId: _toOutletId,
+                      enabled: !_busy && targets.isNotEmpty,
+                      label: 'To',
+                      hint: targets.isEmpty
+                          ? 'There is no other open shop to transfer stock to.'
+                          : null,
+                      onSelected: (String id) => setState(() {
+                        _dirty = true;
+                        _toOutletId = id;
+                      }),
+                    ),
+                  ),
+                ],
+                if (outletId != null) ...<Widget>[
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    '${formatQty(onHand)} $unit on hand here now',
+                    style: theme.tiny,
+                  ),
+                ],
+                if (reasons.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: Space.lg),
+                  AppField(
+                    label: 'Why',
+                    child: Semantics(
+                      container: true,
+                      label: 'Why',
+                      explicitChildNodes: true,
+                      child: ChoiceChips<_Reason>(
+                        values: reasons,
+                        selected: _reason,
+                        labelOf: (_Reason reason) => reason.label,
+                        onChoose: _busy
+                            ? (_Reason _) {}
+                            : (_Reason reason) => setState(() {
+                                _dirty = true;
+                                _reason = reason;
+                              }),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Space.lg),
+                _numberFields(unit),
+                if (_error != null) ...<Widget>[
+                  const SizedBox(height: Space.md),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: theme.body.copyWith(color: theme.dangerText),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Space.lg),
+                Wrap(
+                  spacing: Space.sm,
+                  runSpacing: Space.sm,
+                  alignment: WrapAlignment.end,
+                  children: <Widget>[
+                    ShadButton.outline(
+                      height: 48,
+                      enabled: !_busy,
+                      onPressed: _busy ? null : _cancel,
+                      child: const ButtonLabel('Cancel'),
+                    ),
+                    ShadButton(
+                      key: const Key('stock-save'),
+                      height: 48,
+                      enabled: !_busy && outlets.isNotEmpty,
+                      onPressed: _busy || outlets.isEmpty ? null : _submit,
+                      child: _BusyButtonLabel(
+                        busy: _busy,
+                        label: _submitLabel(outlets),
+                        color: theme.colorScheme.primaryForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   /// The count and the optional note, side by side on a desk and stacked on a
   /// phone, so the pair never squeezes either field under 150 px.
   Widget _numberFields(String unit) {
-    final Widget qty = FieldSemantics(
-      label: 'Quantity in $unit',
-      child: ShadInput(
-        controller: _qty,
-        placeholder: Text('Quantity ($unit)'),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: <TextInputFormatter>[
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-        ],
-        enabled: !_busy,
-      ),
+    final Widget qty = AppTextField(
+      label: 'Quantity',
+      semanticsLabel: 'Quantity in $unit',
+      controller: _qty,
+      placeholder: 'e.g. 1',
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: <TextInputFormatter>[
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+      ],
+      enabled: !_busy,
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
     );
-    final Widget note = FieldSemantics(
-      label: 'Note',
-      child: ShadInput(
-        controller: _note,
-        placeholder: const Text('Note (optional)'),
-        enabled: !_busy,
-      ),
+    final Widget note = AppTextField(
+      label: 'Note (optional)',
+      controller: _note,
+      placeholder: 'e.g. Restocked from supplier',
+      enabled: !_busy,
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
     );
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        if (constraints.maxWidth < 520) {
+        final bool stacked =
+            constraints.maxWidth < 520 ||
+            MediaQuery.textScalerOf(context).scale(14) > 19;
+        if (stacked) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               qty,
-              const SizedBox(height: Space.sm),
+              const SizedBox(height: Space.md),
               note,
             ],
           );
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(child: qty),
-            const SizedBox(width: Space.sm),
+            const SizedBox(width: Space.md),
             Expanded(flex: 2, child: note),
           ],
         );
       },
+    );
+  }
+}
+
+/// A button label with a quiet pulse while the stock change is being saved.
+class _BusyButtonLabel extends StatelessWidget {
+  const _BusyButtonLabel({
+    required this.busy,
+    required this.label,
+    required this.color,
+  });
+
+  final bool busy;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      fit: FlexFit.loose,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (busy) ...<Widget>[
+              BusyDots(size: 4, color: color),
+              const SizedBox(width: Space.sm),
+            ],
+            Text(label, maxLines: 1, softWrap: false),
+          ],
+        ),
+      ),
     );
   }
 }

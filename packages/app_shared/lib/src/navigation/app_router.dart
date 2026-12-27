@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/account_screen.dart';
 import '../auth/session.dart';
+import '../feedback.dart';
 import '../screens/bill_screen.dart';
 import '../screens/bills_screen.dart';
 import '../screens/cart_screen.dart';
@@ -28,6 +29,7 @@ import '../widgets/shell/nav_destination.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_page_route.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/leave_guard.dart';
 import '../widgets/ui/page_scaffold.dart';
 import 'app_paths.dart';
 
@@ -282,13 +284,17 @@ class _BackScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) return;
-        context.go(AppPath.backTarget(path, extra));
-      },
-      child: child,
+    return RouteLeaveGuard(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (bool didPop, Object? result) async {
+          if (didPop) return;
+          if (!await LeaveGuard.confirm()) return;
+          if (!context.mounted) return;
+          context.go(AppPath.backTarget(path, extra));
+        },
+        child: child,
+      ),
     );
   }
 }
@@ -356,7 +362,7 @@ class _ResolvedProduct extends ConsumerWidget {
           loading: () => const _LoadingPage(label: 'Loading the product'),
           error: (Object error, StackTrace stack) => _MissingPage(
             title: 'That product could not be read',
-            detail: '$error',
+            detail: readFailureMessage(error),
           ),
           data: (List<Product> all) {
             for (final Product product in all) {

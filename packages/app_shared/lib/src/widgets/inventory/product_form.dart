@@ -11,12 +11,14 @@ import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
 import '../ui/app_back_button.dart';
+import '../ui/app_dialog.dart';
 import '../ui/app_surface.dart';
 import '../ui/app_text_field.dart';
 import '../ui/app_toast.dart';
 import '../ui/button_label.dart';
 import '../ui/choice_chips.dart';
 import '../ui/choice_field.dart';
+import '../ui/leave_guard.dart';
 import '../ui/name_prompt.dart';
 import '../ui/page_scaffold.dart';
 import '../ui/qty_stepper.dart';
@@ -27,18 +29,75 @@ import 'product_prefs.dart';
 import 'stock_by_outlet.dart';
 
 /// The full page around [ProductForm].
-class ProductFormPage extends StatelessWidget {
+class ProductFormPage extends StatefulWidget {
   const ProductFormPage({this.product, super.key});
 
   /// Null adds a product; a product edits it.
   final Product? product;
 
   @override
+  State<ProductFormPage> createState() => _ProductFormPageState();
+}
+
+class _ProductFormPageState extends State<ProductFormPage> {
+  final GlobalKey<_ProductFormState> _formKey = GlobalKey<_ProductFormState>();
+
+  late final Future<bool> Function() _leaveGuard = _confirmLeave;
+
+  Future<bool> _confirmLeave() async {
+    final _ProductFormState? form = _formKey.currentState;
+    return form == null || await form.confirmDiscard();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    LeaveGuard.register(_leaveGuard);
+  }
+
+  @override
+  void dispose() {
+    LeaveGuard.unregister(_leaveGuard);
+    super.dispose();
+  }
+
+  Future<void> _back() async {
+    final _ProductFormState? form = _formKey.currentState;
+    if (form != null && !await form.confirmDiscard()) return;
+    if (!mounted) return;
+    goBack(context);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PageScaffold(
-      leading: const AppBackButton(),
+      leading: _GuardedBackButton(onPressed: _back),
       gutter: Space.xl,
-      children: <Widget>[ProductForm(product: product)],
+      children: <Widget>[ProductForm(key: _formKey, product: widget.product)],
+    );
+  }
+}
+
+/// The page's Back control, held to the same discard question as Cancel.
+class _GuardedBackButton extends StatelessWidget {
+  const _GuardedBackButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      heightFactor: 1,
+      child: ShadButton.ghost(
+        height: AppTheme.controlHeight,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        textStyle: theme.bodyStrong.copyWith(height: 1.15),
+        leading: const Icon(LucideIcons.arrowLeft, size: 17),
+        onPressed: onPressed,
+        child: const ButtonLabel('Back'),
+      ),
     );
   }
 }
@@ -63,6 +122,17 @@ const Key productBarcodeKey = Key('product-barcode');
 /// The opening-stock row for one shop. The form has a row per outlet, so the
 /// key needs to say which one.
 Key productOpeningStockKey(String outletId) => StockByOutlet.rowKey(outletId);
+
+/// Which input on the product form a validation message belongs under.
+enum _ProductField {
+  name,
+  mrp,
+  gst,
+  margin,
+  cost,
+  sellingDiscount,
+  purchasingDiscount,
+}
 
 /// The fields for one product, and the one button that saves them.
 ///
@@ -134,14 +204,32 @@ class _ProductFormState extends ConsumerState<ProductForm> {
   /// half-finished save does not count the same shelf twice.
   final Set<String> _recordedOpening = <String>{};
 
-  TextEditingController _openingFor(String outletId) =>
-      _opening.putIfAbsent(outletId, () => TextEditingController(text: '0'));
+  TextEditingController _openingFor(String outletId) => _opening.putIfAbsent(
+    outletId,
+    () {
+      final TextEditingController controller = TextEditingController(text: '0');
+      controller.addListener(() {
+        _markDirty();
+        if (_openingError != null && mounted) {
+          setState(() => _openingError = null);
+        }
+      });
+      return controller;
+    },
+  );
 
   /// The unit is chosen, not typed, so it is a value rather than a controller.
   late String _unit = widget.product?.unit ?? 'pc';
   late String? _category = widget.product?.category;
   String? _createdProductId;
+  final Map<_ProductField, FocusNode> _focus = <_ProductField, FocusNode>{
+    for (final _ProductField field in _ProductField.values) field: FocusNode(),
+  };
+  final Map<_ProductField, String> _fieldErrors = <_ProductField, String>{};
+  bool _dirty = false;
   bool _busy = false;
+  String? _reorderError;
+  String? _openingError;
   String? _error;
 
   static String _rupees(int paise) =>
@@ -156,6 +244,30 @@ class _ProductFormState extends ConsumerState<ProductForm> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    for (final TextEditingController controller in <TextEditingController>[
+      _name,
+      _mrp,
+      _gst,
+      _margin,
+      _sellingDiscount,
+      _purchasingDiscount,
+      _cost,
+      _reorder,
+      _barcode,
+    ]) {
+      controller.addListener(_markDirty);
+    }
+    _reorder.addListener(_clearReorderError);
+  }
+
+  void _clearReorderError() {
+    if (_reorderError == null || !mounted) return;
+    setState(() => _reorderError = null);
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _mrp.dispose();
@@ -166,10 +278,56 @@ class _ProductFormState extends ConsumerState<ProductForm> {
     _cost.dispose();
     _reorder.dispose();
     _barcode.dispose();
+    for (final FocusNode node in _focus.values) {
+      node.dispose();
+    }
     for (final TextEditingController controller in _opening.values) {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  void _markDirty() {
+    if (_dirty) return;
+    if (mounted) {
+      setState(() => _dirty = true);
+    } else {
+      _dirty = true;
+    }
+  }
+
+  /// Re-runs the price preview and clears the error under a field being fixed.
+  void _onPriceChanged(_ProductField field) {
+    setState(() => _fieldErrors.remove(field));
+  }
+
+  /// Clears the inline error on [field] as soon as the value is edited.
+  void _clearFieldError(_ProductField field) {
+    if (!_fieldErrors.containsKey(field)) return;
+    setState(() => _fieldErrors.remove(field));
+  }
+
+  Future<bool> confirmDiscard() async {
+    if (_busy) return false;
+    if (!_dirty) return true;
+    return confirmDiscardChanges(
+      context,
+      title: 'Discard product changes?',
+      message: widget.product == null
+          ? 'The product you started has not been saved.'
+          : 'Your edits to this product have not been saved.',
+    );
+  }
+
+  Future<void> _cancel() async {
+    if (!await confirmDiscard()) return;
+    if (!mounted) return;
+    _dirty = false;
+    context.go(
+      widget.product == null
+          ? AppPath.inventory
+          : AppPath.product(widget.product!.id),
+    );
   }
 
   List<Outlet> _activeOutlets(AsyncValue<List<Outlet>> value) =>
@@ -204,7 +362,10 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       placeholder: 'e.g. Stationery',
     );
     if (answer == null || !mounted) return;
-    setState(() => _category = answer.word);
+    setState(() {
+      _dirty = true;
+      _category = answer.word;
+    });
   }
 
   Future<void> _addUnit() async {
@@ -218,7 +379,10 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       offerConfigure: true,
     );
     if (answer == null || !mounted) return;
-    setState(() => _unit = answer.word);
+    setState(() {
+      _dirty = true;
+      _unit = answer.word;
+    });
     if (answer.configure) {
       showAppToast(
         context,
@@ -264,73 +428,102 @@ class _ProductFormState extends ConsumerState<ProductForm> {
   Future<void> _submit() async {
     if (_busy) return;
 
+    final Map<_ProductField, String> errors = <_ProductField, String>{};
     final String name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Give the product a name.');
-      return;
+      errors[_ProductField.name] = 'Give the product a name.';
     }
 
     final int? mrp = _paise(_mrp.text);
     if (mrp == null) {
-      setState(() => _error = 'Enter the MRP.');
-      return;
+      errors[_ProductField.mrp] = 'Enter the MRP.';
     }
 
     final double? gst = _percentage(_gst.text);
-    if (gst == null || gst < 0 || gst > PricingConfig.maxPercentage) {
-      setState(() => _error = 'GST must be between 0 and 100.');
-      return;
+    final bool validGst =
+        gst != null &&
+        gst >= 0 &&
+        gst <= PricingConfig.maxPercentage &&
+        gst.isFinite;
+    if (!validGst) {
+      errors[_ProductField.gst] = 'GST must be between 0 and 100.';
     }
 
-    final PricingConfig pricing;
-    final int manualCost;
+    PricingConfig? pricing;
+    int? manualCost;
     switch (_method) {
       case PricingMethod.margin:
         final double? margin = _percentage(_margin.text);
-        if (margin == null || margin < 0) {
-          setState(() => _error = 'Margin percentage must be zero or more.');
-          return;
+        final bool validMargin =
+            margin != null && margin >= 0 && margin.isFinite;
+        if (!validMargin) {
+          errors[_ProductField.margin] =
+              'Margin percentage must be zero or more.';
         }
         final int? cost = _paise(_cost.text);
         if (cost == null) {
-          setState(() => _error = 'Enter what you paid for it.');
-          return;
+          errors[_ProductField.cost] = 'Enter what you paid for it.';
         }
-        pricing = PricingConfig.margin(
-          mrpPaise: mrp,
-          gstPercentage: gst,
-          marginPercentage: margin,
-        );
-        manualCost = cost;
+        if (mrp != null && validGst && validMargin && cost != null) {
+          pricing = PricingConfig.margin(
+            mrpPaise: mrp,
+            gstPercentage: gst,
+            marginPercentage: margin,
+          );
+          manualCost = cost;
+        }
       case PricingMethod.discount:
         final double? selling = _percentage(_sellingDiscount.text);
-        if (selling == null ||
-            selling < 0 ||
-            selling > PricingConfig.maxPercentage) {
-          setState(
-            () => _error = 'Selling discount must be between 0 and 100.',
-          );
-          return;
+        final bool validSelling =
+            selling != null &&
+            selling >= 0 &&
+            selling <= PricingConfig.maxPercentage &&
+            selling.isFinite;
+        if (!validSelling) {
+          errors[_ProductField.sellingDiscount] =
+              'Selling discount must be between 0 and 100.';
         }
         final double? purchasing = _percentage(_purchasingDiscount.text);
-        if (purchasing == null ||
-            purchasing < 0 ||
-            purchasing > PricingConfig.maxPercentage) {
-          setState(
-            () => _error = 'Purchasing discount must be between 0 and 100.',
-          );
-          return;
+        final bool validPurchasing =
+            purchasing != null &&
+            purchasing >= 0 &&
+            purchasing <= PricingConfig.maxPercentage &&
+            purchasing.isFinite;
+        if (!validPurchasing) {
+          errors[_ProductField.purchasingDiscount] =
+              'Purchasing discount must be between 0 and 100.';
         }
-        pricing = PricingConfig.discount(
-          mrpPaise: mrp,
-          gstPercentage: gst,
-          sellingDiscountPercentage: selling,
-          purchasingDiscountPercentage: purchasing,
-        );
-        manualCost = 0;
+        if (mrp != null && validGst && validSelling && validPurchasing) {
+          pricing = PricingConfig.discount(
+            mrpPaise: mrp,
+            gstPercentage: gst,
+            sellingDiscountPercentage: selling,
+            purchasingDiscountPercentage: purchasing,
+          );
+          manualCost = 0;
+        }
     }
-    final String? pricingError = pricing.validationError(
-      manualPurchaseCostPaise: manualCost,
+
+    if (errors.isNotEmpty) {
+      setState(() {
+        _fieldErrors
+          ..clear()
+          ..addAll(errors);
+        _reorderError = null;
+        _openingError = null;
+        _error = null;
+      });
+      final _ProductField? first = _ProductField.values
+          .where(errors.containsKey)
+          .firstOrNull;
+      if (first != null) _focus[first]?.requestFocus();
+      return;
+    }
+
+    final PricingConfig config = pricing!;
+    final int paid = manualCost!;
+    final String? pricingError = config.validationError(
+      manualPurchaseCostPaise: paid,
     );
     if (pricingError != null) {
       setState(() => _error = pricingError);
@@ -339,7 +532,12 @@ class _ProductFormState extends ConsumerState<ProductForm> {
 
     final double? reorder = double.tryParse(_reorder.text.trim());
     if (reorder == null || reorder < 0) {
-      setState(() => _error = 'The reorder point must be zero or more.');
+      setState(() {
+        _fieldErrors.clear();
+        _openingError = null;
+        _error = null;
+        _reorderError = 'The reorder point must be zero or more.';
+      });
       return;
     }
 
@@ -354,7 +552,12 @@ class _ProductFormState extends ConsumerState<ProductForm> {
         if (raw.isEmpty) continue;
         final double? parsed = double.tryParse(raw);
         if (parsed == null || parsed < 0) {
-          setState(() => _error = 'Opening stock must be zero or more.');
+          setState(() {
+            _fieldErrors.clear();
+            _reorderError = null;
+            _error = null;
+            _openingError = 'Opening stock must be zero or more.';
+          });
           return;
         }
         if (parsed > 0) opening[outlet.id] = parsed;
@@ -368,16 +571,22 @@ class _ProductFormState extends ConsumerState<ProductForm> {
     // An approval applies one opening movement, so an employee's request can
     // carry one shop. Saying so is better than quietly dropping the other.
     if (!owner && opening.length > 1) {
-      setState(
-        () => _error =
+      setState(() {
+        _fieldErrors.clear();
+        _reorderError = null;
+        _error = null;
+        _openingError =
             'A request carries one shop\'s opening stock. Add the other '
-            'shops\' stock once an owner has approved this product.',
-      );
+            'shops\' stock once an owner has approved this product.';
+      });
       return;
     }
 
     setState(() {
       _busy = true;
+      _fieldErrors.clear();
+      _reorderError = null;
+      _openingError = null;
       _error = null;
     });
 
@@ -397,8 +606,8 @@ class _ProductFormState extends ConsumerState<ProductForm> {
       final ProductDraft draft = ProductDraft(
         name: name,
         unit: _unit,
-        pricing: pricing,
-        manualPurchaseCostPaise: manualCost,
+        pricing: config,
+        manualPurchaseCostPaise: paid,
         reorderPoint: reorder,
         category: _category,
         barcode: barcode,
@@ -600,272 +809,354 @@ class _ProductFormState extends ConsumerState<ProductForm> {
     final int? previewSelling = _previewSellingPaisa();
     final int? previewPurchasing = _previewPurchasingPaisa();
 
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            _columns(
-              flex: const <int>[3, 2],
-              breakpoint: 620,
-              fields: <Widget>[
-                AppTextField(
-                  key: productNameKey,
-                  label: 'Product name',
-                  controller: _name,
-                  enabled: !_busy,
-                  placeholder: 'e.g. Surf Excel Easy Wash 1 kg',
-                  hint: 'The name your staff and customers will say.',
-                ),
-                ChoiceField(
-                  key: productCategoryKey,
-                  label: 'Category',
-                  value: _category,
-                  options: categories,
-                  placeholder: 'Choose a category',
-                  enabled: !_busy,
-                  hint: 'A group or a brand, so the catalogue stays sortable.',
-                  addNewLabel: 'Add a category',
-                  onAddNew: _busy ? null : _addCategory,
-                  onSelected: (String value) =>
-                      setState(() => _category = value),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.xl),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text('Pricing method', style: theme.bodyStrong),
-                const SizedBox(height: Space.sm),
-                ChoiceChips<PricingMethod>(
-                  key: productPricingMethodKey,
-                  values: PricingMethod.values,
-                  selected: _method,
-                  labelOf: (PricingMethod method) => method.label,
-                  onChoose: (PricingMethod method) {
-                    if (_busy) return;
-                    setState(() => _method = method);
-                  },
-                ),
-                const SizedBox(height: Space.xs + 2),
-                Text(
-                  _method == PricingMethod.margin
-                      ? 'MRP plus margin, then GST, gives the selling price. '
-                            'Purchase cost stays what you paid.'
-                      : 'MRP less selling discount, plus GST, gives the '
-                            'selling price. Purchasing discount gives the '
-                            'purchase cost the same way.',
-                  style: theme.tiny,
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.xl),
-            _columns(
-              breakpoint: 780,
-              fields: <Widget>[
-                AppTextField(
-                  key: productMrpKey,
-                  label: 'MRP',
-                  controller: _mrp,
-                  prefix: '₹',
-                  enabled: !_busy,
-                  placeholder: '0.00',
-                  hint: 'List price before margin or discount, per unit.',
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  onChanged: (_) => setState(() {}),
-                ),
-                AppTextField(
-                  key: productGstKey,
-                  label: 'GST (%)',
-                  controller: _gst,
-                  enabled: !_busy,
-                  placeholder: '18',
-                  hint: '0 to 100. Added after margin or discount.',
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                  ],
-                  onChanged: (_) => setState(() {}),
-                ),
-                ChoiceField(
-                  key: productUnitKey,
-                  label: 'Unit',
-                  value: _unit,
-                  options: units,
-                  placeholder: 'Choose a unit',
-                  enabled: !_busy,
-                  hint: 'How you sell it: one piece, a kilo, a pack.',
-                  addNewLabel: 'Add a custom unit',
-                  onAddNew: _busy ? null : _addUnit,
-                  onSelected: (String value) => setState(() => _unit = value),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.xl),
-            if (_method == PricingMethod.margin)
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop || _busy || !_dirty || RouteLeaveGuard.isManaged(context)) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          final ModalRoute<dynamic>? route = ModalRoute.of(context);
+          if (route != null && !route.isCurrent) return;
+          if (!await confirmDiscard()) return;
+          if (!context.mounted) return;
+          _dirty = false;
+          final GoRouter? router = GoRouter.maybeOf(context);
+          if (router != null) {
+            context.go(
+              widget.product == null
+                  ? AppPath.inventory
+                  : AppPath.product(widget.product!.id),
+            );
+          } else {
+            Navigator.of(context).pop();
+          }
+        });
+      },
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
               _columns(
-                breakpoint: 560,
+                flex: const <int>[3, 2],
+                breakpoint: 620,
                 fields: <Widget>[
                   AppTextField(
-                    key: productMarginKey,
-                    label: 'Margin (%)',
-                    controller: _margin,
+                    key: productNameKey,
+                    label: 'Product name',
+                    controller: _name,
+                    focusNode: _focus[_ProductField.name],
+                    error: _fieldErrors[_ProductField.name],
                     enabled: !_busy,
-                    placeholder: '0',
-                    hint: 'Zero or more. Added on top of MRP before GST.',
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                    ],
-                    onChanged: (_) => setState(() {}),
+                    placeholder: 'e.g. Surf Excel Easy Wash 1 kg',
+                    hint: 'The name your staff and customers will say.',
+                    onChanged: (_) => _clearFieldError(_ProductField.name),
                   ),
+                  ChoiceField(
+                    key: productCategoryKey,
+                    label: 'Category',
+                    value: _category,
+                    options: categories,
+                    placeholder: 'Choose a category',
+                    enabled: !_busy,
+                    hint:
+                        'A group or a brand, so the catalogue stays sortable.',
+                    addNewLabel: 'Add a category',
+                    onAddNew: _busy ? null : _addCategory,
+                    onSelected: (String value) => setState(() {
+                      _dirty = true;
+                      _category = value;
+                    }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.xl),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Pricing method', style: theme.bodyStrong),
+                  const SizedBox(height: Space.sm),
+                  ChoiceChips<PricingMethod>(
+                    key: productPricingMethodKey,
+                    values: PricingMethod.values,
+                    selected: _method,
+                    labelOf: (PricingMethod method) => method.label,
+                    onChoose: (PricingMethod method) {
+                      if (_busy) return;
+                      setState(() {
+                        _dirty = true;
+                        _method = method;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: Space.xs + 2),
+                  Text(
+                    _method == PricingMethod.margin
+                        ? 'MRP plus margin, then GST, gives the selling price. '
+                              'Purchase cost stays what you paid.'
+                        : 'MRP less selling discount, plus GST, gives the '
+                              'selling price. Purchasing discount gives the '
+                              'purchase cost the same way.',
+                    style: theme.tiny,
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.xl),
+              _columns(
+                breakpoint: 780,
+                fields: <Widget>[
                   AppTextField(
-                    key: productPurchaseCostKey,
-                    label: 'Purchase cost',
-                    controller: _cost,
+                    key: productMrpKey,
+                    label: 'MRP',
+                    controller: _mrp,
+                    focusNode: _focus[_ProductField.mrp],
+                    error: _fieldErrors[_ProductField.mrp],
                     prefix: '₹',
                     enabled: !_busy,
                     placeholder: '0.00',
-                    hint: 'What you paid your supplier, per unit.',
+                    hint: 'List price before margin or discount, per unit.',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     ],
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ],
-              )
-            else
-              _columns(
-                breakpoint: 560,
-                fields: <Widget>[
-                  AppTextField(
-                    key: productSellingDiscountKey,
-                    label: 'Selling discount (%)',
-                    controller: _sellingDiscount,
-                    enabled: !_busy,
-                    placeholder: '0',
-                    hint: 'Between 0 and 100. Taken off MRP before GST.',
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                    ],
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => _onPriceChanged(_ProductField.mrp),
                   ),
                   AppTextField(
-                    key: productPurchasingDiscountKey,
-                    label: 'Purchasing discount (%)',
-                    controller: _purchasingDiscount,
+                    key: productGstKey,
+                    label: 'GST (%)',
+                    controller: _gst,
+                    focusNode: _focus[_ProductField.gst],
+                    error: _fieldErrors[_ProductField.gst],
                     enabled: !_busy,
-                    placeholder: '0',
-                    hint: 'Between 0 and 100. Gives the purchase cost.',
+                    placeholder: '18',
+                    hint: '0 to 100. Added after margin or discount.',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     ],
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => _onPriceChanged(_ProductField.gst),
+                  ),
+                  ChoiceField(
+                    key: productUnitKey,
+                    label: 'Unit',
+                    value: _unit,
+                    options: units,
+                    placeholder: 'Choose a unit',
+                    enabled: !_busy,
+                    hint: 'How you sell it: one piece, a kilo, a pack.',
+                    addNewLabel: 'Add a custom unit',
+                    onAddNew: _busy ? null : _addUnit,
+                    onSelected: (String value) => setState(() {
+                      _dirty = true;
+                      _unit = value;
+                    }),
                   ),
                 ],
-              ),
-            const SizedBox(height: Space.lg),
-            _PricePreview(
-              sellingPricePaise: previewSelling,
-              purchasingPricePaise: previewPurchasing,
-              method: _method,
-            ),
-            const SizedBox(height: Space.xl),
-            if (creating) ...<Widget>[
-              StockByOutlet(
-                outlets: outlets,
-                controllerFor: _openingFor,
-                enabled: !_busy,
               ),
               const SizedBox(height: Space.xl),
-            ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 340),
-                child: QtyStepper(
-                  key: productReorderPointKey,
-                  controller: _reorder,
-                  label: 'Reorder point',
-                  enabled: !_busy,
-                  hint: 'GStock warns you when stock falls to this number.',
+              if (_method == PricingMethod.margin)
+                _columns(
+                  breakpoint: 560,
+                  fields: <Widget>[
+                    AppTextField(
+                      key: productMarginKey,
+                      label: 'Margin (%)',
+                      controller: _margin,
+                      focusNode: _focus[_ProductField.margin],
+                      error: _fieldErrors[_ProductField.margin],
+                      enabled: !_busy,
+                      placeholder: '0',
+                      hint: 'Zero or more. Added on top of MRP before GST.',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      onChanged: (_) => _onPriceChanged(_ProductField.margin),
+                    ),
+                    AppTextField(
+                      key: productPurchaseCostKey,
+                      label: 'Purchase cost',
+                      controller: _cost,
+                      focusNode: _focus[_ProductField.cost],
+                      error: _fieldErrors[_ProductField.cost],
+                      prefix: '₹',
+                      enabled: !_busy,
+                      placeholder: '0.00',
+                      hint: 'What you paid your supplier, per unit.',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      onChanged: (_) => _onPriceChanged(_ProductField.cost),
+                    ),
+                  ],
+                )
+              else
+                _columns(
+                  breakpoint: 560,
+                  fields: <Widget>[
+                    AppTextField(
+                      key: productSellingDiscountKey,
+                      label: 'Selling discount (%)',
+                      controller: _sellingDiscount,
+                      focusNode: _focus[_ProductField.sellingDiscount],
+                      error: _fieldErrors[_ProductField.sellingDiscount],
+                      enabled: !_busy,
+                      placeholder: '0',
+                      hint: 'Between 0 and 100. Taken off MRP before GST.',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      onChanged: (_) =>
+                          _onPriceChanged(_ProductField.sellingDiscount),
+                    ),
+                    AppTextField(
+                      key: productPurchasingDiscountKey,
+                      label: 'Purchasing discount (%)',
+                      controller: _purchasingDiscount,
+                      focusNode: _focus[_ProductField.purchasingDiscount],
+                      error: _fieldErrors[_ProductField.purchasingDiscount],
+                      enabled: !_busy,
+                      placeholder: '0',
+                      hint: 'Between 0 and 100. Gives the purchase cost.',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      onChanged: (_) =>
+                          _onPriceChanged(_ProductField.purchasingDiscount),
+                    ),
+                  ],
                 ),
+              const SizedBox(height: Space.lg),
+              _PricePreview(
+                sellingPricePaise: previewSelling,
+                purchasingPricePaise: previewPurchasing,
+                method: _method,
               ),
-            ),
-            const SizedBox(height: Space.xl),
-            BarcodeField(
-              key: productBarcodeKey,
-              controller: _barcode,
-              enabled: !_busy,
-              hint: creating
-                  ? 'Scan the packet, type the number, or leave it empty and '
-                        'GStock creates a code.'
-                  : 'A code lets the till add this product in one scan.',
-            ),
-            if (_error != null) ...<Widget>[
-              const SizedBox(height: Space.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: theme.body.copyWith(color: theme.dangerText),
-                ),
-              ),
-            ],
-            const SizedBox(height: Space.xl),
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              alignment: WrapAlignment.end,
-              children: <Widget>[
-                ShadButton.outline(
-                  height: 48,
-                  enabled: !_busy,
-                  onPressed: _busy
-                      ? null
-                      : () => context.go(
-                          widget.product == null
-                              ? AppPath.inventory
-                              : AppPath.product(widget.product!.id),
+              const SizedBox(height: Space.xl),
+              if (creating) ...<Widget>[
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Semantics(
+                      container: true,
+                      label: 'Opening stock',
+                      explicitChildNodes: true,
+                      child: StockByOutlet(
+                        outlets: outlets,
+                        controllerFor: _openingFor,
+                        enabled: !_busy,
+                      ),
+                    ),
+                    if (_openingError case final String error) ...<Widget>[
+                      const SizedBox(height: Space.xs),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: theme.body.copyWith(color: theme.dangerText),
                         ),
-                  child: const ButtonLabel('Cancel'),
+                      ),
+                    ],
+                  ],
                 ),
-                ShadButton(
-                  height: 48,
-                  enabled: !_busy,
-                  onPressed: _busy ? null : _submit,
-                  child: ButtonLabel(
-                    _busy
-                        ? 'Saving…'
-                        : owner
-                        ? 'Save'
-                        : 'Send for approval',
+                const SizedBox(height: Space.xl),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      QtyStepper(
+                        key: productReorderPointKey,
+                        controller: _reorder,
+                        label: 'Reorder point',
+                        enabled: !_busy,
+                        hint:
+                            'GStock warns you when stock falls to this number.',
+                      ),
+                      if (_reorderError case final String error) ...<Widget>[
+                        const SizedBox(height: Space.xs),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            style: theme.body.copyWith(color: theme.dangerText),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.xl),
+              BarcodeField(
+                key: productBarcodeKey,
+                controller: _barcode,
+                enabled: !_busy,
+                hint: creating
+                    ? 'Scan the packet, type the number, or leave it empty and '
+                          'GStock creates a code.'
+                    : 'A code lets the till add this product in one scan.',
+              ),
+              if (_error != null) ...<Widget>[
+                const SizedBox(height: Space.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: theme.body.copyWith(color: theme.dangerText),
                   ),
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: Space.xl),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                alignment: WrapAlignment.end,
+                children: <Widget>[
+                  ShadButton.outline(
+                    height: 48,
+                    enabled: !_busy,
+                    onPressed: _busy ? null : _cancel,
+                    child: const ButtonLabel('Cancel'),
+                  ),
+                  ShadButton(
+                    height: 48,
+                    enabled: !_busy,
+                    onPressed: _busy ? null : _submit,
+                    child: ButtonLabel(
+                      _busy
+                          ? 'Saving…'
+                          : owner
+                          ? 'Save'
+                          : 'Send for approval',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

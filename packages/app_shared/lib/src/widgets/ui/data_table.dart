@@ -71,7 +71,13 @@ class AppTable extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double available = constraints.maxWidth;
-        if (stackBelow case final double below when available < below) {
+        // At 200 % text a multi-column row truncates every name and amount it
+        // squeezes, so the table switches to labelled stacked records with
+        // wrapping text, exactly as it already does on a narrow screen.
+        final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+        final bool stack =
+            largeText || (stackBelow != null && available < stackBelow!);
+        if (stack) {
           return _StackedTable(columns: columns, rows: rows, total: total);
         }
         final double width = available < minWidth ? minWidth : available;
@@ -163,6 +169,7 @@ class _StackedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
       child: Column(
@@ -174,6 +181,15 @@ class _StackedRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: Space.sm),
               child: columns[c].label.isEmpty
                   ? Align(alignment: Alignment.centerRight, child: cells[c])
+                  : largeText
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(columns[c].label, style: theme.eyebrow),
+                        const SizedBox(height: Space.xxs),
+                        Align(alignment: Alignment.centerLeft, child: cells[c]),
+                      ],
+                    )
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -249,14 +265,20 @@ class _Aligned extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
     return Align(
       alignment: column.numeric ? Alignment.centerRight : Alignment.centerLeft,
-      child: DefaultTextStyle.merge(
-        textAlign: column.numeric ? TextAlign.right : TextAlign.left,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        child: child,
-      ),
+      child: largeText
+          ? DefaultTextStyle.merge(
+              textAlign: column.numeric ? TextAlign.right : TextAlign.left,
+              child: child,
+            )
+          : DefaultTextStyle.merge(
+              textAlign: column.numeric ? TextAlign.right : TextAlign.left,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: child,
+            ),
     );
   }
 }

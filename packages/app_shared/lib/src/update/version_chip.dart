@@ -39,12 +39,12 @@ class VersionChip extends ConsumerWidget {
     final String label = switch (status.phase) {
       UpdatePhase.downloading =>
         status.patch
-            ? 'Updating...'
+            ? 'Updating…'
             : status.background
             ? 'Preparing ${(status.progress * 100).round()}%'
             : 'Downloading ${(status.progress * 100).round()}%',
       UpdatePhase.ready => 'Install update',
-      UpdatePhase.installing => 'Installing...',
+      UpdatePhase.installing => 'Installing…',
       UpdatePhase.restartRequired => 'Restart to update',
       _ => 'Update available',
     };

@@ -680,4 +680,266 @@ void main() {
     );
     expect(field.controller?.text, '2');
   });
+
+  testWidgets('validation errors sit under their fields and focus the first', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _save(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(_name),
+        matching: find.text('Give the product a name.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(_mrp),
+        matching: find.text('Enter the MRP.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(_purchaseCost),
+        matching: find.text('Enter what you paid for it.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_name),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .decoration
+          ?.hasError,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(_name),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+      reason: 'the first invalid field receives focus',
+    );
+    expect(repo.created, isNull);
+
+    // Typing clears only the error on the field being fixed.
+    await _type(tester, _name, 'Paper Cups');
+    expect(
+      find.descendant(
+        of: find.byKey(_name),
+        matching: find.text('Give the product a name.'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(_mrp),
+        matching: find.text('Enter the MRP.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('invalid pricing percentages land inline by the field', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _fillTheBasics(tester);
+    await _type(tester, _gst, '101');
+    await _save(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(_gst),
+        matching: find.text('GST must be between 0 and 100.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(_gst),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    expect(repo.created, isNull);
+  });
+
+  testWidgets('inline errors and the discard dialog survive 200 % text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 2400);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(_app(repo: _FormRepository()));
+    await tester.pumpAndSettle();
+
+    await _save(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Give the product a name.'), findsOneWidget);
+
+    await _type(tester, _name, 'Paper Cups');
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Discard product changes?'), findsOneWidget);
+    expect(find.text('Keep editing'), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+  });
+
+  testWidgets('Cancel asks before discarding typed product work', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _name, 'Paper Cups');
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard product changes?'), findsOneWidget);
+    expect(find.text('Keep editing'), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard product changes?'), findsNothing);
+    expect(find.byKey(_name), findsOneWidget);
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_name),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .controller
+          ?.text,
+      'Paper Cups',
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProductFormPage), findsNothing);
+    expect(repo.created, isNull);
+  });
+
+  testWidgets('Back on an edited product asks before leaving', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final Product old = Product(
+      id: 'p-old',
+      businessId: demoBusinessId,
+      name: 'Loose Rice',
+      unit: 'kg',
+      costPaise: 4000,
+      pricePaise: 6000,
+      reorderPoint: 2,
+      active: true,
+    );
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(
+      _app(
+        repo: repo,
+        at: AppPath.editProduct('p-old'),
+        products: <Product>[old],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _type(tester, _mrp, '65');
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard product changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductFormPage), findsOneWidget);
+    expect(
+      tester
+          .widget<ShadInput>(
+            find.descendant(
+              of: find.byKey(_mrp),
+              matching: find.byType(ShadInput),
+            ),
+          )
+          .controller
+          ?.text,
+      '65',
+    );
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductFormPage), findsNothing);
+    expect(repo.updated, isNull);
+  });
+
+  testWidgets('system back on an edited product asks before leaving', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _FormRepository repo = _FormRepository();
+    await tester.pumpWidget(_app(repo: repo));
+    await tester.pumpAndSettle();
+
+    await _type(tester, _name, 'Paper Cups');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard product changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductFormPage), findsOneWidget);
+    expect(find.byKey(_name), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard product changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductFormPage), findsNothing);
+    expect(repo.created, isNull);
+  });
 }

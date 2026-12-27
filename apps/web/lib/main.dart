@@ -1,10 +1,25 @@
 import 'package:app_shared/app_shared.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+/// Kept alive for the whole session: disposing it would switch the semantics
+/// tree off again for assistive technology.
+SemanticsHandle? _webSemantics;
+
+/// The handle [main] is holding, once the app has started.
+SemanticsHandle? get heldWebSemantics => _webSemantics;
+
+/// Turns Flutter Web's semantics tree on before the first frame, so screen
+/// readers do not have to activate the hidden accessibility placeholder first.
+SemanticsHandle startWebSemantics() =>
+    SemanticsBinding.instance.ensureSemantics();
+
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  _webSemantics = startWebSemantics();
   // A real address per page, not a `#` fragment: `/inventory/product/<id>` is
   // what the browser shows, what a refresh reopens and what a colleague can be
   // sent. Cloudflare answers every unknown path with the app shell
@@ -14,10 +29,14 @@ Future<void> main() async {
   // its own, which reports `/` and would otherwise overwrite the link before
   // the signed-in router is built.
   final String startupLocation = Uri.base.path;
+  final bool dark = await DarkModeStore().read();
   trimIconFonts();
   final bool ready = await startBackend();
   runApp(
     ProviderScope(
+      overrides: [
+        darkModeProvider.overrideWith(() => DarkModeNotifier.seeded(dark)),
+      ],
       child: WebApp(
         backendReady: ready,
         openConsole: Uri.base.fragment == 'console',
@@ -71,6 +90,10 @@ class _WebAppState extends ConsumerState<WebApp> {
       title: 'GStock',
       theme: theme,
       darkTheme: theme,
+      builder: (BuildContext context, Widget? child) => AppPlatformChrome(
+        brightness: theme.brightness,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: widget.backendReady
           ? AuthGate(startupLocation: widget.startupLocation)
           : const BackendMissingScreen(),

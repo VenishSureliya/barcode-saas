@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../feedback.dart';
 import '../../theme/app_theme.dart';
 import 'button_label.dart';
 import 'loading_trace.dart';
@@ -56,7 +57,7 @@ class AsyncContent<T> extends StatelessWidget {
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      '$error',
+                      readFailureMessage(error),
                       textAlign: TextAlign.center,
                       style: theme.body,
                     ),

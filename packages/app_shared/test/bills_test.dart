@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/bill_screen.dart';
@@ -34,6 +36,16 @@ const Session _employeeSession = Session(
     ),
   ],
 );
+
+class _SlowCancelStore extends DemoStore {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<void> cancelSale(String saleId) async {
+    await gate.future;
+    await super.cancelSale(saleId);
+  }
+}
 
 void _sized(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -177,6 +189,35 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  testWidgets('cancelling a sale shows a statement, not a question', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1100, 1400));
+    final _SlowCancelStore store = _SlowCancelStore();
+
+    await tester.pumpWidget(
+      routedApp(AppPath.bill('sale-0001'), store: store, repository: store),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel sale'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Cancel sale'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancelling…'), findsOneWidget);
+    expect(find.text('Cancelling?'), findsNothing);
+
+    store.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Cancelled'), findsOneWidget);
   });
 
   testWidgets('an empty window says so instead of drawing a blank card', (

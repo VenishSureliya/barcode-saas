@@ -10,14 +10,17 @@ import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/ui/app_dialog.dart';
+import '../widgets/ui/app_field.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_row_button.dart';
+import '../widgets/ui/app_text_field.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/loading_trace.dart';
 
 /// The shops section of Manage.
 ///
@@ -58,7 +61,9 @@ class OutletsSection extends ConsumerWidget {
 Future<void> openOutletForm(BuildContext context, [Outlet? outlet]) {
   return showAppDialog<void>(
     context: context,
-    builder: (BuildContext context) => _OutletFormDialog(outlet: outlet),
+    barrierDismissible: false,
+    builder: (BuildContext context) =>
+        PopScope(canPop: false, child: _OutletFormDialog(outlet: outlet)),
   );
 }
 
@@ -290,7 +295,43 @@ class _OutletList extends ConsumerWidget {
   Future<void> _openTransfer(BuildContext context, Outlet from) {
     return showAppDialog<void>(
       context: context,
-      builder: (BuildContext context) => _TransferDialog(from: from),
+      barrierDismissible: false,
+      builder: (BuildContext context) =>
+          PopScope(canPop: false, child: _TransferDialog(from: from)),
+    );
+  }
+}
+
+/// A button label with a quiet pulse while the action is in flight.
+class _BusyButtonLabel extends StatelessWidget {
+  const _BusyButtonLabel({
+    required this.busy,
+    required this.label,
+    required this.color,
+  });
+
+  final bool busy;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      fit: FlexFit.loose,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (busy) ...<Widget>[
+              BusyDots(size: 4, color: color),
+              const SizedBox(width: Space.sm),
+            ],
+            Text(label, maxLines: 1, softWrap: false),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -311,8 +352,10 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
   late final TextEditingController _address = TextEditingController(
     text: widget.outlet?.address ?? '',
   );
+  final FocusNode _nameFocus = FocusNode();
   bool _active = true;
   bool _busy = false;
+  String? _nameError;
   String? _error;
 
   @override
@@ -325,6 +368,7 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -332,7 +376,11 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
     if (_busy) return;
     final String name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Give the outlet a name.');
+      setState(() {
+        _nameError = 'Give the outlet a name.';
+        _error = null;
+      });
+      _nameFocus.requestFocus();
       return;
     }
 
@@ -341,6 +389,7 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
 
     setState(() {
       _busy = true;
+      _nameError = null;
       _error = null;
     });
 
@@ -410,29 +459,46 @@ class _OutletFormDialogState extends ConsumerState<_OutletFormDialog> {
           height: 48,
           enabled: !_busy,
           onPressed: _busy ? null : _submit,
-          child: ButtonLabel(creating ? 'Open outlet' : 'Save'),
+          child: _BusyButtonLabel(
+            busy: _busy,
+            label: _busy
+                ? (creating ? 'Opening outlet…' : 'Saving…')
+                : (creating ? 'Open outlet' : 'Save'),
+            color: theme.colorScheme.primaryForeground,
+          ),
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          FieldSemantics(
+          AppTextField(
             label: 'Outlet name',
-            child: ShadInput(
-              controller: _name,
-              placeholder: const Text('Outlet name'),
-              enabled: !_busy,
-            ),
+            controller: _name,
+            focusNode: _nameFocus,
+            error: _nameError,
+            placeholder: 'e.g. Main Road',
+            enabled: !_busy,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) {
+              if (_nameError != null || _error != null) {
+                setState(() {
+                  _nameError = null;
+                  _error = null;
+                });
+              }
+            },
           ),
-          const SizedBox(height: Space.sm),
-          FieldSemantics(
-            label: 'Address',
-            child: ShadInput(
-              controller: _address,
-              placeholder: const Text('Address (optional)'),
-              enabled: !_busy,
-              onSubmitted: (_) => _submit(),
-            ),
+          const SizedBox(height: Space.md),
+          AppTextField(
+            label: 'Address (optional)',
+            controller: _address,
+            placeholder: 'e.g. 12 Main Road',
+            enabled: !_busy,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            onSubmitted: (_) => _submit(),
           ),
           if (!creating) ...<Widget>[
             const SizedBox(height: Space.md),
@@ -485,10 +551,15 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
   final TextEditingController _search = TextEditingController();
   final TextEditingController _qty = TextEditingController(text: '1');
   final TextEditingController _note = TextEditingController();
+  final FocusNode _productFocus = FocusNode();
+  final FocusNode _qtyFocus = FocusNode();
   String _query = '';
   Product? _product;
   String? _toOutletId;
   bool _busy = false;
+  String? _productError;
+  String? _toError;
+  String? _qtyError;
   String? _error;
 
   @override
@@ -496,27 +567,49 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
     _search.dispose();
     _qty.dispose();
     _note.dispose();
+    _productFocus.dispose();
+    _qtyFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy) return;
     if (_product == null) {
-      setState(() => _error = 'Pick the product to move.');
+      setState(() {
+        _productError = 'Pick the product to move.';
+        _toError = null;
+        _qtyError = null;
+        _error = null;
+      });
+      _productFocus.requestFocus();
       return;
     }
     if (_toOutletId == null) {
-      setState(() => _error = 'Pick the outlet it is going to.');
+      setState(() {
+        _productError = null;
+        _toError = 'Pick the outlet it is going to.';
+        _qtyError = null;
+        _error = null;
+      });
       return;
     }
     final double? qty = double.tryParse(_qty.text.trim());
     if (qty == null || qty <= 0) {
-      setState(() => _error = 'Enter a quantity above zero.');
+      setState(() {
+        _productError = null;
+        _toError = null;
+        _qtyError = 'Enter a quantity above zero.';
+        _error = null;
+      });
+      _qtyFocus.requestFocus();
       return;
     }
 
     setState(() {
       _busy = true;
+      _productError = null;
+      _toError = null;
+      _qtyError = null;
       _error = null;
     });
 
@@ -594,20 +687,39 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
           height: 48,
           enabled: !_busy && targets.isNotEmpty,
           onPressed: _busy || targets.isEmpty ? null : _submit,
-          child: ButtonLabel(_busy ? 'Moving…' : 'Move stock'),
+          child: _BusyButtonLabel(
+            busy: _busy,
+            label: _busy ? 'Moving stock…' : 'Move stock',
+            color: theme.colorScheme.primaryForeground,
+          ),
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text('Product', style: theme.eyebrow),
-          const SizedBox(height: Space.sm),
-          ShadInput(
-            controller: _search,
-            leading: const Icon(LucideIcons.search, size: 15),
-            placeholder: const Text('Search name or barcode'),
-            onChanged: (String value) =>
-                setState(() => _query = value.trim().toLowerCase()),
+          AppField(
+            label: 'Product search',
+            error: _productError,
+            child: FieldSemantics(
+              label: 'Product search',
+              child: ShadInput(
+                controller: _search,
+                focusNode: _productFocus,
+                enabled: !_busy,
+                leading: const Icon(LucideIcons.search, size: 15),
+                placeholder: const ExcludeSemantics(
+                  child: Text('Search name or barcode'),
+                ),
+                decoration: _productError == null
+                    ? null
+                    : const ShadDecoration(hasError: true),
+                onChanged: (String value) => setState(() {
+                  _query = value.trim().toLowerCase();
+                  _productError = null;
+                  _error = null;
+                }),
+              ),
+            ),
           ),
           const SizedBox(height: Space.xs),
           ConstrainedBox(
@@ -621,7 +733,11 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
                       selected: _product?.id == product.id,
                       onPressed: _busy
                           ? null
-                          : () => setState(() => _product = product),
+                          : () => setState(() {
+                              _product = product;
+                              _productError = null;
+                              _error = null;
+                            }),
                       child: Row(
                         children: <Widget>[
                           Icon(
@@ -655,57 +771,91 @@ class _TransferDialogState extends ConsumerState<_TransferDialog> {
             ),
           ),
           const SizedBox(height: Space.md),
-          Text('To', style: theme.eyebrow),
-          const SizedBox(height: Space.sm),
-          ChoiceChips<String>(
-            values: <String>[for (final Outlet outlet in targets) outlet.id],
-            selected: _toOutletId ?? '',
-            labelOf: (String id) =>
-                targets.firstWhere((Outlet outlet) => outlet.id == id).name,
-            onChoose: _busy
-                ? (String _) {}
-                : (String id) => setState(() => _toOutletId = id),
-          ),
-          if (targets.isEmpty) ...<Widget>[
-            const SizedBox(height: Space.sm),
-            Text(
-              'Open a second outlet first: stock moves between two shops in the '
-              'same business.',
-              style: theme.muted,
-            ),
-          ] else ...<Widget>[
-            const SizedBox(height: Space.md),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: FieldSemantics(
-                    label: 'Quantity',
-                    child: ShadInput(
-                      controller: _qty,
-                      placeholder: const Text('Quantity'),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          AppField(
+            label: 'To',
+            error: _toError,
+            child: targets.isEmpty
+                ? Text(
+                    'Open a second outlet first: stock moves between two shops '
+                    'in the same business.',
+                    style: theme.muted,
+                  )
+                : Semantics(
+                    container: true,
+                    label: 'To',
+                    explicitChildNodes: true,
+                    child: ChoiceChips<String>(
+                      values: <String>[
+                        for (final Outlet outlet in targets) outlet.id,
                       ],
-                      enabled: !_busy,
+                      selected: _toOutletId ?? '',
+                      labelOf: (String id) => targets
+                          .firstWhere((Outlet outlet) => outlet.id == id)
+                          .name,
+                      onChoose: _busy
+                          ? (String _) {}
+                          : (String id) => setState(() {
+                              _toOutletId = id;
+                              _toError = null;
+                              _error = null;
+                            }),
                     ),
                   ),
-                ),
-                const SizedBox(width: Space.sm),
-                Expanded(
-                  flex: 2,
-                  child: FieldSemantics(
-                    label: 'Note',
-                    child: ShadInput(
-                      controller: _note,
-                      placeholder: const Text('Note (optional)'),
-                      enabled: !_busy,
-                    ),
+          ),
+          if (targets.isNotEmpty) ...<Widget>[
+            const SizedBox(height: Space.md),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool stacked =
+                    constraints.maxWidth < 420 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 19;
+                final Widget qty = AppTextField(
+                  label: 'Quantity',
+                  controller: _qty,
+                  focusNode: _qtyFocus,
+                  error: _qtyError,
+                  placeholder: 'e.g. 1',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                ),
-              ],
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
+                  enabled: !_busy,
+                  onChanged: (_) {
+                    if (_qtyError != null || _error != null) {
+                      setState(() {
+                        _qtyError = null;
+                        _error = null;
+                      });
+                    }
+                  },
+                );
+                final Widget note = AppTextField(
+                  label: 'Note (optional)',
+                  controller: _note,
+                  placeholder: 'e.g. Morning transfer',
+                  enabled: !_busy,
+                );
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      qty,
+                      const SizedBox(height: Space.md),
+                      note,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(child: qty),
+                    const SizedBox(width: Space.md),
+                    Expanded(flex: 2, child: note),
+                  ],
+                );
+              },
             ),
           ],
           if (_error != null) ...<Widget>[

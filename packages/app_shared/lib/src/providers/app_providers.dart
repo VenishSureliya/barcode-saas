@@ -1,18 +1,55 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Light/dark choice for the demo. Defaults to light; the top-bar toggle flips
-/// it. (Persisting the choice is part of the backend work, not this demo.)
+import '../theme/dark_mode_store.dart';
+
+/// Device-local storage for the light/dark preference.
+final Provider<DarkModeStore> darkModeStoreProvider = Provider<DarkModeStore>(
+  (Ref ref) => DarkModeStore(),
+);
+
+/// Light/dark choice for the app. Defaults to light; the account page's
+/// appearance control (and the legacy toggle helper) changes it. The choice
+/// is remembered on the device and restored when the app starts.
 final NotifierProvider<DarkModeNotifier, bool> darkModeProvider =
     NotifierProvider<DarkModeNotifier, bool>(DarkModeNotifier.new);
 
 class DarkModeNotifier extends Notifier<bool> {
+  DarkModeNotifier() : _initial = null;
+
+  /// Starts from a preference read before the first frame, so a dark device
+  /// does not flash light while preferences load.
+  DarkModeNotifier.seeded(bool dark) : _initial = dark;
+
+  final bool? _initial;
+  int _generation = 0;
+  bool _dirty = false;
+
   @override
-  bool build() => false;
+  bool build() {
+    _dirty = false;
+    final int generation = ++_generation;
+    final bool? initial = _initial;
+    if (initial != null) return initial;
+    unawaited(_restore(generation));
+    return false;
+  }
 
-  void set(bool dark) => state = dark;
+  Future<void> _restore(int generation) async {
+    final bool saved = await ref.read(darkModeStoreProvider).read();
+    if (!ref.mounted || generation != _generation || _dirty || !saved) return;
+    state = true;
+  }
 
-  void toggle() => state = !state;
+  void set(bool dark) {
+    _dirty = true;
+    state = dark;
+    unawaited(ref.read(darkModeStoreProvider).write(dark));
+  }
+
+  void toggle() => set(!state);
 }
 
 /// Build-time configuration, resolved once for the whole app.

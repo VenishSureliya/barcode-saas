@@ -9,6 +9,7 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_field.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
@@ -116,19 +117,22 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
                       'you see is what will be written.',
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints constraints) {
-                final Widget field = FieldSemantics(
-                  label: 'Percentage change to list prices',
-                  child: ShadInput(
-                    controller: _percent,
-                    placeholder: const Text('e.g. 5 or -10'),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      signed: true,
+                final Widget field = AppField(
+                  label: 'Change %',
+                  child: FieldSemantics(
+                    label: 'Percentage change to list prices',
+                    child: ShadInput(
+                      controller: _percent,
+                      placeholder: const Text('e.g. 5 or -10'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        signed: true,
+                      ),
+                      inputFormatters: <TextInputFormatter>[
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
+                      ],
+                      enabled: !_busy,
+                      onChanged: (String _) => setState(() {}),
                     ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
-                    ],
-                    enabled: !_busy,
-                    onChanged: (String _) => setState(() {}),
                   ),
                 );
                 final Widget step = Wrap(
@@ -354,6 +358,19 @@ class _PlanRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final int? percent = line.percentChange;
+    final TextStyle figureStyle = theme.figure.copyWith(
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final TextStyle tinyStyle = theme.tiny.copyWith(
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final Widget price = Text(
+      '${formatPaise(line.oldPricePaise)} → ${formatPaise(line.newPricePaise)}',
+      style: figureStyle,
+    );
+    final Widget? change = percent == null
+        ? null
+        : Text(_signed(percent), style: tinyStyle);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -361,37 +378,45 @@ class _PlanRow extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.sm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                line.product.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.body,
-              ),
-            ),
-            const SizedBox(width: Space.md),
-            Text(
-              '${formatPaise(line.oldPricePaise)} → '
-              '${formatPaise(line.newPricePaise)}',
-              style: theme.figure.copyWith(
-                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-              ),
-            ),
-            if (percent != null) ...<Widget>[
-              const SizedBox(width: Space.sm),
-              Text(
-                _signed(percent),
-                style: theme.tiny.copyWith(
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
-                  ],
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool largeText =
+                MediaQuery.textScalerOf(context).scale(14) > 19;
+            if (constraints.maxWidth < 480 || largeText) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(line.product.name, style: theme.body),
+                  const SizedBox(height: Space.xs),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[price, ?change],
+                  ),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    line.product.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.body,
+                  ),
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(width: Space.md),
+                price,
+                if (change != null) ...<Widget>[
+                  const SizedBox(width: Space.sm),
+                  change,
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -423,17 +448,34 @@ class _ChangeDay extends StatelessWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.only(top: Space.lg, bottom: Space.sm),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  DateFormat('EEE d MMM').format(day.day),
-                  style: theme.eyebrow,
-                ),
-              ),
-              Text(summary, style: theme.tiny),
-            ],
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool stack =
+                  constraints.maxWidth < 480 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 19;
+              final Widget date = Text(
+                DateFormat('EEE d MMM').format(day.day),
+                style: theme.eyebrow,
+              );
+              final Widget count = Text(summary, style: theme.tiny);
+              if (stack) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    date,
+                    const SizedBox(height: Space.xxs),
+                    count,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(child: date),
+                  count,
+                ],
+              );
+            },
           ),
         ),
         for (final PriceChange change in day.changes)
@@ -453,6 +495,33 @@ class _ChangeRow extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final int? percent = change.pricePercent;
     final String actor = change.actorName ?? '—';
+    final TextStyle figureStyle = theme.figure.copyWith(
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final TextStyle tinyStyle = theme.tiny.copyWith(
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    );
+    final Widget when = Text(
+      '${DateFormat('h:mm a').format(change.changedAt)} · by $actor',
+      style: tinyStyle,
+    );
+    final Widget? price = change.priceChanged
+        ? Text(
+            '${formatPaise(change.oldPricePaise)} → '
+            '${formatPaise(change.newPricePaise)}',
+            style: figureStyle,
+          )
+        : null;
+    final Widget? cost = change.costChanged
+        ? Text(
+            'cost ${formatPaise(change.oldCostPaise)} → '
+            '${formatPaise(change.newCostPaise)}',
+            style: theme.tiny,
+          )
+        : null;
+    final Widget? delta = percent != null && percent != 0
+        ? Text(percent > 0 ? '+$percent%' : '$percent%', style: tinyStyle)
+        : null;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -460,64 +529,57 @@ class _ChangeRow extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.sm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Column(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool largeText =
+                MediaQuery.textScalerOf(context).scale(14) > 19;
+            if (constraints.maxWidth < 480 || largeText) {
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    change.productName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.body,
-                  ),
+                  Text(change.productName, style: theme.body),
                   const SizedBox(height: 2),
-                  Text(
-                    '${DateFormat('h:mm a').format(change.changedAt)} · '
-                    'by $actor',
-                    style: theme.tiny.copyWith(
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
+                  when,
+                  if (price != null ||
+                      cost != null ||
+                      delta != null) ...<Widget>[
+                    const SizedBox(height: Space.xs),
+                    Wrap(
+                      spacing: Space.sm,
+                      runSpacing: Space.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[?price, ?cost, ?delta],
                     ),
-                  ),
+                  ],
                 ],
-              ),
-            ),
-            const SizedBox(width: Space.md),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (change.priceChanged)
-                  Text(
-                    '${formatPaise(change.oldPricePaise)} → '
-                    '${formatPaise(change.newPricePaise)}',
-                    style: theme.figure.copyWith(
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        change.productName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.body,
+                      ),
+                      const SizedBox(height: 2),
+                      when,
+                    ],
                   ),
-                if (change.costChanged)
-                  Text(
-                    'cost ${formatPaise(change.oldCostPaise)} → '
-                    '${formatPaise(change.newCostPaise)}',
-                    style: theme.tiny,
-                  ),
-                if (percent != null && percent != 0)
-                  Text(
-                    percent > 0 ? '+$percent%' : '$percent%',
-                    style: theme.tiny.copyWith(
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                    ),
-                  ),
+                ),
+                const SizedBox(width: Space.md),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[?price, ?cost, ?delta],
+                ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

@@ -62,7 +62,7 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
       leading: const AppBackButton(label: 'Inventory'),
       actions: <Widget>[
         PageAction(
-          label: _busy ? 'Preparing?' : 'Export PDF',
+          label: _busy ? 'Preparing…' : 'Export PDF',
           icon: LucideIcons.download,
           primary: true,
           enabled: ready && !plan.isEmpty && !_busy,
@@ -72,12 +72,12 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
       children: <Widget>[
         AsyncContent<List<Product>>(
           value: products,
-          loading: 'Reading the catalogue',
+          loading: 'Reading the catalogue…',
           height: 220,
           onRetry: () => ref.invalidate(productsProvider),
           builder: (List<Product> _) => AsyncContent<Set<String>>(
             value: stocked,
-            loading: 'Checking what has moved',
+            loading: 'Checking what has moved…',
             height: 220,
             onRetry: () => ref.invalidate(stockedProductIdsProvider(outletId)),
             builder: (Set<String> _) => Column(

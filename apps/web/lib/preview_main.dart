@@ -85,6 +85,10 @@ class _Preview extends ConsumerWidget {
       title: 'GStock preview',
       theme: theme,
       darkTheme: theme,
+      builder: (BuildContext context, Widget? child) => AppPlatformChrome(
+        brightness: theme.brightness,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: AuthGate(startupLocation: startupLocation),
     );
   }

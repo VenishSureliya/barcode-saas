@@ -36,11 +36,14 @@ class _FakeRepository extends TenancyRepository {
   final List<List<Map<String, Object?>>> imports =
       <List<Map<String, Object?>>>[];
 
+  Object? failure;
+
   @override
   Future<ImportOutcome> importCatalogue({
     required String businessId,
     required List<Map<String, Object?>> rows,
   }) async {
+    if (failure case final Object error) throw error;
     imports.add(rows);
     return ImportOutcome(created: 1, updated: 1, movements: 1);
   }
@@ -217,5 +220,79 @@ void main() {
     expect(find.text('What will happen'), findsOneWidget);
     final double width = tester.getSize(find.text('What will happen')).width;
     expect(width, lessThan(390));
+  });
+
+  testWidgets('the CSV box keeps its visible and spoken label while typing', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1200, 1600));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(_app(const ImportScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Catalogue CSV'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(ShadInput).first).label,
+      contains('Catalogue CSV'),
+    );
+
+    await tester.enterText(find.byType(ShadInput).first, 'name\nMug');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Catalogue CSV'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(ShadInput).first).label,
+      contains('Catalogue CSV'),
+    );
+    expect(
+      find.text('name,unit,cost,price\nMug,pc,120,250'),
+      findsNothing,
+      reason: 'the example placeholder steps aside once a file is pasted',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a failed import never shows the raw exception', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1200, 1600));
+    final _FakeRepository repository = _FakeRepository()
+      ..failure = StateError('internal secret');
+
+    await tester.pumpWidget(_app(const ImportScreen(), repository: repository));
+    await tester.pumpAndSettle();
+
+    await _review(tester, _file);
+    await tester.tap(find.text('Apply 2 products'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('internal secret'), findsNothing);
+    expect(find.text('The import was not applied'), findsOneWidget);
+    expect(
+      find.text('Something went wrong. Nothing was saved. Try again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a new-row action uses the readable link colour in dark mode', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1200, 1600));
+
+    await tester.pumpWidget(
+      signedInApp(ShadApp(theme: AppTheme.dark(), home: const ImportScreen())),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, _file);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(_action('Review'));
+    await tester.pumpAndSettle();
+    await tester.tap(_action('Review'));
+    await tester.pumpAndSettle();
+
+    final Text action = tester.widget<Text>(find.text('New'));
+    expect(action.style?.color, BrandColor.linkOnDark);
   });
 }

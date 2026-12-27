@@ -52,11 +52,22 @@ class BottomBar extends ConsumerWidget {
   /// gutters and any 200 % text growth. Toasts use it to stay above the
   /// navigation instead of covering the tabs.
   static double heightOf(BuildContext context) {
+    // At 200 % text the tabs keep their named icons and semantics, with the
+    // page name in the top bar, instead of squeezing wrapping words into a
+    // narrow tab. Both the tab and Scan label step aside, so the bar stays the
+    // same 68 px target height.
+    if (iconOnlyOf(context)) {
+      return Space.xs * 2 + math.max(60, 48);
+    }
     final double text = MediaQuery.textScalerOf(context).scale(10.5);
     final double scan = 48 + 2 + text * 1.1;
     final double tab = 2.5 + 6 + 22 + 4 + text * 1.2;
     return Space.xs * 2 + math.max(60, math.max(scan, tab));
   }
+
+  /// True when labels no longer fit a phone tab at the current text scale.
+  static bool iconOnlyOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(14) > 19;
 
   Future<void> _scan(BuildContext context, WidgetRef ref) async {
     final String? code = await ref.read(barcodeScannerProvider)(context);
@@ -213,6 +224,7 @@ class _ScanAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
+    final bool iconOnly = BottomBar.iconOnlyOf(context);
 
     return AppPressable(
       onTap: onTap,
@@ -256,18 +268,20 @@ class _ScanAction extends StatelessWidget {
                   color: scheme.primaryForeground,
                 ),
               ),
-              const SizedBox(height: 2),
-              AnimatedDefaultTextStyle(
-                duration: Motion.of(context, Motion.fast),
-                curve: Motion.standard,
-                style: theme.tiny.copyWith(
-                  fontSize: 10.5,
-                  height: 1.1,
-                  fontWeight: FontWeight.w600,
-                  color: theme.link,
+              if (!iconOnly) ...<Widget>[
+                const SizedBox(height: 2),
+                AnimatedDefaultTextStyle(
+                  duration: Motion.of(context, Motion.fast),
+                  curve: Motion.standard,
+                  style: theme.tiny.copyWith(
+                    fontSize: 10.5,
+                    height: 1.1,
+                    fontWeight: FontWeight.w600,
+                    color: theme.link,
+                  ),
+                  child: const Text('Scan', maxLines: 1, softWrap: false),
                 ),
-                child: const Text('Scan', maxLines: 1, softWrap: false),
-              ),
+              ],
             ],
           ),
         );
@@ -339,6 +353,7 @@ class _BarItem extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final Color foreground = active ? theme.link : scheme.mutedForeground;
+    final bool iconOnly = BottomBar.iconOnlyOf(context);
 
     return AppPressable(
       onTap: onTap,
@@ -387,21 +402,25 @@ class _BarItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              AnimatedDefaultTextStyle(
-                duration: Motion.of(context, Motion.fast),
-                curve: Motion.standard,
-                style: theme.tiny.copyWith(
-                  fontSize: 10.5,
-                  height: 1.2,
-                  color: foreground,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              if (!iconOnly) ...<Widget>[
+                const SizedBox(height: 4),
+                AnimatedDefaultTextStyle(
+                  duration: Motion.of(context, Motion.fast),
+                  curve: Motion.standard,
+                  style: theme.tiny.copyWith(
+                    fontSize: 10.5,
+                    height: 1.2,
+                    color: foreground,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label, maxLines: 1, softWrap: false),
-                ),
-              ),
+              ],
             ],
           ),
         );

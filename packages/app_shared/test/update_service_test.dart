@@ -1,12 +1,35 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+class _BlockingPatches implements PatchUpdater {
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+  int checks = 0;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Future<PatchStatus> check() async {
+    checks++;
+    return checks == 1 ? PatchStatus.available : PatchStatus.restartRequired;
+  }
+
+  @override
+  Future<void> download() async {
+    started.complete();
+    await release.future;
+  }
+}
 
 class _FakeInstaller implements AppInstaller {
   _FakeInstaller({this.directory = ''});
@@ -105,6 +128,38 @@ void main() {
 
       expect(service.check(), throwsA(isA<UpdateFailure>()));
     });
+  });
+
+  test('a patch download status uses a typographic ellipsis', () async {
+    final _BlockingPatches patches = _BlockingPatches();
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        updateServiceProvider.overrideWithValue(null),
+        patchUpdaterProvider.overrideWithValue(patches),
+        patchPollIntervalProvider.overrideWithValue(Duration.zero),
+      ],
+    );
+    addTearDown(container.dispose);
+    final UpdateController controller = container.read(
+      updateStatusProvider.notifier,
+    );
+    await controller.check();
+    expect(container.read(updateStatusProvider).phase, UpdatePhase.available);
+
+    final Future<void> install = controller.install();
+    await patches.started.future;
+
+    final UpdateStatus status = container.read(updateStatusProvider);
+    expect(status.phase, UpdatePhase.downloading);
+    expect(status.message, 'Downloading the update…');
+    expect(status.message, isNot(contains('...')));
+
+    patches.release.complete();
+    await install;
+    expect(
+      container.read(updateStatusProvider).phase,
+      UpdatePhase.restartRequired,
+    );
   });
 
   group('UpdateService.download', () {

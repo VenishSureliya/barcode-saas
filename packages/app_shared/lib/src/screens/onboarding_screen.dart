@@ -13,8 +13,9 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_panel.dart';
+import '../widgets/ui/app_text_field.dart';
 import '../widgets/ui/button_label.dart';
-import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/reveal.dart';
 
 /// Shown between signing in and belonging to a business.
@@ -294,40 +295,41 @@ class _CreateBusinessCardState extends ConsumerState<_CreateBusinessCard> {
           'equal partners.',
       error: _error,
       children: <Widget>[
-        FieldSemantics(
+        AppTextField(
           label: 'Business name',
-          child: ShadInput(
-            controller: _business,
-            placeholder: const Text('Business name'),
-            enabled: !_busy,
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        FieldSemantics(
-          label: 'First outlet',
-          child: ShadInput(
-            controller: _outlet,
-            placeholder: const Text('First outlet (optional)'),
-            enabled: !_busy,
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        FieldSemantics(
-          label: 'Your full name',
-          child: ShadInput(
-            controller: _name,
-            placeholder: const Text('Your full name'),
-            enabled: !_busy,
-            onSubmitted: (_) => _submit(),
-          ),
+          controller: _business,
+          placeholder: 'e.g. Shree Ganesh Traders',
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
         ),
         const SizedBox(height: Space.md),
+        AppTextField(
+          label: 'First outlet (optional)',
+          controller: _outlet,
+          placeholder: 'e.g. Main Road',
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: Space.md),
+        AppTextField(
+          label: 'Your full name',
+          controller: _name,
+          placeholder: 'e.g. Asha Patel',
+          enabled: !_busy,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: Space.lg),
         ShadButton(
           width: double.infinity,
           height: 48,
           enabled: !_busy,
           onPressed: _busy ? null : _submit,
-          child: const ButtonLabel('Open business'),
+          child: _BusyLabel(
+            busy: _busy,
+            label: _busy ? 'Opening business…' : 'Open business',
+            color: ShadTheme.of(context).colorScheme.primaryForeground,
+          ),
         ),
       ],
     );
@@ -403,32 +405,34 @@ class _JoinCardState extends ConsumerState<_JoinCard> {
           'you.',
       error: _error,
       children: <Widget>[
-        FieldSemantics(
+        AppTextField(
           label: 'Business key',
-          child: ShadInput(
-            controller: _code,
-            placeholder: const Text('Business key'),
-            enabled: !_busy,
-            textCapitalization: TextCapitalization.characters,
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        FieldSemantics(
-          label: 'Your full name',
-          child: ShadInput(
-            controller: _name,
-            placeholder: const Text('Your full name'),
-            enabled: !_busy,
-            onSubmitted: (_) => _submit(),
-          ),
+          controller: _code,
+          placeholder: 'e.g. GS-OWNER-123',
+          enabled: !_busy,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.next,
         ),
         const SizedBox(height: Space.md),
+        AppTextField(
+          label: 'Your full name',
+          controller: _name,
+          placeholder: 'e.g. Asha Patel',
+          enabled: !_busy,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: Space.lg),
         ShadButton.outline(
           width: double.infinity,
           height: 48,
           enabled: !_busy,
           onPressed: _busy ? null : _submit,
-          child: const ButtonLabel('Redeem key'),
+          child: _BusyLabel(
+            busy: _busy,
+            label: _busy ? 'Redeeming key…' : 'Redeem key',
+            color: theme.link,
+          ),
         ),
         if (_done != null) ...<Widget>[
           const SizedBox(height: Space.sm),
@@ -438,6 +442,40 @@ class _JoinCardState extends ConsumerState<_JoinCard> {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// A button label that shows a quiet pulse while its action is in flight.
+class _BusyLabel extends StatelessWidget {
+  const _BusyLabel({
+    required this.busy,
+    required this.label,
+    required this.color,
+  });
+
+  final bool busy;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      fit: FlexFit.loose,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (busy) ...<Widget>[
+              BusyDots(size: 4, color: color),
+              const SizedBox(width: Space.sm),
+            ],
+            Text(label, maxLines: 1, softWrap: false),
+          ],
+        ),
+      ),
     );
   }
 }
