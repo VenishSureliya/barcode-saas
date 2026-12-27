@@ -57,20 +57,29 @@ void main() {
       find.descendant(of: bar, matching: find.byType(FittedBox)),
       findsNothing,
     );
-    // At 200 % the tabs adopt the icon-only large-text mode: the icons stay
-    // clear, each keeps its full screen-reader name, and the top bar names the
-    // current page.
+    // At 200 % the labels stay visible and wrap over as many lines as they
+    // need; the bar grows instead of turning the navigation icon-only.
+    for (final String label in <String>[
+      'Dashboard',
+      'Inventory',
+      'Reports',
+      'Manage',
+      'Scan',
+    ]) {
+      final Finder text = find.descendant(of: bar, matching: find.text(label));
+      expect(text, findsOneWidget, reason: label);
+      final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
+        text,
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      expect(paragraph.size.width, lessThanOrEqualTo(320), reason: label);
+    }
     for (final String label in <String>[
       'Dashboard',
       'Inventory',
       'Reports',
       'Manage',
     ]) {
-      expect(
-        find.descendant(of: bar, matching: find.text(label)),
-        findsNothing,
-        reason: label,
-      );
       final Finder target = find.bySemanticsLabel(label);
       expect(target, findsOneWidget, reason: label);
       final Rect rect = tester.getRect(target);
@@ -104,6 +113,79 @@ void main() {
     );
     expect(actual, closeTo(expected, 1.0));
   });
+
+  testWidgets(
+    'the Manage approval badge stays on More when Manage folds into overflow',
+    (WidgetTester tester) async {
+      _sized(tester, const Size(320, 640), textScale: 2);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: ShadApp(
+            theme: AppTheme.light(),
+            home: Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 320,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    BottomBar(
+                      destinations: <NavDestination>[
+                        ...destinationsFor(BusinessRole.owner),
+                        const NavDestination(
+                          NavSection.manage,
+                          'Settings',
+                          LucideIcons.building2,
+                        ),
+                      ],
+                      selected: NavSection.dashboard,
+                      onSelect: (_) {},
+                      manageBadge: 3,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final Finder bar = find.byType(BottomBar);
+      expect(find.descendant(of: bar, matching: find.text('More')), findsOne);
+      expect(
+        find.descendant(of: bar, matching: find.text('Manage')),
+        findsNothing,
+      );
+      // The badge lives on More because Manage is in its overflow list.
+      final Finder badge = find.descendant(
+        of: bar,
+        matching: find.byType(CountBadge),
+      );
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.text('3')),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('More'), findsOneWidget);
+      expect(find.bySemanticsLabel('Scan a barcode'), findsOneWidget);
+      for (final String label in <String>[
+        'Dashboard',
+        'Inventory',
+        'Reports',
+        'More',
+        'Scan',
+      ]) {
+        expect(
+          find.descendant(of: bar, matching: find.text(label)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+    },
+  );
 
   testWidgets('count badge keeps its compact height at normal text', (
     WidgetTester tester,

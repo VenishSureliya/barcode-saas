@@ -10,6 +10,7 @@ import '../../providers/app_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../inventory/scanner_launcher.dart';
+import '../sales/sale_scan_resolver.dart';
 import '../ui/app_dialog.dart';
 import '../ui/app_pressable.dart';
 import '../ui/app_row_button.dart';
@@ -52,31 +53,66 @@ class BottomBar extends ConsumerWidget {
   /// gutters and any 200 % text growth. Toasts use it to stay above the
   /// navigation instead of covering the tabs.
   static double heightOf(BuildContext context) {
-    // At 200 % text the tabs keep their named icons and semantics, with the
-    // page name in the top bar, instead of squeezing wrapping words into a
-    // narrow tab. Both the tab and Scan label step aside, so the bar stays the
-    // same 68 px target height.
-    if (iconOnlyOf(context)) {
-      return Space.xs * 2 + math.max(60, 48);
+    // Labels stay visible at 200 % text and wrap over as many lines as the tab
+    // needs, so the bar grows instead of hiding the words. Measure the worst
+    // case of four tabs beside Scan at the current window width so toasts
+    // clear the grown bar.
+    final MediaQueryData media = MediaQuery.of(context);
+    final TextScaler scaler = media.textScaler;
+    final double text = scaler.scale(10.5);
+    final double tabWidth =
+        (media.size.width - Space.xs * 2 - 60 - Space.xxs * 2) / 4;
+    int lines = 1;
+    if (tabWidth > 0) {
+      for (final String label in const <String>[
+        'Dashboard',
+        'Inventory',
+        'Reports',
+        'Manage',
+        'More',
+      ]) {
+        final TextPainter painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: const TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 10.5,
+              height: 1.2,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+        )..layout(maxWidth: tabWidth);
+        final int count = painter.computeLineMetrics().length;
+        if (count > lines) lines = count;
+        painter.dispose();
+      }
     }
-    final double text = MediaQuery.textScalerOf(context).scale(10.5);
-    final double scan = 48 + 2 + text * 1.1;
-    final double tab = 2.5 + 6 + 22 + 4 + text * 1.2;
+    final double scan = 48 + 2 + (text * 1.1).ceilToDouble();
+    final double tab = 2.5 + 6 + 22 + 4 + (text * 1.2).ceilToDouble() * lines;
     return Space.xs * 2 + math.max(60, math.max(scan, tab));
   }
-
-  /// True when labels no longer fit a phone tab at the current text scale.
-  static bool iconOnlyOf(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(14) > 19;
 
   Future<void> _scan(BuildContext context, WidgetRef ref) async {
     final String? code = await ref.read(barcodeScannerProvider)(context);
     if (code == null || code.trim().isEmpty || !context.mounted) return;
 
+    final String from = GoRouterState.of(context).uri.path;
+    // A bill barcode opens that bill directly with Back returning here; only
+    // an ordinary product barcode continues into the till's basket.
+    final SaleScanOutcome outcome = await openSaleBillScan(
+      context,
+      ref,
+      raw: code,
+      origin: from == AppPath.cart ? AppPath.cart : from,
+    );
+    if (!context.mounted) return;
+    if (outcome != SaleScanOutcome.notSale) return;
+
     // The till reads from this queue once the catalogue is ready, so the scan
     // is not lost while the Cart route is opening or loading.
     ref.read(pendingSaleScansProvider.notifier).offer(code);
-    final String from = GoRouterState.of(context).uri.path;
     if (from != AppPath.cart) {
       context.go(AppPath.cart, extra: from);
     }
@@ -202,6 +238,13 @@ class BottomBar extends ConsumerWidget {
                       (NavDestination destination) =>
                           destination.section == selected,
                     ),
+                    badge:
+                        overflow.any(
+                          (NavDestination destination) =>
+                              destination.section == NavSection.manage,
+                        )
+                        ? manageBadge
+                        : 0,
                     onTap: () => _openMore(context, overflow),
                   ),
                 ),
@@ -224,7 +267,6 @@ class _ScanAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final bool iconOnly = BottomBar.iconOnlyOf(context);
 
     return AppPressable(
       onTap: onTap,
@@ -268,20 +310,22 @@ class _ScanAction extends StatelessWidget {
                   color: scheme.primaryForeground,
                 ),
               ),
-              if (!iconOnly) ...<Widget>[
-                const SizedBox(height: 2),
-                AnimatedDefaultTextStyle(
-                  duration: Motion.of(context, Motion.fast),
-                  curve: Motion.standard,
-                  style: theme.tiny.copyWith(
-                    fontSize: 10.5,
-                    height: 1.1,
-                    fontWeight: FontWeight.w600,
-                    color: theme.link,
-                  ),
-                  child: const Text('Scan', maxLines: 1, softWrap: false),
+              const SizedBox(height: 2),
+              AnimatedDefaultTextStyle(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                style: theme.tiny.copyWith(
+                  fontSize: 10.5,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                  color: theme.link,
                 ),
-              ],
+                child: const Text(
+                  'Scan',
+                  textAlign: TextAlign.center,
+                  softWrap: true,
+                ),
+              ),
             ],
           ),
         );
@@ -316,9 +360,14 @@ class _Tab extends StatelessWidget {
 }
 
 class _MoreTab extends StatelessWidget {
-  const _MoreTab({required this.active, required this.onTap});
+  const _MoreTab({
+    required this.active,
+    required this.badge,
+    required this.onTap,
+  });
 
   final bool active;
+  final int badge;
   final VoidCallback onTap;
 
   @override
@@ -327,7 +376,7 @@ class _MoreTab extends StatelessWidget {
       label: 'More',
       icon: LucideIcons.ellipsis,
       active: active,
-      badge: 0,
+      badge: badge,
       onTap: onTap,
     );
   }
@@ -353,7 +402,6 @@ class _BarItem extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
     final Color foreground = active ? theme.link : scheme.mutedForeground;
-    final bool iconOnly = BottomBar.iconOnlyOf(context);
 
     return AppPressable(
       onTap: onTap,
@@ -402,25 +450,18 @@ class _BarItem extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!iconOnly) ...<Widget>[
-                const SizedBox(height: 4),
-                AnimatedDefaultTextStyle(
-                  duration: Motion.of(context, Motion.fast),
-                  curve: Motion.standard,
-                  style: theme.tiny.copyWith(
-                    fontSize: 10.5,
-                    height: 1.2,
-                    color: foreground,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    softWrap: true,
-                    textAlign: TextAlign.center,
-                  ),
+              const SizedBox(height: 4),
+              AnimatedDefaultTextStyle(
+                duration: Motion.of(context, Motion.fast),
+                curve: Motion.standard,
+                style: theme.tiny.copyWith(
+                  fontSize: 10.5,
+                  height: 1.2,
+                  color: foreground,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                 ),
-              ],
+                child: Text(label, softWrap: true, textAlign: TextAlign.center),
+              ),
             ],
           ),
         );

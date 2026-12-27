@@ -1,14 +1,18 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../auth/session.dart';
 import '../feedback.dart';
+import '../navigation/app_paths.dart';
 import '../receipts/receipt_pdf.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
+import '../widgets/sales/bill_barcode_block.dart';
+import '../widgets/sales/bill_status.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_panel.dart';
@@ -18,11 +22,22 @@ import '../widgets/ui/button_label.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
+/// How the bill page hands a receipt to the platform. Tests override this seam
+/// so the busy state and failures are exercised without a share sheet.
+typedef ReceiptSharer = Future<void> Function({
+  required Bill bill,
+  required ReceiptHeader header,
+});
+
+final Provider<ReceiptSharer> receiptSharerProvider = Provider<ReceiptSharer>(
+  (Ref ref) => shareReceipt,
+);
+
 /// One sale, with its lines and its receipt.
 ///
 /// Everything on the page comes from the stored sale. Prices, costs and the
 /// total were copied onto the row when it happened, so opening an old bill does
-/// not quietly reprice it from today's catalogue. Reprinting hands the customer
+/// not quietly reprice it from today's catalogue. Sharing hands the customer
 /// the same document they were given at the till.
 class BillScreen extends ConsumerStatefulWidget {
   const BillScreen({
@@ -55,18 +70,26 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       actions: <Widget>[
         if (bill != null && !bill.cancelled)
           PageAction(
+            label: 'New sale',
+            icon: LucideIcons.plus,
+            primary: true,
+            enabled: !_cancelling && !_printing,
+            onPressed: () => _startNewSale(bill),
+          ),
+        PageAction(
+          label: _printing ? 'Preparing receipt…' : 'Share receipt',
+          icon: LucideIcons.share2,
+          enabled: bill != null && !_printing && !_cancelling,
+          onPressed: bill == null ? null : () => _printReceipt(bill),
+        ),
+        if (bill != null && !bill.cancelled)
+          PageAction(
             label: _cancelling ? 'Cancelling…' : 'Cancel sale',
             icon: LucideIcons.ban,
             destructive: true,
             enabled: !_cancelling && !_printing,
             onPressed: () => _cancelSale(bill),
           ),
-        PageAction(
-          label: _printing ? 'Opening…' : 'Receipt',
-          icon: LucideIcons.printer,
-          enabled: bill != null && !_printing && !_cancelling,
-          onPressed: bill == null ? null : () => _printReceipt(bill),
-        ),
       ],
       children: <Widget>[
         AsyncContent<Bill>(
@@ -78,6 +101,12 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         ),
       ],
     );
+  }
+
+  void _startNewSale(Bill bill) {
+    // The bill stays the opener hint so system Back returns to it, while the
+    // basket on the Cart page is ready for the next customer.
+    context.go(AppPath.cart, extra: AppPath.bill(bill.id));
   }
 
   Future<void> _cancelSale(Bill bill) async {
@@ -150,7 +179,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
 
     setState(() => _printing = true);
     try {
-      await shareReceipt(
+      await ref.read(receiptSharerProvider)(
         bill: bill,
         header: ReceiptHeader(
           businessName: membership?.businessName ?? 'Receipt',
@@ -161,7 +190,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       if (mounted) {
         showAppToast(
           context,
-          title: 'Could not open the receipt',
+          title: 'Could not share the receipt',
           description: failureMessage(error),
           tone: AppToastTone.error,
         );
@@ -182,42 +211,169 @@ class _BillBody extends ConsumerWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final BusinessRole? role = ref.watch(roleProvider);
     final bool owner = role == BusinessRole.owner;
+    final BillPaymentStatus status = billStatusOf(
+      cancelled: bill.cancelled,
+      status: bill.paymentStatus,
+    );
     final String stamp = DateFormat('d MMMM yyyy, HH:mm').format(bill.soldAt);
     final int adjustment = bill.totalPaise - bill.linesTotalPaise;
+    final String? rawCustomer = bill.customerName?.trim();
+    final String? customer = rawCustomer == null || rawCustomer.isEmpty
+        ? null
+        : rawCustomer;
+    final String? rawMethod = bill.paymentMethod?.trim();
+    final String? method = rawMethod == null || rawMethod.isEmpty
+        ? null
+        : rawMethod;
+    final int due = status == BillPaymentStatus.cancelled
+        ? 0
+        : bill.outstandingPaise > 0
+        ? bill.outstandingPaise
+        : 0;
+    final int paid = bill.paidPaise;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AppPanel(
-          title: bill.outletName,
-          eyebrow: stamp,
-          subtitle:
-              'Receipt ${shortSaleId(bill.id)}'
-              '${bill.paymentMethod == null ? '' : ' · ${bill.paymentMethod}'}',
-          child: MetricLedger(
-            entries: <LedgerEntry>[
-              if (bill.cancelledAt case final DateTime cancelledAt)
-                LedgerEntry(
-                  label: 'Status',
-                  value: 'Cancelled',
-                  memo:
-                      '${DateFormat('d MMMM yyyy, HH:mm').format(cancelledAt)}'
-                      ' · stock returned to the shelf',
-                  alert: true,
+          eyebrow: 'Bill',
+          title: bill.reference,
+          trailing: BillStatusAtom(status: status, emphasised: true),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    customer == null
+                        ? LucideIcons.user
+                        : LucideIcons.circleUser,
+                    size: 16,
+                    color: customer == null
+                        ? theme.colorScheme.mutedForeground
+                        : theme.fg,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: Text(
+                      customer ?? 'Walk-in',
+                      style: customer == null ? theme.muted : theme.bodyStrong,
+                      softWrap: true,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.sm),
+              Wrap(
+                spacing: Space.lg,
+                runSpacing: Space.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  _MetaItem(icon: LucideIcons.store, text: bill.outletName),
+                  _MetaItem(icon: LucideIcons.clock, text: stamp),
+                ],
+              ),
+              if (bill.cancelledAt case final DateTime cancelledAt) ...<Widget>[
+                const SizedBox(height: Space.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(LucideIcons.ban, size: 15, color: theme.dangerText),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: Text(
+                        'Cancelled on '
+                        '${DateFormat('d MMMM yyyy, HH:mm').format(cancelledAt)}'
+                        ' · stock returned to the shelf',
+                        style: theme.tiny.copyWith(color: theme.dangerText),
+                        softWrap: true,
+                      ),
+                    ),
+                  ],
                 ),
-              LedgerEntry(
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'Items',
+          subtitle:
+              '${formatQty(bill.items)} '
+              '${bill.items == 1 ? 'unit' : 'units'} on this bill',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < bill.lines.length; i++) ...<Widget>[
+                if (i > 0)
+                  Container(height: 1, color: theme.colorScheme.border),
+                _BillLineRow(line: bill.lines[i]),
+              ],
+              const SizedBox(height: Space.sm),
+              Container(height: 1, color: theme.colorScheme.border),
+              const SizedBox(height: Space.sm),
+              if (adjustment != 0) ...<Widget>[
+                _SummaryRow(
+                  label: 'Subtotal',
+                  value: formatPaise(bill.linesTotalPaise),
+                ),
+                _SummaryRow(
+                  label: adjustment < 0 ? 'Discount' : 'Adjustment',
+                  value: formatPaise(adjustment),
+                ),
+              ],
+              _SummaryRow(
                 label: 'Total',
                 value: formatPaise(bill.totalPaise),
-                memo: 'what the customer paid',
+                lead: true,
               ),
-              LedgerEntry(
-                label: 'Items',
-                value: formatQty(bill.items),
-                memo: bill.items == 1
-                    ? 'unit on this bill'
-                    : 'units on this bill',
-              ),
-              if (owner) ...<LedgerEntry>[
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'Payment',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (status == BillPaymentStatus.cancelled)
+                Text(
+                  'This sale was cancelled. No payment is due.',
+                  style: theme.body,
+                  softWrap: true,
+                )
+              else ...<Widget>[
+                _SummaryRow(label: 'Paid', value: formatPaise(paid)),
+                if (due > 0) _SummaryRow(label: 'Due', value: formatPaise(due)),
+              ],
+              if (method != null)
+                _SummaryRow(label: 'Method', value: method)
+              else if (status != BillPaymentStatus.cancelled)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.xs),
+                  child: Text('No payment method recorded.', style: theme.tiny),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        AppPanel(
+          title: 'Scan to open this bill',
+          subtitle: 'The receipt carries the same code.',
+          child: BillBarcodeBlock(
+            saleId: bill.id,
+            billNo: bill.billNo,
+            reference: bill.reference,
+          ),
+        ),
+        if (owner) ...<Widget>[
+          const SizedBox(height: Space.lg),
+          AppPanel(
+            title: 'Profit',
+            subtitle: 'Owner view · the cost stored with this sale',
+            child: MetricLedger(
+              entries: <LedgerEntry>[
                 LedgerEntry(
                   label: 'Cost',
                   value: formatPaise(bill.costPaise),
@@ -229,38 +385,86 @@ class _BillBody extends ConsumerWidget {
                   memo: 'total minus cost',
                 ),
               ],
-              if (adjustment != 0)
-                LedgerEntry(
-                  label: 'Adjustment',
-                  value: formatPaise(adjustment),
-                  memo: 'the bill total differs from the line prices',
-                  alert: adjustment < 0,
-                ),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: Space.lg),
-        AppPanel(
-          title: 'Lines',
-          subtitle: 'What was on the bill, at the price charged that day.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (int i = 0; i < bill.lines.length; i++) ...<Widget>[
-                if (i > 0)
-                  Container(height: 1, color: theme.colorScheme.border),
-                _BillLineRow(line: bill.lines[i]),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.lg),
-        Text(
-          'A reprint uses the stored sale, so it cannot disagree with the '
-          'receipt the customer was given.',
-          style: theme.tiny,
-        ),
+        ],
       ],
+    );
+  }
+}
+
+class _MetaItem extends StatelessWidget {
+  const _MetaItem({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Icon(icon, size: 15, color: theme.colorScheme.mutedForeground),
+        const SizedBox(width: Space.xs + 2),
+        Flexible(child: Text(text, style: theme.tiny, softWrap: true)),
+      ],
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.lead = false,
+  });
+
+  final String label;
+  final String value;
+  final bool lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
+
+    final Widget labelText = Text(
+      label,
+      style: lead ? theme.bodyStrong.copyWith(fontSize: 15.5) : theme.body,
+      softWrap: true,
+    );
+    final Widget valueText = Text(
+      value,
+      style: lead
+          ? theme.metric.copyWith(fontSize: 22)
+          : theme.figure.copyWith(fontSize: 15),
+      textAlign: stacked ? TextAlign.start : TextAlign.end,
+      softWrap: true,
+    );
+    final Widget row = stacked
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              labelText,
+              const SizedBox(height: Space.xs),
+              valueText,
+            ],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(child: labelText),
+              const SizedBox(width: Space.md),
+              valueText,
+            ],
+          );
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: lead ? Space.sm : Space.xs),
+      child: row,
     );
   }
 }
@@ -273,9 +477,12 @@ class _BillLineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final String price =
-        '${formatQty(line.qty)} ${line.unit} × '
-        '${formatPaise(line.unitPricePaise)}';
+    final String unit = line.unit.trim();
+    final String qtyUnit = unit.isEmpty
+        ? formatQty(line.qty)
+        : '${formatQty(line.qty)} $unit';
+    final String price = '$qtyUnit × ${formatPaise(line.unitPricePaise)}';
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
@@ -285,23 +492,17 @@ class _BillLineRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
-                line.productName,
-                style: theme.bodyStrong,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(line.productName, style: theme.bodyStrong, softWrap: true),
               const SizedBox(height: 2),
-              Text(price, style: theme.tiny),
+              Text(price, style: theme.tiny, softWrap: true),
             ],
           );
           final Widget total = Text(
             formatPaise(line.totalPaise),
-            style: theme.figure,
-            maxLines: 1,
+            style: theme.figure.copyWith(fontSize: 15),
           );
 
-          if (constraints.maxWidth < 420) {
+          if (constraints.maxWidth < 420 || largeText) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -312,6 +513,7 @@ class _BillLineRow extends StatelessWidget {
             );
           }
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(child: name),
               const SizedBox(width: Space.md),
