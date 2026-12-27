@@ -176,7 +176,10 @@ void main() {
     expect(row, findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        RegExp('^Venish Sureliya sold Solstice Desk Lamp at Station Road, '),
+        RegExp(
+          '^Venish Sureliya sold Solstice Desk Lamp to Rohan Mehta at '
+          'Station Road, ',
+        ),
       ),
       findsOneWidget,
     );
@@ -216,10 +219,14 @@ void main() {
       findsNWidgets(2),
     );
 
-    expect(find.text('Sold item'), findsNWidgets(2));
+    expect(find.text('Sold item'), findsOneWidget);
+    expect(find.text('Sold item to Rohan Mehta'), findsOneWidget);
     expect(find.text('Cancelled sale'), findsOneWidget);
-    expect(find.text('Paid'), findsNWidgets(2));
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Partially paid'), findsOneWidget);
     expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.text('₹750 due'), findsOneWidget);
+    expect(find.text('Bill 301126001'), findsNWidgets(2));
     expect(find.text('1 Dec, 09:30'), findsOneWidget);
     expect(find.text('Station Road'), findsNWidgets(2));
     expect(

@@ -7,23 +7,39 @@ import '../../providers/sale_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../ui/app_pressable.dart';
+import 'quantity_edit_dialog.dart';
 
 /// The minus, live quantity and plus for one product in the shared sale.
 ///
-/// Used wherever a product is already in the basket — the product page and the
-/// home search results — so the same control appears in both places. The visual
-/// buttons are 40 px with a 48 px target around each, and no pointer tooltip.
+/// Used wherever a product is already in the basket — the product page, the
+/// home search results and the Cart lines — so the same control appears in
+/// every place. The visual buttons are 40 px with a 48 px target around each,
+/// and no pointer tooltip. Tapping the quantity opens a small dialog for an
+/// exact amount, including fractions such as 1.5 kg or 12.5 m.
 class SaleQuantityStepper extends ConsumerWidget {
   const SaleQuantityStepper({
     required this.product,
     required this.quantity,
     required this.canIncrement,
+    this.enabled = true,
     super.key,
   });
 
   final Product product;
   final double quantity;
   final bool canIncrement;
+  final bool enabled;
+
+  Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    final double? next = await showQuantityDialog(
+      context,
+      productName: product.name,
+      unit: product.unit,
+      initialQuantity: quantity,
+    );
+    if (next == null || !context.mounted) return;
+    ref.read(saleBasketProvider.notifier).setQuantity(product.id, next);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,25 +51,52 @@ class SaleQuantityStepper extends ConsumerWidget {
         _StepButton(
           label: 'Decrease quantity of ${product.name}',
           icon: LucideIcons.minus,
-          onPressed: () =>
-              ref.read(saleBasketProvider.notifier).decrement(product.id),
+          onPressed: enabled
+              ? () =>
+                    ref.read(saleBasketProvider.notifier).decrement(product.id)
+              : null,
         ),
         const SizedBox(width: Space.md),
-        Semantics(
+        AppPressable(
+          onTap: enabled ? () => _edit(context, ref) : () {},
+          enabled: enabled,
           label: '${formatQty(quantity)} in basket',
-          liveRegion: true,
           excludeSemantics: true,
-          child: Text(
-            formatQty(quantity),
-            style: theme.figure.copyWith(fontSize: 18),
-          ),
+          builder: (BuildContext context, PressableState state) {
+            final ShadColorScheme scheme = theme.colorScheme;
+            return AnimatedContainer(
+              duration: Motion.of(context, Motion.fast),
+              curve: Motion.standard,
+              constraints: const BoxConstraints(
+                minWidth: AppTheme.controlHeight,
+                minHeight: AppTheme.controlHeight,
+              ),
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: state.hovered
+                    ? scheme.accent
+                    : AppTheme.hidden(scheme.accent),
+                shape: AppTheme.squircle(
+                  radius: BorderRadius.circular(AppTheme.corner),
+                  color: state.focused
+                      ? scheme.ring
+                      : AppTheme.hidden(scheme.ring),
+                  width: 2,
+                ),
+              ),
+              child: Text(
+                formatQty(quantity),
+                style: theme.figure.copyWith(fontSize: 18),
+              ),
+            );
+          },
         ),
         const SizedBox(width: Space.md),
         _StepButton(
           label: 'Increase quantity of ${product.name}',
           icon: LucideIcons.plus,
           filled: true,
-          onPressed: canIncrement
+          onPressed: enabled && canIncrement
               ? () => ref.read(saleBasketProvider.notifier).increment(product)
               : null,
         ),
