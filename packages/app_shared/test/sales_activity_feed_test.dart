@@ -211,6 +211,72 @@ void main() {
     },
   );
 
+  testWidgets('credit rows show customer, status, bill number and due', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(700, 900));
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final SaleActivity pending = SaleActivity(
+      saleId: 'sale-0003',
+      at: DateTime(2026, 12, 28, 2, 15),
+      actorName: 'Asha Patel',
+      outletName: 'Main Road',
+      totalPaise: 150000,
+      items: 1,
+      productNames: const <String>['Solstice Desk Lamp'],
+      billNo: '281226001',
+      customerName: 'Ramesh Kumar',
+      paymentStatus: BillPaymentStatus.pending,
+      outstandingPaise: 150000,
+    );
+    final SaleActivity partial = SaleActivity(
+      saleId: 'sale-0004',
+      at: DateTime(2026, 12, 28, 2, 40),
+      actorName: 'Asha Patel',
+      outletName: 'Main Road',
+      totalPaise: 275000,
+      items: 2,
+      productNames: const <String>['Basalt 65% Keyboard'],
+      billNo: '281226002',
+      customerName: 'Ramesh Kumar',
+      paymentStatus: BillPaymentStatus.partiallyPaid,
+      outstandingPaise: 50000,
+    );
+    await tester.pumpWidget(
+      _feed(activities: <SaleActivity>[pending, partial]),
+    );
+    await tester.pumpAndSettle();
+
+    // The actor stays in the monogram and semantics only.
+    expect(find.text('Asha Patel'), findsNothing);
+    expect(find.text('Sold item to Ramesh Kumar'), findsNWidgets(2));
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Partially paid'), findsOneWidget);
+    expect(find.text('Bill 281226001'), findsOneWidget);
+    expect(find.text('Bill 281226002'), findsOneWidget);
+    expect(find.text('₹1,500 due'), findsOneWidget);
+    expect(find.text('₹500 due'), findsOneWidget);
+    expect(find.text('₹1,500'), findsOneWidget);
+    expect(find.text('₹2,750'), findsOneWidget);
+
+    expect(
+      find.bySemanticsLabel(
+        'Asha Patel sold Solstice Desk Lamp to Ramesh Kumar at Main Road, '
+        'Pending, 28 Dec, 02:15, ₹1,500, ₹1,500 due, bill 281226001, 1 item',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        'Asha Patel sold Basalt 65% Keyboard to Ramesh Kumar at Main Road, '
+        'Partially paid, 28 Dec, 02:40, ₹2,750, ₹500 due, bill 281226002, '
+        '2 items',
+      ),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
   testWidgets('tapping a row opens that sale', (WidgetTester tester) async {
     _size(tester, const Size(700, 800));
     SaleActivity? opened;

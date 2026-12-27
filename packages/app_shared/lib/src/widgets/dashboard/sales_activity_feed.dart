@@ -65,20 +65,31 @@ class _SaleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final ShadColorScheme scheme = theme.colorScheme;
-    final ({String title, String verb, String status}) copy =
-        switch (activity.kind) {
-          SaleActivityKind.sale => (
-            title: 'Sold item',
-            verb: 'sold',
-            status: 'Paid',
-          ),
-          SaleActivityKind.cancellation => (
-            title: 'Cancelled sale',
-            verb: 'cancelled the sale of',
-            status: 'Cancelled',
-          ),
-        };
-    final bool cancelled = activity.kind == SaleActivityKind.cancellation;
+    final bool cancelled =
+        activity.kind == SaleActivityKind.cancellation ||
+        activity.paymentStatus == BillPaymentStatus.cancelled;
+    final String status = cancelled
+        ? BillPaymentStatus.cancelled.label
+        : activity.paymentStatus.label;
+    final String? customerName = activity.customerName?.trim();
+    final String? customer = customerName == null || customerName.isEmpty
+        ? null
+        : customerName;
+    final String title = switch (activity.kind) {
+      SaleActivityKind.sale =>
+        customer == null ? 'Sold item' : 'Sold item to $customer',
+      SaleActivityKind.cancellation => 'Cancelled sale',
+    };
+    final String verb = switch (activity.kind) {
+      SaleActivityKind.sale => 'sold',
+      SaleActivityKind.cancellation => 'cancelled the sale of',
+    };
+    final bool hasBill =
+        activity.billNo != null && activity.billNo!.trim().isNotEmpty;
+    final String reference = billReference(activity.saleId, activity.billNo);
+    final String? due = !cancelled && activity.outstandingPaise > 0
+        ? '${formatPaise(activity.outstandingPaise)} due'
+        : null;
     final String when = DateFormat('d MMM, HH:mm').format(activity.at);
     final String items = activity.items > 0
         ? '${formatQty(activity.items)} '
@@ -91,10 +102,14 @@ class _SaleRow extends StatelessWidget {
     final bool otherSeller =
         cancelled && seller != null && seller != activity.actorName;
     final String label =
-        '${activity.actorName} ${copy.verb} $products at '
-        '${activity.outletName}, ${copy.status}, $when, '
+        '${activity.actorName} $verb $products'
+        '${customer != null && !cancelled ? ' to $customer' : ''}'
+        ' at ${activity.outletName}, $status, $when, '
         '${formatPaise(activity.totalPaise)}'
+        '${due != null ? ', $due' : ''}'
+        '${hasBill ? ', bill $reference' : ''}'
         '${items.isNotEmpty ? ', $items' : ''}'
+        '${customer != null && cancelled ? ', for $customer' : ''}'
         '${otherSeller ? ', sold by $seller' : ''}';
     final TextStyle amountStyle = theme.figure.copyWith(
       fontSize: 18,
@@ -127,7 +142,7 @@ class _SaleRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(copy.title, style: activityStyle),
+            Text(title, style: activityStyle),
             const SizedBox(height: Space.xxs),
             Text(activity.productSummary, style: productStyle, softWrap: true),
             const SizedBox(height: Space.xs),
@@ -135,10 +150,21 @@ class _SaleRow extends StatelessWidget {
               spacing: Space.sm,
               runSpacing: Space.xxs,
               children: <Widget>[
-                Text(copy.status, style: statusStyle),
+                Text(status, style: statusStyle),
                 Text(when, style: metaStyle),
                 Text(activity.outletName, style: metaStyle),
                 if (items.isNotEmpty) Text(items, style: metaStyle),
+                if (hasBill) Text('Bill $reference', style: metaStyle),
+                if (due != null)
+                  Text(
+                    due,
+                    style: theme.tiny.copyWith(
+                      color: theme.fg,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (customer != null && cancelled)
+                  Text('Customer $customer', style: metaStyle),
                 if (otherSeller) Text('sold by $seller', style: metaStyle),
               ],
             ),

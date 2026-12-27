@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
@@ -14,13 +15,16 @@ import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/product_search.dart';
+import '../widgets/sales/checkout_payment_section.dart';
+import '../widgets/sales/customer_picker.dart';
 import '../widgets/sales/sale_quantity_stepper.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
-import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/page_scaffold.dart';
+import '../widgets/ui/sale_confetti.dart';
+import '../widgets/ui/wrapping_button.dart';
 
 /// The single sell-and-checkout page: product search, the outlet, the basket
 /// and Record sale.
@@ -44,6 +48,15 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   /// picker can offer the way to add it instead of only complaining.
   String? _unknown;
 
+  /// Checkout choices stay on this screen until the server accepts the sale.
+  CheckoutMode _mode = CheckoutMode.paid;
+  CheckoutMethod _method = CheckoutMethod.cash;
+  CheckoutMethod _receivedMethod = CheckoutMethod.cash;
+  Customer? _customer;
+  final TextEditingController _received = TextEditingController();
+  bool _showCustomerError = false;
+  String? _clientRequestId;
+
   /// Camera and gun both feed this one stream, so the till reads a barcode the
   /// same way whichever device produced it.
   StreamSubscription<ScanEvent>? _scans;
@@ -53,6 +66,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   /// the catalogue has arrived.
   late final ProviderSubscription<List<SaleScanIntent>> _pendingScans;
   late final ProviderSubscription<AsyncValue<List<Product>>> _catalogue;
+  late final ProviderSubscription<List<SaleBasketLine>> _basket;
 
   @override
   void initState() {
@@ -68,6 +82,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     ) {
       if (next.hasValue) _drainPendingScans();
     });
+    _basket = ref.listenManual<List<SaleBasketLine>>(
+      saleBasketProvider,
+      (_, _) => _clientRequestId = null,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _drainPendingScans());
   }
 
@@ -75,8 +93,31 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   void dispose() {
     _pendingScans.close();
     _catalogue.close();
+    _basket.close();
     _scans?.cancel();
+    _received.dispose();
     super.dispose();
+  }
+
+  /// A fresh id for one checkout attempt, so a retried tap after a lost
+  /// response returns the same sale instead of ringing it twice.
+  String _newRequestId() {
+    final int time = DateTime.now().microsecondsSinceEpoch;
+    final int random = math.Random().nextInt(1 << 32);
+    String hex(int value, int width) =>
+        value.toRadixString(16).padLeft(width, '0').substring(0, width);
+    return '${hex(time & 0xffffffff, 8)}-'
+        '${hex((time >> 32) & 0xffff, 4)}-'
+        '4${hex((random >> 20) & 0xfff, 3)}-'
+        'a${hex((random >> 8) & 0xfff, 3)}-'
+        '${hex(random & 0xffffffff, 8)}${hex((time >> 16) & 0xffff, 4)}';
+  }
+
+  void _setCheckout(VoidCallback update) {
+    setState(() {
+      update();
+      _clientRequestId = null;
+    });
   }
 
   /// The picked outlet, or the first open one so the till is never blocked by
@@ -182,6 +223,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   /// Puts one scanned code through the catalogue: matches add or increment a
   /// basket line, misses stay visible with the way to add the product.
   void _routeScan(String value, List<Product> all) {
+    // A bill barcode belongs to the receipt flow (the shell opens that bill),
+    // not to the product basket: never treat it as an unknown product.
+    if (parseSaleScanToken(value) != null) return;
     for (final Product product in all) {
       if (!product.active) continue;
       if (normaliseBarcode(product.barcode ?? '') != value) continue;
@@ -196,7 +240,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     );
   }
 
-  Future<void> _record(Outlet outlet) async {
+  Future<void> _record(Outlet outlet, Customer? customer) async {
     if (_busy) return;
 
     final List<SaleBasketLine> lines = ref.read(saleBasketProvider);
@@ -212,6 +256,36 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       0,
       (int sum, SaleBasketLine line) => sum + line.totalPaise,
     );
+
+    final CheckoutMode mode = _mode;
+    final CheckoutMethod method = _method;
+    int deposit = 0;
+    if (mode == CheckoutMode.udhaar) {
+      if (customer == null) {
+        setState(() => _showCustomerError = true);
+        _toast(
+          'Choose a customer',
+          'Pick or add a customer for a udhaar sale.',
+          tone: AppToastTone.error,
+        );
+        return;
+      }
+      final ReceivedAmount received = parseReceivedAmount(
+        _received.text,
+        total,
+      );
+      if (received.error != null) {
+        _toast(
+          'Check the amount received',
+          received.error!,
+          tone: AppToastTone.error,
+        );
+        return;
+      }
+      deposit = received.paise;
+    }
+
+    final String requestId = _clientRequestId ??= _newRequestId();
 
     setState(() => _busy = true);
     final String saleId;
@@ -232,7 +306,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   ),
                 )
                 .toList(),
-            paymentMethod: null,
+            paymentMethod: mode == CheckoutMode.udhaar
+                ? 'credit'
+                : method.value,
+            customerId: mode == CheckoutMode.udhaar ? customer!.id : null,
+            customerName: mode == CheckoutMode.udhaar ? customer!.name : null,
+            amountPaidPaise: mode == CheckoutMode.udhaar ? deposit : null,
+            clientRequestId: requestId,
           );
     } on Object catch (error) {
       if (mounted) {
@@ -248,13 +328,30 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
     ref.read(saleBasketProvider.notifier).clear();
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _clientRequestId = null;
+    });
     refreshBusiness(ref);
-    _toast(
-      'Sale recorded',
-      '${formatPaise(total)} at ${outlet.name}.',
-      tone: AppToastTone.success,
-    );
+
+    if (mode == CheckoutMode.udhaar) {
+      final String due = deposit > 0
+          ? '${formatPaise(deposit)} received, '
+                '${formatPaise(total - deposit)} due from ${customer!.name} '
+                'at ${outlet.name}.'
+          : '${formatPaise(total)} due from ${customer!.name} at '
+                '${outlet.name}.';
+      _toast('Udhaar recorded', due, tone: AppToastTone.success);
+    } else {
+      _toast(
+        'Sale recorded',
+        '${formatPaise(total)} at ${outlet.name}.',
+        tone: AppToastTone.success,
+      );
+      if (method == CheckoutMethod.cash) {
+        unawaited(showSaleConfetti(context));
+      }
+    }
     // The bill is the next thing the counter needs: open it directly so the
     // receipt PDF is one tap away, with Back returning to the cart.
     context.go(AppPath.bill(saleId), extra: AppPath.cart);
@@ -264,12 +361,38 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   Widget build(BuildContext context) {
     final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
     final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
+    final AsyncValue<List<Customer>> customers = ref.watch(customersProvider);
     final List<SaleBasketLine> basketLines = ref.watch(saleBasketProvider);
     final String? selectedOutletId = ref.watch(selectedSaleOutletProvider);
     final int totalPaise = basketLines.fold<int>(
       0,
       (int sum, SaleBasketLine line) => sum + line.totalPaise,
     );
+    Customer? selectedCustomer = _customer;
+    final List<Customer> knownCustomers = customers.value ?? const <Customer>[];
+    if (selectedCustomer != null) {
+      for (final Customer customer in knownCustomers) {
+        if (customer.id == selectedCustomer!.id) {
+          selectedCustomer = customer;
+          break;
+        }
+      }
+    }
+    final ReceivedAmount received = parseReceivedAmount(
+      _received.text,
+      totalPaise,
+    );
+    final bool partialDeposit =
+        _mode == CheckoutMode.udhaar &&
+        received.error == null &&
+        received.paise > 0 &&
+        received.paise < totalPaise;
+    final String recordLabel = _mode == CheckoutMode.udhaar
+        ? partialDeposit
+              ? 'Record sale · '
+                    '${formatPaise(totalPaise - received.paise)} udhaar'
+              : 'Record udhaar'
+        : 'Record sale';
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
@@ -318,6 +441,43 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     in stock.value ?? const <StockLevel>[])
                   if (level.outletId == chosen.id) level.productId: level.qty,
               };
+              final Customer? activeCustomer = selectedCustomer;
+              final Widget payment = CheckoutPaymentSection(
+                totalPaise: totalPaise,
+                mode: _mode,
+                onModeChanged: (CheckoutMode mode) => _setCheckout(() {
+                  _mode = mode;
+                  _showCustomerError = false;
+                }),
+                method: _method,
+                onMethodChanged: (CheckoutMethod method) =>
+                    _setCheckout(() => _method = method),
+                customerPicker: CustomerPicker(
+                  businessId: chosen.businessId,
+                  selected: activeCustomer,
+                  enabled: !_busy,
+                  onChanged: (Customer? customer) => _setCheckout(() {
+                    _customer = customer;
+                    _showCustomerError = false;
+                  }),
+                ),
+                customerError:
+                    _mode == CheckoutMode.udhaar &&
+                        _showCustomerError &&
+                        activeCustomer == null
+                    ? 'Choose a customer for udhaar.'
+                    : null,
+                receivedController: _received,
+                onReceivedChanged: (_) => _setCheckout(() {}),
+                receivedError: _mode == CheckoutMode.udhaar
+                    ? received.error
+                    : null,
+                depositPaise: _mode == CheckoutMode.udhaar ? received.paise : 0,
+                receivedMethod: _receivedMethod,
+                onReceivedMethodChanged: (CheckoutMethod method) =>
+                    _setCheckout(() => _receivedMethod = method),
+                enabled: !_busy,
+              );
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,10 +499,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     busy: _busy,
                     onHand: onHand,
                     shelfKnown: shelfKnown,
+                    payment: payment,
+                    recordLabel: recordLabel,
+                    onClear: () =>
+                        ref.read(saleBasketProvider.notifier).clear(),
                     onRemove: (SaleBasketLine line) => ref
                         .read(saleBasketProvider.notifier)
                         .remove(line.product.id),
-                    onRecord: () => _record(chosen),
+                    onRecord: () => _record(chosen, activeCustomer),
                   ),
                 ],
               );
@@ -419,6 +583,9 @@ class _Basket extends StatelessWidget {
     required this.busy,
     required this.onHand,
     required this.shelfKnown,
+    required this.payment,
+    required this.recordLabel,
+    required this.onClear,
     required this.onRemove,
     required this.onRecord,
   });
@@ -434,6 +601,9 @@ class _Basket extends StatelessWidget {
   /// basket says nothing and the database is the guard.
   final bool shelfKnown;
 
+  final Widget payment;
+  final String recordLabel;
+  final VoidCallback onClear;
   final ValueChanged<SaleBasketLine> onRemove;
   final VoidCallback onRecord;
 
@@ -449,19 +619,45 @@ class _Basket extends StatelessWidget {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool oversold = lines.any(_over);
     final bool canRecord = !busy && totalPaise > 0 && !oversold;
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final String count = lines.length == 1 ? '1 item' : '${lines.length} items';
+    final Widget clear = WrappingButton(
+      label: 'Clear sale',
+      variant: AppButtonVariant.ghost,
+      enabled: !busy,
+      onPressed: onClear,
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+    );
+    final Widget heading = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Flexible(child: Text('Basket', style: theme.eyebrow)),
+        const SizedBox(width: Space.sm),
+        Text(count, style: theme.tiny),
+      ],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(child: Text('Basket', style: theme.eyebrow)),
-            Text(
-              lines.length == 1 ? '1 item' : '${lines.length} items',
-              style: theme.tiny,
-            ),
-          ],
-        ),
+        if (lines.isEmpty)
+          heading
+        else if (largeText)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              heading,
+              const SizedBox(height: Space.xs),
+              clear,
+            ],
+          )
+        else
+          Row(
+            children: <Widget>[
+              Expanded(child: heading),
+              clear,
+            ],
+          ),
         const SizedBox(height: Space.sm),
         if (lines.isEmpty)
           const EmptyState(
@@ -495,15 +691,19 @@ class _Basket extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.lg),
-          ShadButton(
-            height: 48,
-            // A line the shelf cannot fill is not a sale to offer. The line
-            // itself says which one and by how much, and `enabled` is what
-            // dims the button and tells a screen reader it is unavailable -
-            // `onPressed: null` alone leaves it looking ready.
-            enabled: canRecord,
-            onPressed: canRecord ? onRecord : null,
-            child: ButtonLabel(busy ? 'Recording…' : 'Record sale'),
+          payment,
+          const SizedBox(height: Space.lg),
+          SizedBox(
+            width: double.infinity,
+            child: WrappingButton(
+              // A line the shelf cannot fill is not a sale to offer. The line
+              // itself says which one and by how much, and `enabled` is what
+              // dims the button and tells a screen reader it is unavailable -
+              // `onPressed: null` alone leaves it looking ready.
+              label: busy ? 'Recording…' : recordLabel,
+              enabled: canRecord,
+              onPressed: onRecord,
+            ),
           ),
         ],
       ],
@@ -568,6 +768,7 @@ class _BasketLine extends StatelessWidget {
       product: line.product,
       quantity: line.quantity,
       canIncrement: canIncrement,
+      enabled: !busy,
     );
 
     return Padding(

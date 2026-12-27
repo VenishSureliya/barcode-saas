@@ -234,7 +234,15 @@ class SaleBasket extends Notifier<List<SaleBasketLine>> {
   void setQuantity(String productId, double quantity) {
     final int index = _indexOf(productId);
     if (index < 0) return;
-    _replace(index, quantity < 0 ? 0 : quantity);
+    if (!quantity.isFinite || quantity <= 0) {
+      remove(productId);
+      return;
+    }
+    if (!quantityAllowsFraction(state[index].product.unit) &&
+        quantity != quantity.roundToDouble()) {
+      return;
+    }
+    _replace(index, quantity);
   }
 
   void remove(String productId) {
@@ -254,6 +262,31 @@ class SaleBasket extends Notifier<List<SaleBasketLine>> {
     );
     _commit(next);
   }
+}
+
+/// Whether [unit] can be sold in fractions.
+///
+/// Weight, length and volume units (kg, g, l, ml, m) accept decimals such as
+/// 1.5 kg or 12.5 m. Counted units (pc, box, dozen, pair) stay whole.
+bool quantityAllowsFraction(String unit) {
+  final String value = unit.trim().toLowerCase();
+  const Set<String> whole = <String>{
+    'pc',
+    'pcs',
+    'piece',
+    'pieces',
+    'unit',
+    'units',
+    'box',
+    'boxes',
+    'pack',
+    'packs',
+    'dozen',
+    'dozens',
+    'pair',
+    'pairs',
+  };
+  return !whole.contains(value);
 }
 
 final NotifierProvider<SaleBasket, List<SaleBasketLine>> saleBasketProvider =
