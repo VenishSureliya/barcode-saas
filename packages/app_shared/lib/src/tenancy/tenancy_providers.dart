@@ -505,6 +505,84 @@ final billProvider = FutureProvider.family<Bill, String>((
   return ref.watch(tenancyRepositoryProvider).bill(saleId);
 });
 
+// --- finance: customers, payables and expenses -------------------------------
+//
+// All of these are scoped to [businessIdProvider] and cleared by
+// [refreshBusiness]. Writes (recording a credit sale, taking a customer
+// payment, recording a purchase or payment, creating or deciding an expense)
+// should call `refreshBusiness(ref)` after they succeed.
+
+/// Every customer with what they still owe.
+final FutureProvider<List<Customer>> customersProvider =
+    FutureProvider<List<Customer>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <Customer>[];
+      return ref.watch(tenancyRepositoryProvider).customers(businessId);
+    });
+
+/// One customer's bills, keyed by customer id.
+final customerBillsProvider = FutureProvider.family<List<CustomerBill>, String>(
+  (Ref ref, String customerId) async {
+    if (ref.watch(businessIdProvider) == null) {
+      return const <CustomerBill>[];
+    }
+    return ref.watch(tenancyRepositoryProvider).customerBills(customerId);
+  },
+);
+
+/// Total money customers still owe the business.
+final Provider<int> outstandingReceivablesProvider = Provider<int>((Ref ref) {
+  final List<Customer> customers =
+      ref.watch(customersProvider).value ?? const <Customer>[];
+  return customers.fold<int>(
+    0,
+    (int sum, Customer customer) => sum + customer.outstandingPaise,
+  );
+});
+
+/// Every supplier with the balance due to them, named to match the view.
+final FutureProvider<List<SupplierBalance>> supplierBalancesProvider =
+    FutureProvider<List<SupplierBalance>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <SupplierBalance>[];
+      return ref.watch(tenancyRepositoryProvider).suppliers(businessId);
+    });
+
+/// Purchase invoices with the balance still due, newest first.
+final FutureProvider<List<PurchaseBalance>> purchaseBalancesProvider =
+    FutureProvider<List<PurchaseBalance>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <PurchaseBalance>[];
+      return ref.watch(tenancyRepositoryProvider).purchaseBalances(businessId);
+    });
+
+/// Total money the business still owes suppliers.
+final Provider<int> payablesTotalProvider = Provider<int>((Ref ref) {
+  final List<SupplierBalance> suppliers =
+      ref.watch(supplierBalancesProvider).value ?? const <SupplierBalance>[];
+  return suppliers.fold<int>(
+    0,
+    (int sum, SupplierBalance supplier) => sum + supplier.outstandingPaise,
+  );
+});
+
+/// Expenses in the business, newest first.
+final FutureProvider<List<Expense>> expensesProvider =
+    FutureProvider<List<Expense>>((Ref ref) async {
+      final String? businessId = ref.watch(businessIdProvider);
+      if (businessId == null) return const <Expense>[];
+      return ref.watch(tenancyRepositoryProvider).expenses(businessId);
+    });
+
+/// How many expenses are waiting for an owner's decision.
+final Provider<int> pendingExpensesProvider = Provider<int>((Ref ref) {
+  final List<Expense> expenses =
+      ref.watch(expensesProvider).value ?? const <Expense>[];
+  return expenses
+      .where((Expense expense) => expense.status == ExpenseStatus.pending)
+      .length;
+});
+
 // --- developer ---------------------------------------------------------------
 
 final FutureProvider<bool> amIPlatformAdminProvider = FutureProvider<bool>((
@@ -555,6 +633,12 @@ void refreshBusiness(WidgetRef ref) {
   ref.invalidate(priceChangesProvider);
   ref.invalidate(mySalesProvider);
   ref.invalidate(billHistoryProvider);
+  ref.invalidate(billProvider);
+  ref.invalidate(customersProvider);
+  ref.invalidate(customerBillsProvider);
+  ref.invalidate(supplierBalancesProvider);
+  ref.invalidate(purchaseBalancesProvider);
+  ref.invalidate(expensesProvider);
 }
 
 /// One read a page shows. Re-run after a pull-to-refresh so the loader stays

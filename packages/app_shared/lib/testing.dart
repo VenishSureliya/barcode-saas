@@ -316,11 +316,13 @@ final List<StockLedgerEntry> demoLedger = <StockLedgerEntry>[
 final Map<String, Bill> demoBills = <String, Bill>{
   'sale-0001': Bill(
     id: 'sale-0001',
+    billNo: '011226001',
     outletId: demoOutletId,
     outletName: 'Main Road',
     soldAt: _now.subtract(const Duration(hours: 2)),
     totalPaise: 1300000,
     paymentMethod: 'Cash',
+    paymentStatus: BillPaymentStatus.paid,
     lines: const <BillLine>[
       BillLine(
         productName: 'Basalt 65% Keyboard',
@@ -333,11 +335,15 @@ final Map<String, Bill> demoBills = <String, Bill>{
   ),
   'sale-0002': Bill(
     id: 'sale-0002',
+    billNo: '301126001',
     outletId: demoSecondOutletId,
     outletName: 'Station Road',
     soldAt: _now.subtract(const Duration(days: 1)),
     totalPaise: 275000,
     paymentMethod: 'UPI',
+    customerName: 'Rohan Mehta',
+    paymentStatus: BillPaymentStatus.partiallyPaid,
+    outstandingPaise: 75000,
     lines: const <BillLine>[
       BillLine(
         productName: 'Solstice Desk Lamp',
@@ -353,19 +359,156 @@ final Map<String, Bill> demoBills = <String, Bill>{
 final List<BillSummary> demoBillHistory = <BillSummary>[
   BillSummary(
     id: 'sale-0001',
+    billNo: '011226001',
     outletName: 'Main Road',
     soldAt: demoBills['sale-0001']!.soldAt,
     totalPaise: 1300000,
     items: 2,
     paymentMethod: 'Cash',
+    paymentStatus: BillPaymentStatus.paid,
   ),
   BillSummary(
     id: 'sale-0002',
+    billNo: '301126001',
     outletName: 'Station Road',
     soldAt: demoBills['sale-0002']!.soldAt,
     totalPaise: 275000,
     items: 2,
     paymentMethod: 'UPI',
+    customerName: 'Rohan Mehta',
+    paymentStatus: BillPaymentStatus.partiallyPaid,
+    outstandingPaise: 75000,
+  ),
+];
+
+/// Customers for the preview: one carrying a part-paid bill, one settled.
+final List<Customer> demoCustomers = <Customer>[
+  Customer(
+    id: 'c-0001',
+    businessId: demoBusinessId,
+    name: 'Rohan Mehta',
+    phone: '9876543210',
+    active: true,
+    outstandingPaise: 75000,
+    openBillCount: 1,
+    oldestDueAt: demoBills['sale-0002']!.soldAt,
+  ),
+  const Customer(
+    id: 'c-0002',
+    businessId: demoBusinessId,
+    name: 'Priya Shah',
+    phone: '9822011223',
+    active: true,
+  ),
+];
+
+/// Suppliers for the preview, matching [demoPurchaseBalances].
+final List<SupplierBalance> demoSuppliers = <SupplierBalance>[
+  SupplierBalance(
+    id: 'sup-0001',
+    businessId: demoBusinessId,
+    name: 'Meridian Wholesale',
+    phone: '9820011223',
+    active: true,
+    billedPaise: 400000,
+    paidPaise: 150000,
+    outstandingPaise: 250000,
+    billCount: 1,
+    oldestOpenAt: DateTime(2026, 11, 25, 11),
+    lastBillAt: DateTime(2026, 11, 25, 11),
+  ),
+  SupplierBalance(
+    id: 'sup-0002',
+    businessId: demoBusinessId,
+    name: 'Kesar Distributors',
+    phone: '9833044556',
+    active: true,
+    billedPaise: 120000,
+    paidPaise: 120000,
+    outstandingPaise: 0,
+    billCount: 0,
+    lastBillAt: DateTime(2026, 11, 18, 15),
+  ),
+];
+
+/// Two purchases: one part-paid with a balance, one settled.
+final List<PurchaseBalance> demoPurchaseBalances = <PurchaseBalance>[
+  PurchaseBalance(
+    id: 'pur-0001',
+    businessId: demoBusinessId,
+    supplierId: 'sup-0001',
+    supplierName: 'Meridian Wholesale',
+    invoiceNo: 'MW-2041',
+    purchasedAt: DateTime(2026, 11, 25, 11),
+    dueDate: DateTime(2026, 12, 10),
+    totalPaise: 400000,
+    paidPaise: 150000,
+    balancePaise: 250000,
+    status: 'partially_paid',
+  ),
+  PurchaseBalance(
+    id: 'pur-0002',
+    businessId: demoBusinessId,
+    supplierId: 'sup-0002',
+    supplierName: 'Kesar Distributors',
+    invoiceNo: 'KD-1180',
+    purchasedAt: DateTime(2026, 11, 18, 15),
+    totalPaise: 120000,
+    paidPaise: 120000,
+    balancePaise: 0,
+    status: 'paid',
+  ),
+];
+
+/// Expenses for the preview: one waiting for an owner, one approved, one
+/// rejected so every decision state can be laid out.
+final List<Expense> demoExpenses = <Expense>[
+  Expense(
+    id: 'exp-0001',
+    businessId: demoBusinessId,
+    outletId: demoOutletId,
+    outletName: 'Main Road',
+    category: 'Utilities',
+    payee: 'City Power',
+    note: 'December shop electricity',
+    amountPaise: 185000,
+    paidFrom: 'cash',
+    status: ExpenseStatus.pending,
+    incurredOn: DateTime(2026, 11, 29),
+    createdAt: DateTime(2026, 11, 29, 18, 30),
+    createdByName: 'Asha Patel',
+  ),
+  Expense(
+    id: 'exp-0002',
+    businessId: demoBusinessId,
+    outletId: demoSecondOutletId,
+    outletName: 'Station Road',
+    category: 'Repairs',
+    payee: 'QuickFix',
+    note: 'Counter shutter repair',
+    amountPaise: 65000,
+    paidFrom: 'cash',
+    status: ExpenseStatus.approved,
+    incurredOn: DateTime(2026, 11, 27),
+    createdAt: DateTime(2026, 11, 27, 12, 10),
+    createdByName: 'Venish Sureliya',
+    decisionNote: 'Approved for reimbursement',
+    decidedAt: DateTime(2026, 11, 27, 17),
+  ),
+  Expense(
+    id: 'exp-0003',
+    businessId: demoBusinessId,
+    category: 'Transport',
+    payee: 'Local tempo',
+    note: 'Late delivery run',
+    amountPaise: 32000,
+    paidFrom: 'cash',
+    status: ExpenseStatus.rejected,
+    incurredOn: DateTime(2026, 11, 26),
+    createdAt: DateTime(2026, 11, 26, 9, 5),
+    createdByName: 'Asha Patel',
+    decisionNote: 'Not a business expense',
+    decidedAt: DateTime(2026, 11, 26, 10),
   ),
 ];
 
@@ -491,6 +634,9 @@ final DashboardData demoDashboard = DashboardData(
       items: 2,
       productNames: const <String>['Solstice Desk Lamp'],
       kind: SaleActivityKind.cancellation,
+      billNo: '301126001',
+      customerName: 'Rohan Mehta',
+      paymentStatus: BillPaymentStatus.cancelled,
     ),
     SaleActivity(
       saleId: 'sale-0001',
@@ -500,6 +646,8 @@ final DashboardData demoDashboard = DashboardData(
       totalPaise: 1300000,
       items: 2,
       productNames: const <String>['Basalt 65% Keyboard'],
+      billNo: '011226001',
+      paymentStatus: BillPaymentStatus.paid,
     ),
     SaleActivity(
       saleId: 'sale-0002',
@@ -509,6 +657,10 @@ final DashboardData demoDashboard = DashboardData(
       totalPaise: 275000,
       items: 2,
       productNames: const <String>['Solstice Desk Lamp'],
+      billNo: '301126001',
+      customerName: 'Rohan Mehta',
+      paymentStatus: BillPaymentStatus.partiallyPaid,
+      outstandingPaise: 75000,
     ),
   ],
 );
@@ -565,6 +717,10 @@ Widget signedInApp(
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
   List<Map<String, dynamic>>? mySales,
+  List<Customer>? customers,
+  List<SupplierBalance>? suppliers,
+  List<PurchaseBalance>? purchases,
+  List<Expense>? expenses,
   UpdateStatus? updateStatus,
 }) => _signedInScope(
   home,
@@ -588,6 +744,10 @@ Widget signedInApp(
   priceChanges: priceChanges,
   outletSnapshots: outletSnapshots,
   mySales: mySales,
+  customers: customers,
+  suppliers: suppliers,
+  purchases: purchases,
+  expenses: expenses,
   updateStatus: updateStatus,
 );
 
@@ -618,6 +778,10 @@ Widget routedApp(
   List<OutletMovement>? movements,
   List<PriceChange>? priceChanges,
   List<Map<String, dynamic>>? mySales,
+  List<Customer>? customers,
+  List<SupplierBalance>? suppliers,
+  List<PurchaseBalance>? purchases,
+  List<Expense>? expenses,
 }) => _signedInScope(
   ShadApp.router(
     theme: AppTheme.light(),
@@ -645,6 +809,10 @@ Widget routedApp(
   movements: movements,
   priceChanges: priceChanges,
   mySales: mySales,
+  customers: customers,
+  suppliers: suppliers,
+  purchases: purchases,
+  expenses: expenses,
 );
 
 Widget _signedInScope(
@@ -669,6 +837,10 @@ Widget _signedInScope(
   List<PriceChange>? priceChanges,
   List<OutletSnapshot>? outletSnapshots,
   List<Map<String, dynamic>>? mySales,
+  List<Customer>? customers,
+  List<SupplierBalance>? suppliers,
+  List<PurchaseBalance>? purchases,
+  List<Expense>? expenses,
   UpdateStatus? updateStatus,
 }) => ProviderScope(
   overrides: [
@@ -707,6 +879,10 @@ Widget _signedInScope(
       store: store,
       outletSnapshots: outletSnapshots,
       mySales: mySales,
+      customers: customers,
+      suppliers: suppliers,
+      purchases: purchases,
+      expenses: expenses,
     ),
     billHistoryProvider.overrideWith(
       (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
@@ -809,6 +985,10 @@ List<Override> _emptyReads({
   DemoStore? store,
   List<OutletSnapshot>? outletSnapshots,
   List<Map<String, dynamic>>? mySales,
+  List<Customer>? customers,
+  List<SupplierBalance>? suppliers,
+  List<PurchaseBalance>? purchases,
+  List<Expense>? expenses,
 }) => [
   myJoinRequestsProvider.overrideWith((Ref ref) async => const <JoinRequest>[]),
   outletsProvider.overrideWith(
@@ -859,6 +1039,24 @@ List<Override> _emptyReads({
   mySalesProvider.overrideWith(
     (Ref ref) async => mySales ?? const <Map<String, dynamic>>[],
   ),
+  customersProvider.overrideWith(
+    (Ref ref) async => store?.customerList ?? customers ?? const <Customer>[],
+  ),
+  customerBillsProvider.overrideWith(
+    (Ref ref, String customerId) async =>
+        store?.customerBillList(customerId) ?? const <CustomerBill>[],
+  ),
+  supplierBalancesProvider.overrideWith(
+    (Ref ref) async =>
+        store?.supplierBalanceList ?? suppliers ?? const <SupplierBalance>[],
+  ),
+  purchaseBalancesProvider.overrideWith(
+    (Ref ref) async =>
+        store?.purchaseBalanceList ?? purchases ?? const <PurchaseBalance>[],
+  ),
+  expensesProvider.overrideWith(
+    (Ref ref) async => store?.expenseList ?? expenses ?? const <Expense>[],
+  ),
   developerDirectoryProvider.overrideWith(
     (Ref ref) async => const <BusinessDirectoryEntry>[],
   ),
@@ -881,10 +1079,16 @@ class DemoStore extends TenancyRepository {
   DemoStore({
     List<JoinRequest> joins = const <JoinRequest>[],
     List<ChangeRequest> changes = const <ChangeRequest>[],
-  }) : super.memory() {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       super.memory() {
     _joins.addAll(joins);
     _changes.addAll(changes);
   }
+
+  /// The preview's time source. Tests can move it to prove a new day resets
+  /// the bill sequence.
+  final DateTime Function() _clock;
 
   final List<Product> _catalogue = <Product>[...demoProducts];
   final List<Outlet> _outlets = <Outlet>[...demoOutlets];
@@ -899,6 +1103,33 @@ class DemoStore extends TenancyRepository {
   final List<PriceChange> _priceChanges = <PriceChange>[...demoPriceChanges];
   final Map<String, DateTime> _lastSold = <String, DateTime>{...demoLastSold};
   final Set<String> _stocked = <String>{...demoStockedProductIds};
+  final List<Customer> _customers = <Customer>[...demoCustomers];
+  final Map<String, String?> _saleCustomerIds = <String, String?>{
+    'sale-0002': 'c-0001',
+  };
+  final List<_SupplierInfo> _suppliers = <_SupplierInfo>[
+    for (final SupplierBalance supplier in demoSuppliers)
+      _SupplierInfo(
+        id: supplier.id,
+        businessId: supplier.businessId,
+        name: supplier.name,
+        phone: supplier.phone,
+        active: supplier.active,
+      ),
+  ];
+  final List<PurchaseBalance> _purchases = <PurchaseBalance>[
+    ...demoPurchaseBalances,
+  ];
+  final Map<String, List<PurchaseLineDraft>> _purchaseLines =
+      <String, List<PurchaseLineDraft>>{};
+  final List<_SupplierPaymentRecord> _supplierPayments =
+      <_SupplierPaymentRecord>[];
+  final List<Expense> _expenses = <Expense>[...demoExpenses];
+  final Map<String, String> _saleRequests = <String, String>{};
+  final Map<String, String> _customerPaymentRequests = <String, String>{};
+  final Map<String, String> _purchaseRequests = <String, String>{};
+  final Map<String, String> _supplierPaymentRequests = <String, String>{};
+  final Map<String, String> _expenseRequests = <String, String>{};
   int _next = 1;
 
   // --- what the preview's provider overrides read ---------------------------
@@ -942,8 +1173,139 @@ class DemoStore extends TenancyRepository {
         ),
         paymentMethod: bill.paymentMethod,
         cancelledAt: bill.cancelledAt,
+        billNo: bill.billNo,
+        customerName: bill.customerName,
+        paymentStatus: bill.cancelled
+            ? BillPaymentStatus.cancelled
+            : bill.paymentStatus,
+        outstandingPaise: bill.cancelled ? 0 : bill.outstandingPaise,
       ),
   ]..sort((BillSummary a, BillSummary b) => b.soldAt.compareTo(a.soldAt));
+
+  List<Customer> get customerList => _customersFor(demoBusinessId);
+
+  List<Customer> _customersFor(String businessId) {
+    final List<Customer> result = <Customer>[];
+    for (final Customer customer in _customers) {
+      if (customer.businessId != businessId) continue;
+      final List<Bill> open =
+          _bills.values
+              .where(
+                (Bill bill) =>
+                    !bill.cancelled &&
+                    _saleCustomerIds[bill.id] == customer.id &&
+                    bill.outstandingPaise > 0,
+              )
+              .toList()
+            ..sort(
+              (Bill a, Bill b) => a.soldAt.compareTo(b.soldAt) != 0
+                  ? a.soldAt.compareTo(b.soldAt)
+                  : a.id.compareTo(b.id),
+            );
+      result.add(
+        Customer(
+          id: customer.id,
+          businessId: customer.businessId,
+          name: customer.name,
+          phone: customer.phone,
+          active: customer.active,
+          outstandingPaise: open.fold<int>(
+            0,
+            (int sum, Bill bill) => sum + bill.outstandingPaise,
+          ),
+          openBillCount: open.length,
+          oldestDueAt: open.isEmpty ? null : open.first.soldAt,
+        ),
+      );
+    }
+    result.sort((Customer a, Customer b) => a.name.compareTo(b.name));
+    return result;
+  }
+
+  List<CustomerBill> customerBillList(String customerId) {
+    return <CustomerBill>[
+      for (final Bill bill in _bills.values)
+        if (_saleCustomerIds[bill.id] == customerId)
+          CustomerBill(
+            saleId: bill.id,
+            billNo: bill.billNo ?? '',
+            soldAt: bill.soldAt,
+            outletName: bill.outletName,
+            totalPaise: bill.totalPaise,
+            paidPaise: bill.cancelled ? 0 : bill.paidPaise,
+            outstandingPaise: bill.cancelled ? 0 : bill.outstandingPaise,
+            paymentStatus: bill.cancelled
+                ? BillPaymentStatus.cancelled
+                : bill.paymentStatus,
+          ),
+    ]..sort((CustomerBill a, CustomerBill b) => b.soldAt.compareTo(a.soldAt));
+  }
+
+  List<SupplierBalance> get supplierBalanceList {
+    final List<SupplierBalance> result = <SupplierBalance>[];
+    for (final _SupplierInfo supplier in _suppliers) {
+      int billed = 0;
+      int paid = 0;
+      final List<PurchaseBalance> active = _purchases
+          .where(
+            (PurchaseBalance purchase) =>
+                purchase.supplierId == supplier.id &&
+                purchase.businessId == supplier.businessId &&
+                !purchase.isVoided,
+          )
+          .toList();
+      DateTime? lastBill;
+      DateTime? oldestOpen;
+      int openBills = 0;
+      for (final PurchaseBalance purchase in active) {
+        billed += purchase.totalPaise;
+        paid += purchase.paidPaise;
+        if (lastBill == null || purchase.purchasedAt.isAfter(lastBill)) {
+          lastBill = purchase.purchasedAt;
+        }
+        if (purchase.balancePaise > 0) {
+          openBills++;
+          if (oldestOpen == null || purchase.purchasedAt.isBefore(oldestOpen)) {
+            oldestOpen = purchase.purchasedAt;
+          }
+        }
+      }
+      result.add(
+        SupplierBalance(
+          id: supplier.id,
+          businessId: supplier.businessId,
+          name: supplier.name,
+          phone: supplier.phone,
+          active: supplier.active,
+          billedPaise: billed,
+          paidPaise: paid,
+          outstandingPaise: billed - paid,
+          billCount: openBills,
+          oldestOpenAt: oldestOpen,
+          lastBillAt: lastBill,
+        ),
+      );
+    }
+    result.sort(
+      (SupplierBalance a, SupplierBalance b) => a.name.compareTo(b.name),
+    );
+    return result;
+  }
+
+  List<PurchaseBalance> get purchaseBalanceList =>
+      List<PurchaseBalance>.unmodifiable(
+        <PurchaseBalance>[..._purchases]..sort(
+          (PurchaseBalance a, PurchaseBalance b) =>
+              b.purchasedAt.compareTo(a.purchasedAt),
+        ),
+      );
+
+  List<Expense> get expenseList => List<Expense>.unmodifiable(
+    <Expense>[..._expenses]..sort((Expense a, Expense b) {
+      final int byDate = b.incurredOn.compareTo(a.incurredOn);
+      return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
+    }),
+  );
 
   List<Member> get teamList => List<Member>.unmodifiable(_team);
 
@@ -1398,8 +1760,32 @@ class DemoStore extends TenancyRepository {
     required String outletId,
     required List<SaleLineDraft> lines,
     String? paymentMethod,
+    String? customerId,
+    String? customerName,
+    int? amountPaidPaise,
+    String? clientRequestId,
   }) async {
-    final DateTime now = DateTime.now();
+    if (clientRequestId != null) {
+      final String? prior = _saleRequests[clientRequestId];
+      if (prior != null) return prior;
+    }
+    if (lines.isEmpty) {
+      throw const TenancyFailure('Add at least one item to the sale.');
+    }
+    final DateTime now = _clock();
+    final bool credit = (paymentMethod ?? '').trim().toLowerCase() == 'credit';
+    Customer? customer;
+    if (customerId != null) {
+      customer = _customerById(customerId);
+      if (customer == null) {
+        throw const TenancyFailure('That customer is not in this shop.');
+      }
+    }
+    if (credit && customer == null) {
+      throw const TenancyFailure('Pick a customer for a credit sale.');
+    }
+    final String outletName = _outletById(outletId).name;
+
     final List<BillLine> billLines = <BillLine>[];
     int total = 0;
     for (final SaleLineDraft line in lines) {
@@ -1414,24 +1800,56 @@ class DemoStore extends TenancyRepository {
         ),
       );
       total += (line.unitPricePaise * line.qty).round();
+    }
+
+    int outstanding = 0;
+    BillPaymentStatus status = BillPaymentStatus.paid;
+    if (credit) {
+      final int deposit = amountPaidPaise ?? 0;
+      if (deposit < 0) {
+        throw const TenancyFailure('The deposit cannot be negative.');
+      }
+      if (deposit > total) {
+        throw const TenancyFailure('The deposit cannot be more than the bill.');
+      }
+      outstanding = total - deposit;
+      status = outstanding <= 0
+          ? BillPaymentStatus.paid
+          : deposit > 0
+          ? BillPaymentStatus.partiallyPaid
+          : BillPaymentStatus.pending;
+    }
+
+    for (final SaleLineDraft line in lines) {
       _move(
-        product: product,
+        product: _productById(line.productId),
         outletId: outletId,
         kind: 'sale',
         qty: -line.qty,
         at: now,
       );
     }
+
     final String id = 'sale-${1000 + _next++}';
+    final String? resolvedName =
+        customerName != null && customerName.trim().isNotEmpty
+        ? customerName.trim()
+        : customer?.name;
     _bills[id] = Bill(
       id: id,
+      billNo: _nextBillNo(businessId, now),
       outletId: outletId,
-      outletName: _outletById(outletId).name,
+      outletName: outletName,
       soldAt: now,
       totalPaise: total,
       paymentMethod: paymentMethod,
+      customerName: resolvedName,
+      paymentStatus: status,
+      outstandingPaise: outstanding,
       lines: billLines,
     );
+    _saleCustomerIds[id] = customer?.id;
+    if (clientRequestId != null) _saleRequests[clientRequestId] = id;
     return id;
   }
 
@@ -1444,7 +1862,7 @@ class DemoStore extends TenancyRepository {
     if (bill.cancelled) {
       throw const TenancyFailure('This sale is already cancelled.');
     }
-    final DateTime now = DateTime.now();
+    final DateTime now = _clock();
     final String outletId = bill.outletId ?? demoOutletId;
     for (final BillLine line in bill.lines) {
       Product? product;
@@ -1464,15 +1882,531 @@ class DemoStore extends TenancyRepository {
         note: 'Sale cancelled',
       );
     }
-    _bills[saleId] = Bill(
-      id: bill.id,
-      outletId: bill.outletId,
-      outletName: bill.outletName,
-      soldAt: bill.soldAt,
-      totalPaise: bill.totalPaise,
-      paymentMethod: bill.paymentMethod,
-      lines: bill.lines,
+    _bills[saleId] = _copyBill(
+      bill,
       cancelledAt: now,
+      paymentStatus: BillPaymentStatus.cancelled,
+      outstandingPaise: 0,
+    );
+  }
+
+  @override
+  Future<String?> saleIdByBillNumber({
+    required String businessId,
+    required String billNo,
+  }) async {
+    final String normalised = normaliseBillNoInput(billNo);
+    if (normalised.isEmpty) return null;
+    for (final Bill bill in _bills.values) {
+      if (bill.billNo != null &&
+          normaliseBillNoInput(bill.billNo!) == normalised) {
+        return bill.id;
+      }
+    }
+    return null;
+  }
+
+  // --- customers and credit -------------------------------------------------
+
+  @override
+  Future<List<Customer>> customers(String businessId) async =>
+      _customersFor(businessId);
+
+  @override
+  Future<String> createCustomer({
+    required String businessId,
+    required String name,
+    String? phone,
+  }) async {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const TenancyFailure('Enter the customer name.');
+    }
+    final String id = 'c-${_next++}';
+    _customers.add(
+      Customer(
+        id: id,
+        businessId: businessId,
+        name: trimmed,
+        phone: phone == null || phone.trim().isEmpty ? null : phone.trim(),
+        active: true,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<List<CustomerBill>> customerBills(String customerId) async =>
+      customerBillList(customerId);
+
+  @override
+  Future<String> recordCustomerPayment({
+    required String businessId,
+    required String customerId,
+    required int amountPaise,
+    required String method,
+    required String outletId,
+    String? saleId,
+    String? note,
+    String? clientRequestId,
+  }) async {
+    if (clientRequestId != null) {
+      final String? prior = _customerPaymentRequests[clientRequestId];
+      if (prior != null) return prior;
+    }
+    final Customer? customer = _customerById(customerId);
+    if (customer == null) {
+      throw const TenancyFailure('That customer is not in this shop.');
+    }
+    if (!customer.active) {
+      throw const TenancyFailure('That customer is inactive.');
+    }
+    if (amountPaise <= 0) {
+      throw const TenancyFailure('Enter an amount greater than zero.');
+    }
+    if (method.trim().isEmpty) {
+      throw const TenancyFailure('Choose how the customer paid.');
+    }
+    _outletById(outletId);
+    final List<Bill> bills =
+        _bills.values
+            .where(
+              (Bill bill) =>
+                  !bill.cancelled &&
+                  _saleCustomerIds[bill.id] == customerId &&
+                  bill.outstandingPaise > 0 &&
+                  (saleId == null || bill.id == saleId),
+            )
+            .toList()
+          ..sort(
+            (Bill a, Bill b) => a.soldAt.compareTo(b.soldAt) != 0
+                ? a.soldAt.compareTo(b.soldAt)
+                : a.id.compareTo(b.id),
+          );
+    if (bills.isEmpty) {
+      throw TenancyFailure(
+        saleId == null
+            ? 'This customer has no outstanding bills.'
+            : 'That bill has nothing outstanding.',
+      );
+    }
+    final int totalOutstanding = bills.fold<int>(
+      0,
+      (int sum, Bill bill) => sum + bill.outstandingPaise,
+    );
+    if (amountPaise > totalOutstanding) {
+      throw const TenancyFailure(
+        'The payment is more than the outstanding balance.',
+      );
+    }
+    int remaining = amountPaise;
+    for (final Bill bill in bills) {
+      if (remaining <= 0) break;
+      final int applied = remaining < bill.outstandingPaise
+          ? remaining
+          : bill.outstandingPaise;
+      final int nextOutstanding = bill.outstandingPaise - applied;
+      remaining -= applied;
+      _bills[bill.id] = _copyBill(
+        bill,
+        paymentStatus: nextOutstanding <= 0
+            ? BillPaymentStatus.paid
+            : BillPaymentStatus.partiallyPaid,
+        outstandingPaise: nextOutstanding,
+      );
+    }
+    final String paymentId = 'cp-${_next++}';
+    if (clientRequestId != null) {
+      _customerPaymentRequests[clientRequestId] = paymentId;
+    }
+    return paymentId;
+  }
+
+  // --- suppliers and purchases ----------------------------------------------
+
+  @override
+  Future<List<SupplierBalance>> suppliers(String businessId) async =>
+      supplierBalanceList
+          .where(
+            (SupplierBalance supplier) => supplier.businessId == businessId,
+          )
+          .toList();
+
+  @override
+  Future<String> createSupplier({
+    required String businessId,
+    required String name,
+    String? phone,
+    String? email,
+    String? address,
+  }) async {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const TenancyFailure('Enter the supplier name.');
+    }
+    final String id = 'sup-${_next++}';
+    _suppliers.add(
+      _SupplierInfo(
+        id: id,
+        businessId: businessId,
+        name: trimmed,
+        phone: phone == null || phone.trim().isEmpty ? null : phone.trim(),
+        active: true,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<String> recordPurchase({
+    required String businessId,
+    required String supplierId,
+    required List<PurchaseLineDraft> lines,
+    String? invoiceNo,
+    DateTime? purchasedAt,
+    DateTime? dueDate,
+    int adjustmentPaise = 0,
+    int paidNowPaise = 0,
+    String paymentMethod = 'cash',
+    String? note,
+    String? clientRequestId,
+  }) async {
+    if (clientRequestId != null) {
+      final String? prior = _purchaseRequests[clientRequestId];
+      if (prior != null) return prior;
+    }
+    final _SupplierInfo supplier = _supplierById(supplierId);
+    if (supplier.businessId != businessId || !supplier.active) {
+      throw const TenancyFailure('That supplier is not in this shop.');
+    }
+    if (lines.isEmpty) {
+      throw const TenancyFailure('Add at least one product to the purchase.');
+    }
+    if (paidNowPaise < 0) {
+      throw const TenancyFailure('The payment cannot be negative.');
+    }
+    final DateTime at = purchasedAt ?? _clock();
+    int lineTotal = 0;
+    for (final PurchaseLineDraft line in lines) {
+      if (line.qty <= 0) {
+        throw const TenancyFailure(
+          'Every purchase line needs a positive quantity.',
+        );
+      }
+      if (line.unitCostPaise < 0) {
+        throw const TenancyFailure('The unit cost cannot be negative.');
+      }
+      _productById(line.productId);
+      _outletById(line.outletId);
+      lineTotal += (line.qty * line.unitCostPaise).round();
+    }
+    final int total = lineTotal + adjustmentPaise;
+    if (total < 0) {
+      throw const TenancyFailure('The purchase total cannot be negative.');
+    }
+    if (paidNowPaise > total) {
+      throw const TenancyFailure(
+        'The payment cannot be more than the purchase total.',
+      );
+    }
+    for (final PurchaseLineDraft line in lines) {
+      _move(
+        product: _productById(line.productId),
+        outletId: line.outletId,
+        kind: 'purchase',
+        qty: line.qty,
+        at: at,
+        note:
+            note ??
+            (invoiceNo == null || invoiceNo.trim().isEmpty
+                ? 'Purchase'
+                : 'Purchase ${invoiceNo.trim()}'),
+      );
+    }
+    final int balance = total - paidNowPaise;
+    final String status = balance <= 0
+        ? 'paid'
+        : paidNowPaise > 0
+        ? 'partially_paid'
+        : 'pending';
+    final String id = 'pur-${_next++}';
+    final String? trimmedInvoice = invoiceNo == null || invoiceNo.trim().isEmpty
+        ? null
+        : invoiceNo.trim();
+    _purchases.add(
+      PurchaseBalance(
+        id: id,
+        businessId: businessId,
+        supplierId: supplier.id,
+        supplierName: supplier.name,
+        invoiceNo: trimmedInvoice,
+        purchasedAt: at,
+        dueDate: dueDate,
+        totalPaise: total,
+        paidPaise: paidNowPaise,
+        balancePaise: balance,
+        status: status,
+      ),
+    );
+    _purchaseLines[id] = List<PurchaseLineDraft>.unmodifiable(lines);
+    if (clientRequestId != null) _purchaseRequests[clientRequestId] = id;
+    return id;
+  }
+
+  @override
+  Future<String> recordSupplierPayment({
+    required String purchaseId,
+    required int amountPaise,
+    required String method,
+    DateTime? paidAt,
+    String? reference,
+    String? note,
+    String? clientRequestId,
+  }) async {
+    if (clientRequestId != null) {
+      final String? prior = _supplierPaymentRequests[clientRequestId];
+      if (prior != null) return prior;
+    }
+    final int index = _purchases.indexWhere(
+      (PurchaseBalance purchase) => purchase.id == purchaseId,
+    );
+    if (index < 0) {
+      throw const TenancyFailure('That purchase is not in this shop.');
+    }
+    final PurchaseBalance purchase = _purchases[index];
+    if (purchase.isVoided) {
+      throw const TenancyFailure('That purchase was voided.');
+    }
+    if (amountPaise <= 0) {
+      throw const TenancyFailure('Enter a payment greater than zero.');
+    }
+    if (amountPaise > purchase.balancePaise) {
+      throw const TenancyFailure('The payment is more than the balance due.');
+    }
+    final int paid = purchase.paidPaise + amountPaise;
+    final int balance = purchase.totalPaise - paid;
+    _purchases[index] = _copyPurchase(
+      purchase,
+      paidPaise: paid,
+      balancePaise: balance,
+      status: balance <= 0 ? 'paid' : 'partially_paid',
+    );
+    final String paymentId = 'sp-${_next++}';
+    _supplierPayments.add(
+      _SupplierPaymentRecord(
+        id: paymentId,
+        purchaseId: purchaseId,
+        amountPaise: amountPaise,
+        paidAt: paidAt ?? _clock(),
+        method: method,
+        reference: reference,
+        note: note,
+      ),
+    );
+    if (clientRequestId != null) {
+      _supplierPaymentRequests[clientRequestId] = paymentId;
+    }
+    return paymentId;
+  }
+
+  @override
+  Future<List<PurchaseBalance>> purchaseBalances(
+    String businessId, {
+    String? supplierId,
+  }) async => purchaseBalanceList
+      .where(
+        (PurchaseBalance purchase) =>
+            purchase.businessId == businessId &&
+            (supplierId == null || purchase.supplierId == supplierId),
+      )
+      .toList();
+
+  @override
+  Future<void> voidSupplierPayment(String paymentId, {String? reason}) async {
+    final int paymentIndex = _supplierPayments.indexWhere(
+      (_SupplierPaymentRecord payment) => payment.id == paymentId,
+    );
+    if (paymentIndex < 0) {
+      throw const TenancyFailure('That payment was not found.');
+    }
+    final _SupplierPaymentRecord payment = _supplierPayments[paymentIndex];
+    if (payment.voided) {
+      throw const TenancyFailure('That payment is already voided.');
+    }
+    payment.voided = true;
+    final int index = _purchases.indexWhere(
+      (PurchaseBalance purchase) => purchase.id == payment.purchaseId,
+    );
+    if (index < 0) return;
+    final PurchaseBalance purchase = _purchases[index];
+    final int paid = purchase.paidPaise - payment.amountPaise < 0
+        ? 0
+        : purchase.paidPaise - payment.amountPaise;
+    final int balance = purchase.totalPaise - paid;
+    final String status = purchase.isVoided
+        ? 'voided'
+        : balance <= 0
+        ? 'paid'
+        : paid > 0
+        ? 'partially_paid'
+        : 'pending';
+    _purchases[index] = _copyPurchase(
+      purchase,
+      paidPaise: paid,
+      balancePaise: balance,
+      status: status,
+    );
+  }
+
+  @override
+  Future<void> voidPurchase(String purchaseId, {String? reason}) async {
+    final int index = _purchases.indexWhere(
+      (PurchaseBalance purchase) => purchase.id == purchaseId,
+    );
+    if (index < 0) {
+      throw const TenancyFailure('That purchase is not in this shop.');
+    }
+    final PurchaseBalance purchase = _purchases[index];
+    if (purchase.isVoided) {
+      throw const TenancyFailure('That purchase is already voided.');
+    }
+    final DateTime now = _clock();
+    _purchases[index] = _copyPurchase(
+      purchase,
+      status: 'voided',
+      voidedAt: now,
+    );
+    final List<PurchaseLineDraft>? lines = _purchaseLines[purchaseId];
+    if (lines == null) return;
+    final String? cleanReason = reason == null || reason.trim().isEmpty
+        ? null
+        : reason.trim();
+    for (final PurchaseLineDraft line in lines) {
+      final int productIndex = _catalogue.indexWhere(
+        (Product product) => product.id == line.productId,
+      );
+      if (productIndex < 0) continue;
+      _move(
+        product: _catalogue[productIndex],
+        outletId: line.outletId,
+        kind: 'adjustment',
+        qty: -line.qty,
+        at: now,
+        note: cleanReason == null
+            ? 'Purchase voided'
+            : 'Purchase voided: $cleanReason',
+      );
+    }
+  }
+
+  // --- expenses --------------------------------------------------------------
+
+  @override
+  Future<List<Expense>> expenses(String businessId) async => expenseList
+      .where((Expense expense) => expense.businessId == businessId)
+      .take(200)
+      .toList();
+
+  @override
+  Future<String> createExpense({
+    required String businessId,
+    required int amountPaise,
+    required String category,
+    required String paidFrom,
+    String? outletId,
+    String? payee,
+    String? note,
+    DateTime? incurredOn,
+    String? clientRequestId,
+  }) async {
+    if (clientRequestId != null) {
+      final String? prior = _expenseRequests[clientRequestId];
+      if (prior != null) return prior;
+    }
+    if (amountPaise <= 0) {
+      throw const TenancyFailure('Enter an expense amount greater than zero.');
+    }
+    final String trimmedCategory = category.trim();
+    if (trimmedCategory.isEmpty) {
+      throw const TenancyFailure('Choose an expense category.');
+    }
+    final String trimmedSource = paidFrom.trim();
+    if (trimmedSource.isEmpty) {
+      throw const TenancyFailure('Say where the money came from.');
+    }
+    String? outletName;
+    if (outletId != null) {
+      outletName = _outletById(outletId).name;
+    }
+    final DateTime now = _clock();
+    final String id = 'exp-${_next++}';
+    _expenses.add(
+      Expense(
+        id: id,
+        businessId: businessId,
+        outletId: outletId,
+        outletName: outletName,
+        category: trimmedCategory,
+        payee: payee?.trim() ?? '',
+        note: note?.trim() ?? '',
+        amountPaise: amountPaise,
+        paidFrom: trimmedSource,
+        status: ExpenseStatus.pending,
+        incurredOn: _day(incurredOn ?? now),
+        createdAt: now,
+        createdBy: demoAccount.id,
+        createdByName: demoSession.fullName,
+      ),
+    );
+    if (clientRequestId != null) _expenseRequests[clientRequestId] = id;
+    return id;
+  }
+
+  @override
+  Future<void> decideExpense(
+    String expenseId, {
+    required bool approve,
+    String? note,
+  }) async {
+    final int index = _expenses.indexWhere(
+      (Expense expense) => expense.id == expenseId,
+    );
+    if (index < 0) {
+      throw const TenancyFailure('That expense was not found.');
+    }
+    final Expense expense = _expenses[index];
+    if (expense.isVoided) {
+      throw const TenancyFailure('That expense was voided.');
+    }
+    if (!expense.isPending) {
+      throw const TenancyFailure('That expense has already been decided.');
+    }
+    _expenses[index] = _copyExpense(
+      expense,
+      status: approve ? ExpenseStatus.approved : ExpenseStatus.rejected,
+      decisionNote: note,
+      decidedBy: demoAccount.id,
+      decidedAt: _clock(),
+    );
+  }
+
+  @override
+  Future<void> voidExpense(String expenseId, {String? reason}) async {
+    final int index = _expenses.indexWhere(
+      (Expense expense) => expense.id == expenseId,
+    );
+    if (index < 0) {
+      throw const TenancyFailure('That expense was not found.');
+    }
+    final Expense expense = _expenses[index];
+    if (expense.isVoided) {
+      throw const TenancyFailure('That expense is already voided.');
+    }
+    _expenses[index] = _copyExpense(
+      expense,
+      status: ExpenseStatus.voided,
+      voidReason: reason,
+      voidedAt: _clock(),
     );
   }
 
@@ -1564,6 +2498,112 @@ class DemoStore extends TenancyRepository {
   }) async {}
 
   // --- internals ------------------------------------------------------------
+
+  /// The next printed bill number for [businessId] on [at]'s day: `DDMMYY`
+  /// plus the next unused daily sequence (001, 002, ...), reset by the date.
+  String _nextBillNo(String businessId, DateTime at) {
+    final String prefix = formatBillNo(at, 1).substring(0, 6);
+    int highest = 0;
+    for (final Bill bill in _bills.values) {
+      final String? number = bill.billNo;
+      if (number == null || number.length < 9 || !number.startsWith(prefix)) {
+        continue;
+      }
+      final int? sequence = int.tryParse(number.substring(6));
+      if (sequence != null && sequence > highest) highest = sequence;
+    }
+    return formatBillNo(at, highest + 1);
+  }
+
+  Bill _copyBill(
+    Bill bill, {
+    String? billNo,
+    String? customerName,
+    BillPaymentStatus? paymentStatus,
+    int? outstandingPaise,
+    DateTime? cancelledAt,
+  }) => Bill(
+    id: bill.id,
+    billNo: billNo ?? bill.billNo,
+    outletId: bill.outletId,
+    outletName: bill.outletName,
+    soldAt: bill.soldAt,
+    totalPaise: bill.totalPaise,
+    paymentMethod: bill.paymentMethod,
+    lines: bill.lines,
+    cancelledAt: cancelledAt ?? bill.cancelledAt,
+    customerName: customerName ?? bill.customerName,
+    paymentStatus: paymentStatus ?? bill.paymentStatus,
+    outstandingPaise: outstandingPaise ?? bill.outstandingPaise,
+  );
+
+  PurchaseBalance _copyPurchase(
+    PurchaseBalance purchase, {
+    int? paidPaise,
+    int? balancePaise,
+    String? status,
+    DateTime? voidedAt,
+  }) => PurchaseBalance(
+    id: purchase.id,
+    businessId: purchase.businessId,
+    supplierId: purchase.supplierId,
+    supplierName: purchase.supplierName,
+    invoiceNo: purchase.invoiceNo,
+    purchasedAt: purchase.purchasedAt,
+    dueDate: purchase.dueDate,
+    totalPaise: purchase.totalPaise,
+    paidPaise: paidPaise ?? purchase.paidPaise,
+    balancePaise: balancePaise ?? purchase.balancePaise,
+    status: status ?? purchase.status,
+    voidedAt: voidedAt ?? purchase.voidedAt,
+  );
+
+  Expense _copyExpense(
+    Expense expense, {
+    ExpenseStatus? status,
+    String? decisionNote,
+    String? decidedBy,
+    DateTime? decidedAt,
+    DateTime? voidedAt,
+    String? voidReason,
+  }) => Expense(
+    id: expense.id,
+    businessId: expense.businessId,
+    outletId: expense.outletId,
+    outletName: expense.outletName,
+    category: expense.category,
+    payee: expense.payee,
+    note: expense.note,
+    amountPaise: expense.amountPaise,
+    paidFrom: expense.paidFrom,
+    status: status ?? expense.status,
+    incurredOn: expense.incurredOn,
+    createdAt: expense.createdAt,
+    createdBy: expense.createdBy,
+    createdByName: expense.createdByName,
+    decisionNote: decisionNote ?? expense.decisionNote,
+    decidedBy: decidedBy ?? expense.decidedBy,
+    decidedAt: decidedAt ?? expense.decidedAt,
+    voidedAt: voidedAt ?? expense.voidedAt,
+    voidReason: voidReason ?? expense.voidReason,
+    payerUserId: expense.payerUserId,
+  );
+
+  Customer? _customerById(String customerId) {
+    for (final Customer customer in _customers) {
+      if (customer.id == customerId) return customer;
+    }
+    return null;
+  }
+
+  _SupplierInfo _supplierById(String supplierId) {
+    for (final _SupplierInfo supplier in _suppliers) {
+      if (supplier.id == supplierId) return supplier;
+    }
+    throw const TenancyFailure('That supplier is not in this shop.');
+  }
+
+  static DateTime _day(DateTime at) => DateTime(at.year, at.month, at.day);
 
   /// Applies an approved change to the catalogue.
   void _applyChange(ChangeRequest request) {
@@ -1714,4 +2754,41 @@ class DemoStore extends TenancyRepository {
 
   static int _paise(Object? raw, [int fallback = 0]) =>
       raw is num ? raw.round() : fallback;
+}
+
+class _SupplierInfo {
+  const _SupplierInfo({
+    required this.id,
+    required this.businessId,
+    required this.name,
+    required this.active,
+    this.phone,
+  });
+
+  final String id;
+  final String businessId;
+  final String name;
+  final String? phone;
+  final bool active;
+}
+
+class _SupplierPaymentRecord {
+  _SupplierPaymentRecord({
+    required this.id,
+    required this.purchaseId,
+    required this.amountPaise,
+    required this.paidAt,
+    required this.method,
+    this.reference,
+    this.note,
+  });
+
+  final String id;
+  final String purchaseId;
+  final int amountPaise;
+  final DateTime paidAt;
+  final String method;
+  final String? reference;
+  final String? note;
+  bool voided = false;
 }

@@ -408,23 +408,31 @@ class TenancyRepository {
       todaySeries: series(results[3]),
       weekSeries: series(results[4]),
       monthSeries: series(results[5]),
-      salesActivity: _rows(results[6])
-          .map(
-            (Map<String, dynamic> row) => SaleActivity(
-              saleId: row['sale_id'] as String,
-              at: _date(row['occurred_at']),
-              actorName: row['actor_name'] as String? ?? 'Unknown',
-              sellerName: row['seller_name'] as String?,
-              outletName: row['outlet_name'] as String? ?? 'Unknown outlet',
-              totalPaise: _int(row['total_paise']),
-              items: _decimal(row['items']),
-              productNames: _textList(row['item_names']),
-              kind: row['event_kind'] == 'cancelled'
-                  ? SaleActivityKind.cancellation
-                  : SaleActivityKind.sale,
-            ),
-          )
-          .toList(),
+      salesActivity: _rows(results[6]).map((Map<String, dynamic> row) {
+        final bool cancelledEvent = row['event_kind'] == 'cancelled';
+        final Object? rawStatus = row['payment_status'];
+        return SaleActivity(
+          saleId: row['sale_id'] as String,
+          at: _date(row['occurred_at']),
+          actorName: row['actor_name'] as String? ?? 'Unknown',
+          sellerName: row['seller_name'] as String?,
+          outletName: row['outlet_name'] as String? ?? 'Unknown outlet',
+          totalPaise: _int(row['total_paise']),
+          items: _decimal(row['items']),
+          productNames: _textList(row['item_names']),
+          kind: cancelledEvent
+              ? SaleActivityKind.cancellation
+              : SaleActivityKind.sale,
+          billNo: row['bill_no'] as String?,
+          customerName: row['customer_name'] as String?,
+          paymentStatus: rawStatus == null
+              ? (cancelledEvent
+                    ? BillPaymentStatus.cancelled
+                    : BillPaymentStatus.paid)
+              : BillPaymentStatus.parse(rawStatus),
+          outstandingPaise: _int(row['outstanding_paise']),
+        );
+      }).toList(),
     );
   });
 
@@ -561,13 +569,17 @@ class TenancyRepository {
         .from('sales')
         .select(
           'id, total_paise, payment_method, sold_at, cancelled_at, '
-          'outlets(name), sale_items(qty)',
+          'bill_no, customer_name, outlets(name), sale_items(qty)',
         )
         .eq('business_id', businessId)
         .gte('sold_at', since.toUtc().toIso8601String())
         .lt('sold_at', until.toUtc().toIso8601String())
         .order('sold_at', ascending: false)
         .limit(limit);
+
+    final Map<String, Map<String, dynamic>> balances = await _saleBalances(
+      rows.map((Map<String, dynamic> row) => row['id'] as String),
+    );
 
     return rows.map((Map<String, dynamic> row) {
       final Map<String, dynamic>? outlet = _embed(row['outlets']);
@@ -580,35 +592,59 @@ class TenancyRepository {
           items += _decimal(line['qty']);
         }
       }
+      final String id = row['id'] as String;
+      final Map<String, dynamic>? balance = balances[id];
+      final DateTime? cancelledAt = _maybeDate(row['cancelled_at']);
+      final BillPaymentStatus status = cancelledAt != null
+          ? BillPaymentStatus.cancelled
+          : BillPaymentStatus.parse(balance?['payment_status']);
       return BillSummary(
-        id: row['id'] as String,
+        id: id,
         outletName: outlet?['name'] as String? ?? 'Unknown outlet',
         soldAt: _date(row['sold_at']),
         totalPaise: _int(row['total_paise']),
         items: items,
         paymentMethod: row['payment_method'] as String?,
-        cancelledAt: _maybeDate(row['cancelled_at']),
+        cancelledAt: cancelledAt,
+        billNo: row['bill_no'] as String?,
+        customerName: row['customer_name'] as String?,
+        paymentStatus: status,
+        outstandingPaise: cancelledAt != null
+            ? 0
+            : _int(balance?['outstanding_paise']),
       );
     }).toList();
   });
 
   /// One sale with its lines, for the detail page and the receipt.
   Future<Bill> bill(String saleId) => _guard(() async {
-    final Map<String, dynamic> row = await _client
+    final Map<String, dynamic>? row = await _client
         .from('sales')
         .select(
           'id, outlet_id, total_paise, payment_method, sold_at, cancelled_at, '
-          'outlets(name), '
+          'bill_no, customer_name, outlets(name), '
           'sale_items(qty, unit_price_paise, unit_cost_paise, '
           'products(name, unit))',
         )
         .eq('id', saleId)
-        .single();
+        .maybeSingle();
+
+    if (row == null) {
+      throw const TenancyFailure('That sale is not in this shop.');
+    }
 
     final Map<String, dynamic>? outlet = _embed(row['outlets']);
     final List<Object?> rawLines = row['sale_items'] is List<Object?>
         ? row['sale_items'] as List<Object?>
         : const <Object?>[];
+    final Map<String, Map<String, dynamic>> balances = await _saleBalances(
+      <String>[saleId],
+    );
+    final Map<String, dynamic>? balance = balances[saleId];
+    final DateTime? cancelledAt = _maybeDate(row['cancelled_at']);
+    final BillPaymentStatus status = cancelledAt != null
+        ? BillPaymentStatus.cancelled
+        : BillPaymentStatus.parse(balance?['payment_status']);
 
     return Bill(
       id: row['id'] as String,
@@ -617,7 +653,13 @@ class TenancyRepository {
       soldAt: _date(row['sold_at']),
       totalPaise: _int(row['total_paise']),
       paymentMethod: row['payment_method'] as String?,
-      cancelledAt: _maybeDate(row['cancelled_at']),
+      cancelledAt: cancelledAt,
+      billNo: row['bill_no'] as String?,
+      customerName: row['customer_name'] as String?,
+      paymentStatus: status,
+      outstandingPaise: cancelledAt != null
+          ? 0
+          : _int(balance?['outstanding_paise']),
       lines: <BillLine>[
         for (final Object? line in rawLines)
           if (line is Map<String, dynamic>)
@@ -632,6 +674,22 @@ class TenancyRepository {
             ),
       ],
     );
+  });
+
+  /// The sale id behind a printed bill number, when this business has one.
+  Future<String?> saleIdByBillNumber({
+    required String businessId,
+    required String billNo,
+  }) => _guard(() async {
+    final String normalised = normaliseBillNoInput(billNo);
+    if (normalised.isEmpty) return null;
+    final Map<String, dynamic>? row = await _client
+        .from('sales')
+        .select('id')
+        .eq('business_id', businessId)
+        .eq('bill_no', normalised)
+        .maybeSingle();
+    return row?['id'] as String?;
   });
 
   // --- business and membership actions ---------------------------------------
@@ -919,11 +977,20 @@ class TenancyRepository {
   });
 
   /// Records the sale and returns its id so the till can open its bill.
+  ///
+  /// A `credit` sale names a customer and may carry a deposit in
+  /// [amountPaidPaise]; the rest becomes the customer's balance. The optional
+  /// [clientRequestId] lets a retried tap return the same sale instead of
+  /// ringing it twice.
   Future<String> recordSale({
     required String businessId,
     required String outletId,
     required List<SaleLineDraft> lines,
     String? paymentMethod,
+    String? customerId,
+    String? customerName,
+    int? amountPaidPaise,
+    String? clientRequestId,
   }) => _guard(() async {
     final Object? raw = await _client.rpc<dynamic>(
       'record_sale',
@@ -932,6 +999,10 @@ class TenancyRepository {
         'p_outlet': outletId,
         'p_lines': lines.map((SaleLineDraft line) => line.toJson()).toList(),
         'p_payment_method': paymentMethod,
+        'p_customer_id': customerId,
+        'p_customer_name': customerName,
+        'p_amount_paid_paise': amountPaidPaise,
+        'p_client_request_id': clientRequestId,
       },
     );
     return raw as String;
@@ -944,6 +1015,282 @@ class TenancyRepository {
       params: <String, Object?>{'p_sale': saleId},
     );
   });
+
+  // --- customers and credit --------------------------------------------------
+
+  /// Every customer in the business with what they still owe.
+  Future<List<Customer>> customers(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('customer_balances')
+        .select(
+          'customer_id, business_id, name, phone, active, outstanding_paise',
+        )
+        .eq('business_id', businessId)
+        .order('name');
+    return rows.map(_customer).toList();
+  });
+
+  Future<String> createCustomer({
+    required String businessId,
+    required String name,
+    String? phone,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'create_customer',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_name': name,
+        'p_phone': phone,
+      },
+    );
+    return raw as String;
+  });
+
+  /// The bills on one customer's ledger, newest first as `customer_bills`
+  /// returns them.
+  Future<List<CustomerBill>> customerBills(String customerId) =>
+      _guard(() async {
+        final Object? raw = await _client.rpc<dynamic>(
+          'customer_bills',
+          params: <String, Object?>{'p_customer': customerId},
+        );
+        return _rows(raw).map(_customerBill).toList();
+      });
+
+  Future<String> recordCustomerPayment({
+    required String businessId,
+    required String customerId,
+    required int amountPaise,
+    required String method,
+    required String outletId,
+    String? saleId,
+    String? note,
+    String? clientRequestId,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'record_customer_payment',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_customer': customerId,
+        'p_amount_paise': amountPaise,
+        'p_method': method,
+        'p_outlet': outletId,
+        'p_sale': saleId,
+        'p_note': note,
+        'p_client_request_id': clientRequestId,
+      },
+    );
+    return raw as String;
+  });
+
+  // --- suppliers and purchases -----------------------------------------------
+
+  /// Every supplier in the business with the balance due to them.
+  Future<List<SupplierBalance>> suppliers(String businessId) =>
+      _guard(() async {
+        final List<Map<String, dynamic>> rows = await _client
+            .from('supplier_balances')
+            .select(
+              'supplier_id, business_id, name, phone, active, billed_paise, '
+              'paid_paise, outstanding_paise, open_bill_count, oldest_open_at, '
+              'last_bill_at',
+            )
+            .eq('business_id', businessId)
+            .order('name');
+        return rows.map(_supplierBalance).toList();
+      });
+
+  Future<String> createSupplier({
+    required String businessId,
+    required String name,
+    String? phone,
+    String? email,
+    String? address,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'create_supplier',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_name': name,
+        'p_phone': phone,
+        'p_email': email,
+        'p_address': address,
+      },
+    );
+    return raw as String;
+  });
+
+  /// Records a purchase from a supplier: receives stock at the named outlets,
+  /// adds the invoice total (lines plus adjustment) and any payment made now.
+  Future<String> recordPurchase({
+    required String businessId,
+    required String supplierId,
+    required List<PurchaseLineDraft> lines,
+    String? invoiceNo,
+    DateTime? purchasedAt,
+    DateTime? dueDate,
+    int adjustmentPaise = 0,
+    int paidNowPaise = 0,
+    String paymentMethod = 'cash',
+    String? note,
+    String? clientRequestId,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'record_purchase',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_supplier': supplierId,
+        'p_lines': lines
+            .map((PurchaseLineDraft line) => line.toJson())
+            .toList(),
+        'p_invoice_no': invoiceNo,
+        if (purchasedAt != null)
+          'p_purchased_at': purchasedAt.toUtc().toIso8601String(),
+        'p_due_date': dueDate == null ? null : _dateOnly(dueDate),
+        'p_adjustment_paise': adjustmentPaise,
+        'p_paid_now_paise': paidNowPaise,
+        'p_payment_method': paymentMethod,
+        'p_note': note,
+        'p_client_request_id': clientRequestId,
+      },
+    );
+    return raw as String;
+  });
+
+  Future<String> recordSupplierPayment({
+    required String purchaseId,
+    required int amountPaise,
+    required String method,
+    DateTime? paidAt,
+    String? reference,
+    String? note,
+    String? clientRequestId,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'record_supplier_payment',
+      params: <String, Object?>{
+        'p_purchase': purchaseId,
+        'p_amount_paise': amountPaise,
+        'p_method': method,
+        if (paidAt != null) 'p_paid_at': paidAt.toUtc().toIso8601String(),
+        'p_reference': reference,
+        'p_note': note,
+        'p_client_request_id': clientRequestId,
+      },
+    );
+    return raw as String;
+  });
+
+  /// Purchase invoices with what is still due, newest first.
+  Future<List<PurchaseBalance>> purchaseBalances(
+    String businessId, {
+    String? supplierId,
+  }) => _guard(() async {
+    var query = _client
+        .from('purchase_balances')
+        .select(
+          'purchase_id, business_id, supplier_id, supplier_name, invoice_no, '
+          'purchased_at, due_date, total_paise, voided_at, paid_paise, '
+          'balance_paise, status',
+        )
+        .eq('business_id', businessId);
+    if (supplierId != null) query = query.eq('supplier_id', supplierId);
+    final List<Map<String, dynamic>> rows = await query.order(
+      'purchased_at',
+      ascending: false,
+    );
+    return rows.map(_purchaseBalance).toList();
+  });
+
+  Future<void> voidSupplierPayment(String paymentId, {String? reason}) =>
+      _guard(() async {
+        await _client.rpc<dynamic>(
+          'void_supplier_payment',
+          params: <String, Object?>{'p_payment': paymentId, 'p_reason': reason},
+        );
+      });
+
+  Future<void> voidPurchase(String purchaseId, {String? reason}) => _guard(
+    () async {
+      await _client.rpc<dynamic>(
+        'void_purchase',
+        params: <String, Object?>{'p_purchase': purchaseId, 'p_reason': reason},
+      );
+    },
+  );
+
+  // --- expenses --------------------------------------------------------------
+
+  /// The business's expenses, newest first, capped at 200 rows.
+  Future<List<Expense>> expenses(String businessId) => _guard(() async {
+    final List<Map<String, dynamic>> rows = await _client
+        .from('expenses')
+        .select(
+          'id, business_id, outlet_id, category, payee, note, amount_paise, '
+          'paid_from, status, created_by, created_at, decided_by, decided_at, '
+          'decision_note, voided_at, void_reason, incurred_on, payer_user_id',
+        )
+        .eq('business_id', businessId)
+        .order('incurred_on', ascending: false)
+        .limit(200);
+    final List<Expense> list = rows.map(_expense).toList();
+    list.sort((Expense a, Expense b) {
+      final int byDate = b.incurredOn.compareTo(a.incurredOn);
+      return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
+    });
+    return list;
+  });
+
+  Future<String> createExpense({
+    required String businessId,
+    required int amountPaise,
+    required String category,
+    required String paidFrom,
+    String? outletId,
+    String? payee,
+    String? note,
+    DateTime? incurredOn,
+    String? clientRequestId,
+  }) => _guard(() async {
+    final Object? raw = await _client.rpc<dynamic>(
+      'create_expense',
+      params: <String, Object?>{
+        'p_business': businessId,
+        'p_amount_paise': amountPaise,
+        'p_category': category,
+        'p_paid_from': paidFrom,
+        'p_outlet': outletId,
+        'p_payee': payee,
+        'p_note': note,
+        if (incurredOn != null) 'p_incurred_on': _dateOnly(incurredOn),
+        'p_client_request_id': clientRequestId,
+      },
+    );
+    return raw as String;
+  });
+
+  Future<void> decideExpense(
+    String expenseId, {
+    required bool approve,
+    String? note,
+  }) => _guard(() async {
+    await _client.rpc<dynamic>(
+      'decide_expense',
+      params: <String, Object?>{
+        'p_expense': expenseId,
+        'p_approve': approve,
+        'p_note': note,
+      },
+    );
+  });
+
+  Future<void> voidExpense(String expenseId, {String? reason}) =>
+      _guard(() async {
+        await _client.rpc<dynamic>(
+          'void_expense',
+          params: <String, Object?>{'p_expense': expenseId, 'p_reason': reason},
+        );
+      });
 
   // --- developer -------------------------------------------------------------
 
@@ -1006,6 +1353,31 @@ class TenancyRepository {
 
   // --- internals -------------------------------------------------------------
 
+  /// Reads the payment status and balance for a batch of sales in one query.
+  Future<Map<String, Map<String, dynamic>>> _saleBalances(
+    Iterable<String> saleIds,
+  ) async {
+    final List<String> ids = saleIds.toSet().toList();
+    if (ids.isEmpty) return const <String, Map<String, dynamic>>{};
+    final List<Map<String, dynamic>> rows = await _client
+        .from('sale_balances')
+        .select(
+          'sale_id, total_paise, paid_paise, outstanding_paise, payment_status',
+        )
+        .inFilter('sale_id', ids);
+    return <String, Map<String, dynamic>>{
+      for (final Map<String, dynamic> row in rows)
+        if (row['sale_id'] is String) row['sale_id'] as String: row,
+    };
+  }
+
+  static String _dateOnly(DateTime value) {
+    final DateTime local = value.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${local.year.toString().padLeft(4, '0')}-'
+        '${two(local.month)}-${two(local.day)}';
+  }
+
   Future<T> _guard<T>(Future<T> Function() run) async {
     try {
       return await run();
@@ -1030,6 +1402,104 @@ class TenancyRepository {
       );
     }
   }
+
+  static Customer _customer(Map<String, dynamic> row) => Customer(
+    id: row['customer_id'] as String,
+    businessId: row['business_id'] as String,
+    name: row['name'] as String,
+    phone: row['phone'] as String?,
+    active: row['active'] as bool? ?? true,
+    outstandingPaise: _int(row['outstanding_paise']),
+    openBillCount: _int(row['open_bill_count']),
+    oldestDueAt: _maybeDate(row['oldest_open_at'] ?? row['oldest_due_at']),
+  );
+
+  static CustomerBill _customerBill(Map<String, dynamic> row) {
+    final int total = _int(row['total_paise']);
+    final int outstanding = _int(row['outstanding_paise']);
+    final int paid = row['paid_paise'] == null
+        ? (total - outstanding < 0 ? 0 : total - outstanding)
+        : _int(row['paid_paise']);
+    return CustomerBill(
+      saleId: row['sale_id'] as String,
+      billNo: row['bill_no'] as String? ?? '',
+      soldAt: _date(row['sold_at']),
+      outletName: row['outlet_name'] as String? ?? 'Unknown outlet',
+      totalPaise: total,
+      paidPaise: paid,
+      outstandingPaise: outstanding,
+      paymentStatus: BillPaymentStatus.parse(row['payment_status']),
+    );
+  }
+
+  static SupplierBalance _supplierBalance(Map<String, dynamic> row) =>
+      SupplierBalance(
+        id: row['supplier_id'] as String,
+        businessId: row['business_id'] as String,
+        name: row['name'] as String,
+        phone: row['phone'] as String?,
+        active: row['active'] as bool? ?? true,
+        billedPaise: _int(row['billed_paise']),
+        paidPaise: _int(row['paid_paise']),
+        outstandingPaise: _int(row['outstanding_paise']),
+        billCount: _int(row['open_bill_count']),
+        oldestOpenAt: _maybeDate(row['oldest_open_at']),
+        lastBillAt: _maybeDate(row['last_bill_at']),
+      );
+
+  static PurchaseBalance _purchaseBalance(Map<String, dynamic> row) {
+    final int total = _int(row['total_paise']);
+    final int paid = _int(row['paid_paise']);
+    final int balance = row['balance_paise'] == null
+        ? (total - paid < 0 ? 0 : total - paid)
+        : _int(row['balance_paise']);
+    final DateTime? voidedAt = _maybeDate(row['voided_at']);
+    final Object? rawStatus = row['status'];
+    final String status = rawStatus == null
+        ? (voidedAt != null
+              ? 'voided'
+              : balance <= 0
+              ? 'paid'
+              : paid > 0
+              ? 'partially_paid'
+              : 'pending')
+        : '$rawStatus';
+    return PurchaseBalance(
+      id: row['purchase_id'] as String,
+      businessId: row['business_id'] as String,
+      supplierId: row['supplier_id'] as String,
+      supplierName: row['supplier_name'] as String? ?? 'Unknown supplier',
+      invoiceNo: row['invoice_no'] as String?,
+      purchasedAt: _date(row['purchased_at']),
+      dueDate: _maybeDate(row['due_date']),
+      totalPaise: total,
+      paidPaise: paid,
+      balancePaise: balance,
+      status: status,
+      voidedAt: voidedAt,
+    );
+  }
+
+  static Expense _expense(Map<String, dynamic> row) => Expense(
+    id: row['id'] as String,
+    businessId: row['business_id'] as String,
+    outletId: row['outlet_id'] as String?,
+    category: row['category'] as String? ?? '',
+    payee: row['payee'] as String? ?? '',
+    note: row['note'] as String? ?? '',
+    amountPaise: _int(row['amount_paise']),
+    paidFrom: row['paid_from'] as String? ?? '',
+    status: ExpenseStatus.parse(row['status']),
+    createdBy: row['created_by'] as String?,
+    createdAt: _date(row['created_at']),
+    decidedBy: row['decided_by'] as String?,
+    decidedAt: _maybeDate(row['decided_at']),
+    decisionNote: row['decision_note'] as String?,
+    voidedAt: _maybeDate(row['voided_at']),
+    voidReason: row['void_reason'] as String?,
+    incurredOn: _date(row['incurred_on']),
+    payerUserId: row['payer_user_id'] as String?,
+  );
 
   static Outlet _outlet(Map<String, dynamic> row) => Outlet(
     id: row['id'] as String,

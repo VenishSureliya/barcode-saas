@@ -13,6 +13,7 @@ export 'src/tenancy/barcodes.dart';
 export 'src/tenancy/bills.dart';
 export 'src/tenancy/catalogue.dart';
 export 'src/tenancy/entities.dart';
+export 'src/tenancy/finance.dart';
 export 'src/tenancy/import.dart';
 export 'src/tenancy/invariants.dart';
 export 'src/tenancy/labels.dart';
