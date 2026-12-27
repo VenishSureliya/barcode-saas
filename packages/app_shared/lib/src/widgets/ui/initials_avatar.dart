@@ -5,8 +5,9 @@ import '../../theme/app_theme.dart';
 
 /// A letter avatar: a tinted squircle with the person's initials.
 ///
-/// The avatar is decorative: the name is always adjacent in the layout, so it
-/// is excluded from the accessibility tree instead of being read twice.
+/// The avatar is decorative: the person's full name is carried by the row's
+/// accessible label, context or a tooltip on the avatar, so the initials are
+/// excluded from the accessibility tree instead of being read twice.
 class InitialsAvatar extends StatelessWidget {
   const InitialsAvatar({required this.initials, this.size = 32, super.key});
 

@@ -1147,3 +1147,37 @@ defects found in that pass are fixed at the shared-widget level:
 or RTL layout, virtualizing inventory/search lists for catalogues beyond a few
 dozen rows, syncing filters into URL query parameters, and role-gated Report
 empty-state actions. Those are larger product decisions held for a later batch.
+
+---
+
+## 44. Sales activity rows read as compact ledger lines
+
+The dashboard's Sales activity feed is now read as a compact ledger rather
+than a repeated sentence: the initials avatar stays as the only visual clue to
+who acted, the activity label (`Sold item`, `Cancelled sale`) and product
+name(s) lead the row, and the amount is the emphasised figure on the right.
+The date, time, outlet and item count sit in one quiet meta line, with a seller
+note when a different actor cancelled someone else's sale. Status is written
+as `Paid` or `Cancelled`; only a cancelled amount is muted and struck through,
+and red is never the only signal.
+
+Two marks went away. The trailing chevron is gone because the whole row is the
+tap target and the icon implied a drill-down hierarchy the feed does not have.
+The repeated full actor name is gone from the visible row for the same reason -
+the monogram is enough at a glance - but the full name stays in the row's
+`Semantics` label and tooltip, so screen readers and hover still say who
+acted. Each row keeps its own hover/focus surface with a clear vertical gap so
+surfaces never touch, and the 48 px target, focus ring and large-text stacking
+of the amount remain. At 200 % text the meta line wraps and nothing ellipsizes
+or clips.
+
+The activity label and its semantics are selected through an exhaustive
+`switch` over the activity kind. Sales and cancellations are the first kinds;
+future sales, stock, billing or finance kinds extend that switch rather than
+adding a second row widget, and the compiler points at every branch to update.
+
+**What would change our mind:** a feed where the actor's name is the primary
+thing an owner scans for (for example a team accountability view), which would
+justify showing it in the visible row; or activity kinds that need an inline
+action instead of opening a record, which would bring a trailing affordance
+back.

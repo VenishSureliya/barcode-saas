@@ -1,5 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/widgets/dashboard/sales_activity_feed.dart';
 import 'package:app_shared/src/widgets/dashboard/sales_chart.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
@@ -185,6 +186,61 @@ void main() {
 
     expect(find.textContaining('Receipt sale-'), findsOneWidget);
     expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
+
+    handle.dispose();
+  });
+
+  testWidgets('sales activity rows lead with product, status and amount', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(signedInApp(_app()));
+    await tester.pumpAndSettle();
+
+    final Finder feed = find.byType(SalesActivityFeed);
+    expect(
+      find.descendant(of: feed, matching: find.text('Asha Patel')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: feed, matching: find.text('Venish Sureliya')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: feed, matching: find.text('AP')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: feed, matching: find.text('VS')),
+      findsNWidgets(2),
+    );
+
+    expect(find.text('Sold item'), findsNWidgets(2));
+    expect(find.text('Cancelled sale'), findsOneWidget);
+    expect(find.text('Paid'), findsNWidgets(2));
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.text('1 Dec, 09:30'), findsOneWidget);
+    expect(find.text('Station Road'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: feed,
+        matching: find.byIcon(LucideIcons.chevronRight),
+      ),
+      findsNothing,
+    );
+
+    final Text amount = tester.widget<Text>(find.text('₹13,000'));
+    expect(amount.style!.fontSize, 18);
+
+    // Row hover surfaces keep a real gap between them.
+    final Finder rows = find.descendant(
+      of: feed,
+      matching: find.byType(AppPressable),
+    );
+    final Rect first = tester.getRect(rows.at(0));
+    final Rect second = tester.getRect(rows.at(1));
+    expect(second.top - first.bottom, greaterThanOrEqualTo(Space.sm));
 
     handle.dispose();
   });
