@@ -1,5 +1,6 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
+import 'package:app_shared/src/screens/bill_screen.dart';
 import 'package:app_shared/src/widgets/inventory/barcode_scanner_page.dart';
 import 'package:app_shared/src/widgets/inventory/scanner_launcher.dart';
 import 'package:app_shared/src/widgets/shell/bottom_bar.dart';
@@ -34,6 +35,7 @@ _Shell _shell({
   String at = AppPath.dashboard,
   Session session = demoSession,
   String? scannedCode,
+  DemoStore? store,
 }) {
   final Membership member = session.memberships.first;
   final GoRouter router = buildAppRouter(
@@ -56,8 +58,22 @@ _Shell _shell({
         child: ShadApp.router(theme: AppTheme.light(), routerConfig: router),
       ),
       session: session,
+      repository: store,
+      store: store,
     ),
   );
+}
+
+class _FailingLookupStore extends DemoStore {
+  @override
+  Future<String?> saleIdByBillNumber({
+    required String businessId,
+    required String billNo,
+  }) async {
+    throw const TenancyFailure(
+      'Cannot reach the server. Check your connection and try again.',
+    );
+  }
 }
 
 void _phone(WidgetTester tester) {
@@ -287,5 +303,138 @@ void main() {
     expect(camera.events, <String>['start', 'stop', 'dispose']);
     expect(MobileScannerController.platformSessionOwner, isNull);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets(
+    'a bill barcode from the centre scan opens the bill, not the cart',
+    (WidgetTester tester) async {
+      _phone(tester);
+      final DemoStore store = DemoStore();
+      final _Shell shell = _shell(scannedCode: 'GSB011226001', store: store);
+
+      await tester.pumpWidget(shell.app);
+      await tester.pumpAndSettle();
+
+      await tester.tap(_scanAction);
+      await tester.pumpAndSettle();
+
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.bill('sale-0001'),
+      );
+      expect(find.byType(BillScreen), findsOneWidget);
+      expect(find.text('011226001'), findsOneWidget);
+      expect(find.text('Selling from'), findsNothing);
+      expect(find.text('Basket'), findsNothing);
+      expect(
+        ProviderScope.containerOf(tester.element(find.byType(BottomBar)))
+            .read(pendingSaleScansProvider),
+        isEmpty,
+      );
+
+      // The bill opened from the dashboard carries that origin, so Back returns
+      // there rather than to the history.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.dashboard,
+      );
+    },
+  );
+
+  testWidgets('a bill barcode scanned from the cart keeps Cart as its origin', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final DemoStore store = DemoStore();
+    final _Shell shell = _shell(
+      at: AppPath.cart,
+      scannedCode: 'GSB011226001',
+      store: store,
+    );
+
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_scanAction);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.bill('sale-0001'),
+    );
+    expect(find.byType(BillScreen), findsOneWidget);
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(BottomBar)))
+          .read(pendingSaleScansProvider),
+      isEmpty,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.cart,
+    );
+    expect(find.text('Basket'), findsOneWidget);
+  });
+
+  testWidgets('an unknown bill scan stays on the page with a neutral toast', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final DemoStore store = DemoStore();
+    final _Shell shell = _shell(scannedCode: 'GSB999999999', store: store);
+
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_scanAction);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.dashboard,
+    );
+    expect(find.byType(BillScreen), findsNothing);
+    expect(find.text('Basket'), findsNothing);
+    expect(find.text('Bill not found'), findsOneWidget);
+    expect(
+      find.textContaining('No bill in this business matches 999999999'),
+      findsOneWidget,
+    );
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(BottomBar)))
+          .read(pendingSaleScansProvider),
+      isEmpty,
+    );
+  });
+
+  testWidgets('a failed bill lookup stays put and explains the failure', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _FailingLookupStore store = _FailingLookupStore();
+    final _Shell shell = _shell(scannedCode: 'GSB011226001', store: store);
+
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(_scanAction);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.dashboard,
+    );
+    expect(find.byType(BillScreen), findsNothing);
+    expect(find.text('Could not open that bill'), findsOneWidget);
+    expect(find.textContaining('Cannot reach the server'), findsOneWidget);
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(BottomBar)))
+          .read(pendingSaleScansProvider),
+      isEmpty,
+    );
   });
 }

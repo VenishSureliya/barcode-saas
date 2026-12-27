@@ -4,12 +4,14 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../ui/app_row_button.dart';
+import 'bill_status.dart';
 
-/// One sale in the history: where, when, how much, and what was on it.
+/// One sale in the history: its bill number, customer, status, amount and
+/// where/when it happened.
 ///
 /// The row is the same shape wherever sales are listed, so the history and the
 /// dashboard's recent strip read alike. A row is a button because the whole
-/// point of the history is opening one sale to see its lines or reprint it.
+/// point of the history is opening one sale to see its lines or share it.
 class BillHistoryRow extends StatelessWidget {
   const BillHistoryRow({
     required this.bill,
@@ -24,50 +26,99 @@ class BillHistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final String stamp = DateFormat('d MMM, HH:mm').format(bill.soldAt);
+    final BillPaymentStatus status = billStatusOf(
+      cancelled: bill.cancelled,
+      status: bill.paymentStatus,
+    );
+    final bool cancelled = status == BillPaymentStatus.cancelled;
+    final String? rawCustomer = bill.customerName?.trim();
+    final String? customer = rawCustomer == null || rawCustomer.isEmpty
+        ? null
+        : rawCustomer;
+    final int due = cancelled || bill.outstandingPaise < 0
+        ? 0
+        : bill.outstandingPaise;
     final String items = bill.items == 1
         ? '1 item'
         : '${formatQty(bill.items)} items';
-    final String method = bill.paymentMethod == null
+    final String? rawMethod = bill.paymentMethod?.trim();
+    final String activity = rawMethod == null || rawMethod.isEmpty
         ? items
-        : '$items · ${bill.paymentMethod}';
-    final bool cancelled = bill.cancelled;
+        : '$items · $rawMethod';
+
+    final String label =
+        'Bill ${bill.reference}'
+        '${customer == null ? '' : ', $customer'}'
+        ', ${status.label}'
+        '${due > 0 ? ', ${formatPaise(due)} due' : ''}'
+        ', ${formatPaise(bill.totalPaise)}'
+        ', $stamp, ${bill.outletName}, $activity';
+
+    final TextStyle amountStyle = theme.figure.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w600,
+      color: cancelled ? theme.colorScheme.mutedForeground : theme.fg,
+      decoration: cancelled ? TextDecoration.lineThrough : null,
+    );
 
     final Widget details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(
-          bill.outletName,
-          style: theme.bodyStrong,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Text(
+              bill.reference,
+              style: theme.bodyStrong.copyWith(fontSize: 15.5, height: 1.3),
+              softWrap: true,
+            ),
+            BillStatusAtom(status: status),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          cancelled ? 'Cancelled · $stamp · $method' : '$stamp · $method',
-          style: cancelled
-              ? theme.tiny.copyWith(color: theme.dangerText)
-              : theme.tiny,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        if (customer != null) ...<Widget>[
+          const SizedBox(height: 2),
+          Text(customer, style: theme.body, softWrap: true),
+        ],
+        const SizedBox(height: Space.xs),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xxs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            if (due > 0)
+              Text(
+                '${formatPaise(due)} due',
+                style: theme.tiny.copyWith(
+                  color: theme.link,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            Text(bill.outletName, style: theme.tiny, softWrap: true),
+            Text(stamp, style: theme.tiny),
+            Text(activity, style: theme.tiny),
+          ],
         ),
       ],
     );
 
     final Widget total = Text(
       formatPaise(bill.totalPaise),
-      style: theme.figure,
-      maxLines: 1,
+      style: amountStyle,
+      softWrap: true,
     );
 
     return AppRowButton(
       onPressed: onPressed,
-      label:
-          '${bill.cancelled ? 'Cancelled sale' : 'Sale'} at ${bill.outletName}, '
-          '$stamp, ${formatPaise(bill.totalPaise)}',
+      label: label,
+      excludeSemantics: true,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          if (constraints.maxWidth < 420) {
+          final bool largeText =
+              MediaQuery.textScalerOf(context).scale(14) > 19;
+          if (constraints.maxWidth < 420 || largeText) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -78,6 +129,7 @@ class BillHistoryRow extends StatelessWidget {
             );
           }
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(child: details),
               const SizedBox(width: Space.md),

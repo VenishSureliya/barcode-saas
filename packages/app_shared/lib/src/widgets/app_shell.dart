@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +9,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../auth/session.dart';
 import '../navigation/app_paths.dart';
 import '../navigation/app_router.dart';
+import '../providers/app_providers.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
+import 'sales/sale_scan_resolver.dart';
 import 'shell/bottom_bar.dart';
 import 'shell/cart_chip.dart';
 import 'shell/nav_destination.dart';
@@ -96,7 +100,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 ///
 /// The selected destination is read from the address rather than held in state,
 /// so a link, a refresh or the Back button keeps the rail honest.
-class AppChrome extends ConsumerWidget {
+class AppChrome extends ConsumerStatefulWidget {
   const AppChrome({
     required this.session,
     required this.member,
@@ -113,9 +117,43 @@ class AppChrome extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppChrome> createState() => _AppChromeState();
+}
+
+class _AppChromeState extends ConsumerState<AppChrome> {
+  static const double _railBreakpoint = AppChrome._railBreakpoint;
+
+  StreamSubscription<ScanEvent>? _scans;
+
+  @override
+  void initState() {
+    super.initState();
+    // Hardware scanners and camera events feed one stream. A GSB sale barcode
+    // is handled here on any screen, while product scans keep going to the
+    // till's own listener untouched.
+    _scans = ref.read(scanServiceProvider).scans.listen(_onScan);
+  }
+
+  @override
+  void dispose() {
+    _scans?.cancel();
+    super.dispose();
+  }
+
+  void _onScan(ScanEvent event) {
+    if (!mounted || parseSaleScanToken(event.value) == null) return;
+    final String origin = GoRouter.of(context)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .path;
+    unawaited(openSaleBillScan(context, ref, raw: event.value, origin: origin));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final BusinessRole role = member.role;
+    final BusinessRole role = widget.member.role;
     final List<NavDestination> destinations = destinationsFor(role);
     final GoRouterState state = GoRouterState.of(context);
     final NavSection? selected = AppPath.sectionOf(state.uri.path);
@@ -170,8 +208,8 @@ class AppChrome extends ConsumerWidget {
                         destinations: destinations,
                         selected: selected,
                         onSelect: select,
-                        session: session,
-                        member: member,
+                        session: widget.session,
+                        member: widget.member,
                         manageBadge: approvals,
                         onOpenAccount: openAccount,
                       ),
@@ -180,7 +218,7 @@ class AppChrome extends ConsumerWidget {
                           children: <Widget>[
                             TopBar(
                               title: title,
-                              session: session,
+                              session: widget.session,
                               onOpenCart: openCart,
                               onOpenAccount: openAccount,
                             ),
@@ -190,7 +228,7 @@ class AppChrome extends ConsumerWidget {
                                 hideCart: hideCartChip,
                                 keyboardInset: keyboardInset,
                                 onOpenCart: openCart,
-                                child: child,
+                                child: widget.child,
                               ),
                             ),
                           ],
@@ -205,7 +243,7 @@ class AppChrome extends ConsumerWidget {
                     TopBar(
                       compact: true,
                       title: title,
-                      session: session,
+                      session: widget.session,
                       onOpenCart: openCart,
                       onOpenAccount: openAccount,
                     ),
@@ -215,7 +253,7 @@ class AppChrome extends ConsumerWidget {
                         hideCart: hideCartChip,
                         keyboardInset: keyboardOpen ? keyboardInset : 0,
                         onOpenCart: openCart,
-                        child: child,
+                        child: widget.child,
                       ),
                     ),
                     if (!keyboardOpen)

@@ -187,7 +187,7 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Receipt sale-'), findsOneWidget);
+    expect(find.text('011226001'), findsOneWidget);
     expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
 
     handle.dispose();

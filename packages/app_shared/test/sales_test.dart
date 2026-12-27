@@ -289,11 +289,12 @@ void main() {
     await tester.tap(find.text('Record sale'));
     await tester.pumpAndSettle();
 
-    // The till clears into the sale's own page, where Receipt makes the PDF.
-    expect(find.text('Receipt'), findsOneWidget);
-    expect(find.textContaining('Receipt sale-'), findsOneWidget);
+    // The till clears into the sale's own page, where Share receipt makes the
+    // PDF.
+    expect(find.text('Share receipt'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    expect(find.textContaining('Scan this code with GStock'), findsWidgets);
     expect(find.text('Solstice Desk Lamp'), findsWidgets);
-    expect(find.text('Lines'), findsOneWidget);
     expect(find.text('Record sale'), findsNothing);
   });
 
