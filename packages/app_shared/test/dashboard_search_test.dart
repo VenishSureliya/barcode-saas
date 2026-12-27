@@ -71,14 +71,30 @@ void main() {
       expect(_result('Solstice Desk Lamp'), findsOneWidget);
       expect(_result('Basalt 65% Keyboard'), findsNothing);
       // Searching takes over the page below the bar instead of pushing the
-      // dashboard down; the product row offers Add instead of a price.
+      // dashboard down. The row carries the facts the counter needs before
+      // opening the product: price, unit and stock at the chosen outlet.
       expect(find.text('Total sales'), findsNothing);
+      expect(find.text('Selling from Main Road'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(ProductSearch),
           matching: find.text(formatPaise(150000)),
         ),
-        findsNothing,
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ProductSearch),
+          matching: find.text('per pc'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ProductSearch),
+          matching: find.text('Low stock: 3 pc at Main Road'),
+        ),
+        findsOneWidget,
       );
       expect(
         find.bySemanticsLabel('Add Solstice Desk Lamp to cart'),
@@ -260,4 +276,176 @@ void main() {
 
     semantics.dispose();
   });
+
+  testWidgets('multi-word search ignores order and punctuation', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    final Finder field = find.byType(ShadInput).first;
+
+    await tester.enterText(field, 'desk lamp');
+    await tester.pumpAndSettle();
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(_result('Basalt 65% Keyboard'), findsNothing);
+
+    await tester.enterText(field, 'LAMP-desk');
+    await tester.pumpAndSettle();
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+
+    await tester.enterText(field, '65 keyboard');
+    await tester.pumpAndSettle();
+    expect(_result('Basalt 65% Keyboard'), findsOneWidget);
+    expect(_result('Solstice Desk Lamp'), findsNothing);
+
+    // Both words must match the same product: nothing here has both a lamp
+    // and a keyboard.
+    await tester.enterText(field, 'lamp keyboard');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.textContaining('No products match'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a result with no stock says None in words and shows price', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'keyboard');
+    await tester.pumpAndSettle();
+
+    expect(_result('Basalt 65% Keyboard'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text('None at Main Road'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text(formatPaise(650000)),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text('per pc'),
+      ),
+      findsOneWidget,
+    );
+    final Finder add = find.bySemanticsLabel('Add Basalt 65% Keyboard to cart');
+    expect(add, findsOneWidget);
+    final ShadButton button = tester.widget<ShadButton>(
+      find.descendant(of: add, matching: find.byType(ShadButton)),
+    );
+    expect(button.enabled, isFalse);
+  });
+
+  testWidgets('search results do not overflow at 200 % text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(_shell().app);
+    await tester.pumpAndSettle();
+
+    // Make the demo name long enough that one line cannot hold it.
+    await tester.enterText(find.byType(ShadInput).first, 'solstice desk lamp');
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(_result('Solstice Desk Lamp'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text(formatPaise(150000)),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text('Low stock: 3 pc at Main Road'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Selling from Main Road'), findsOneWidget);
+
+    final Text name = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(ProductSearch),
+        matching: find.text('Solstice Desk Lamp'),
+      ),
+    );
+    expect(name.maxLines, isNull);
+    expect(name.overflow, isNot(TextOverflow.ellipsis));
+
+    final Finder add = find.bySemanticsLabel('Add Solstice Desk Lamp to cart');
+    expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(add).width, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('a search with no match offers Clear search and Add product', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final _Shell shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput).first, 'zzz');
+    await tester.pumpAndSettle();
+
+    final Finder clear = find.widgetWithText(ShadButton, 'Clear search');
+    final Finder add = find.widgetWithText(ShadButton, 'Add product');
+    expect(clear, findsOneWidget);
+    expect(add, findsOneWidget);
+    expect(tester.getSize(clear).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Total sales'), findsOneWidget);
+    expect(
+      tester.widget<ShadInput>(find.byType(ShadInput).first).controller?.text,
+      isEmpty,
+    );
+  });
+
+  testWidgets(
+    'the no-result state opens Add product and keeps the return path',
+    (WidgetTester tester) async {
+      _phone(tester);
+      final _Shell shell = _shell();
+      await tester.pumpWidget(shell.app);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(ShadInput).first, 'zzz');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ShadButton, 'Add product'));
+      await tester.pumpAndSettle();
+
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.newProduct,
+      );
+    },
+  );
 }

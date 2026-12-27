@@ -47,6 +47,11 @@ class ProductSearch extends ConsumerStatefulWidget {
 }
 
 class _ProductSearchState extends ConsumerState<ProductSearch> {
+  /// How many result rows are drawn at once. A shop with thousands of SKUs
+  /// can match many products on a short query; the person narrows with another
+  /// word instead of the page building every row.
+  static const int _resultLimit = 50;
+
   final TextEditingController _field = TextEditingController();
   String _query = '';
 
@@ -54,6 +59,12 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
   void dispose() {
     _field.dispose();
     super.dispose();
+  }
+
+  void _clearSearch() {
+    _field.clear();
+    setState(() => _query = '');
+    widget.onQueryChanged?.call('');
   }
 
   double _quantityIn(List<SaleBasketLine> basket, String productId) {
@@ -68,25 +79,37 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
     final ShadThemeData theme = ShadTheme.of(context);
     final AsyncValue<List<Product>> products = ref.watch(productsProvider);
     final List<SaleBasketLine> basket = ref.watch(saleBasketProvider);
-    final List<Outlet> outlets =
-        ref.watch(outletsProvider).value ?? const <Outlet>[];
+    final AsyncValue<List<Outlet>> outletsState = ref.watch(outletsProvider);
+    final List<Outlet> outlets = outletsState.value ?? const <Outlet>[];
     final Outlet? outlet = chosenSaleOutlet(
       outlets,
       ref.watch(selectedSaleOutletProvider),
     );
     final AsyncValue<List<StockLevel>> stock = ref.watch(stockLevelsProvider);
     final String query = _query.trim();
-    final List<Product> matches = query.isEmpty
-        ? <Product>[]
-        : <Product>[
-            for (final Product product in products.value ?? const <Product>[])
-              if (product.active && productMatchesQuery(product, query))
-                product,
-          ];
-    matches.sort(
-      (Product a, Product b) =>
-          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-    );
+
+    final List<({Product product, int score})> scored =
+        <({Product product, int score})>[];
+    if (query.isNotEmpty) {
+      for (final Product product in products.value ?? const <Product>[]) {
+        if (!product.active) continue;
+        final int score = productSearchScore(product, query);
+        if (score > 0) scored.add((product: product, score: score));
+      }
+      scored.sort((
+        ({Product product, int score}) a,
+        ({Product product, int score}) b,
+      ) {
+        final int byScore = b.score.compareTo(a.score);
+        if (byScore != 0) return byScore;
+        return a.product.name.toLowerCase().compareTo(
+          b.product.name.toLowerCase(),
+        );
+      });
+    }
+    final List<Product> matches = <Product>[
+      for (final ({Product product, int score}) match in scored) match.product,
+    ];
 
     final Widget results;
     if (products.hasError && !products.isLoading) {
@@ -130,15 +153,67 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
     } else if (matches.isEmpty) {
       results = Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: Semantics(
-          liveRegion: true,
-          child: Text('No products match “$query”.', style: theme.muted),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              liveRegion: true,
+              child: Text('No products match “$query”.', style: theme.muted),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              'Try fewer words, check the spelling, or add it to the '
+              'catalogue.',
+              style: theme.tiny,
+            ),
+            const SizedBox(height: Space.md),
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: <Widget>[
+                ShadButton.outline(
+                  height: AppTheme.controlHeight,
+                  leading: const Icon(LucideIcons.x, size: 15),
+                  onPressed: _clearSearch,
+                  child: const ButtonLabel('Clear search'),
+                ),
+                ShadButton(
+                  height: AppTheme.controlHeight,
+                  leading: const Icon(LucideIcons.plus, size: 15),
+                  onPressed: () => context.go(
+                    AppPath.newProduct,
+                    // Back returns to the page the search was typed on.
+                    extra: widget.productBackPath,
+                  ),
+                  child: const ButtonLabel('Add product'),
+                ),
+              ],
+            ),
+          ],
         ),
       );
     } else {
+      final int shown = matches.length > _resultLimit
+          ? _resultLimit
+          : matches.length;
       results = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          for (int i = 0; i < matches.length; i++) ...<Widget>[
+          if (matches.length > shown)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.md,
+                Space.xs,
+                Space.md,
+                Space.sm,
+              ),
+              child: Text(
+                'Showing the first $shown of ${matches.length} matches. '
+                'Type more words to narrow.',
+                style: theme.tiny,
+              ),
+            ),
+          for (int i = 0; i < shown; i++) ...<Widget>[
             if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
             _ResultRow(
               product: matches[i],
@@ -152,6 +227,15 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
           ],
         ],
       );
+    }
+
+    final String outletLabel;
+    if (outlet != null) {
+      outletLabel = 'Selling from ${outlet.name}';
+    } else if (outletsState.hasValue) {
+      outletLabel = 'No open outlet';
+    } else {
+      outletLabel = 'Checking outlet…';
     }
 
     return Column(
@@ -179,6 +263,13 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
         ],
         if (query.isNotEmpty) ...<Widget>[
           const SizedBox(height: Space.md),
+          Text(
+            outletLabel,
+            style: outlet == null && outletsState.hasValue
+                ? theme.tiny.copyWith(color: theme.dangerText)
+                : theme.tiny,
+          ),
+          const SizedBox(height: Space.sm),
           results,
         ] else ...<Widget>[const SizedBox(height: Space.lg), widget.child],
       ],
@@ -213,26 +304,63 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final String? category = product.category?.trim();
-    final String? barcode = product.barcode?.trim();
     final bool noOutlet = outlet == null;
-    final bool noneHere = outlet != null && onHand != null && onHand! <= 0;
+    final bool shelfLoading = !noOutlet && onHand == null;
+    final bool noneHere = !noOutlet && onHand != null && onHand! <= 0;
     final bool atCeiling =
-        outlet != null && onHand != null && onHand! > 0 && inCart >= onHand!;
+        !noOutlet && onHand != null && onHand! > 0 && inCart >= onHand!;
     final bool canAdd = !noOutlet && !noneHere && !atCeiling;
 
-    final String detail;
+    final String stock;
     if (noOutlet) {
-      detail = 'No open outlet';
+      stock = 'No open outlet';
+    } else if (shelfLoading) {
+      stock = 'Checking stock at ${outlet!.name}…';
     } else if (noneHere) {
-      detail = 'None at ${outlet!.name}';
-    } else if (atCeiling) {
-      detail = 'All stock is in the cart';
+      // Kept as plain words: the seller reads "none" without decoding a colour.
+      stock = 'None at ${outlet!.name}';
     } else {
-      detail = <String>[
-        if (category != null && category.isNotEmpty) category,
-        if (barcode != null && barcode.isNotEmpty) barcode,
-      ].join(' · ');
+      final bool low = isLowStock(
+        onHand: onHand!,
+        reorderPoint: product.reorderPoint,
+      );
+      final String cover = low ? 'Low stock' : 'In stock';
+      final String inCartNote = atCeiling ? ' · all in cart' : '';
+      stock =
+          '$cover: ${formatQty(onHand!)} ${product.unit} at ${outlet!.name}'
+          '$inCartNote';
+    }
+
+    final TextStyle stockStyle = noneHere
+        ? theme.tiny.copyWith(color: theme.dangerText)
+        : theme.tiny;
+
+    final String semanticsLabel =
+        'Open ${product.name}, ${formatPaise(product.pricePaise)} per '
+        '${product.unit}, $stock';
+
+    final Widget control;
+    if (inCart > 0) {
+      control = SaleQuantityStepper(
+        product: product,
+        quantity: inCart,
+        canIncrement: canAdd,
+      );
+    } else {
+      control = Semantics(
+        button: true,
+        enabled: canAdd,
+        label: 'Add ${product.name} to cart',
+        onTap: canAdd ? onAdd : null,
+        excludeSemantics: true,
+        child: ShadButton(
+          height: AppTheme.controlHeight,
+          enabled: canAdd,
+          leading: const Icon(LucideIcons.shoppingCart, size: 15),
+          onPressed: canAdd ? onAdd : null,
+          child: const ButtonLabel('Add'),
+        ),
+      );
     }
 
     return Padding(
@@ -240,65 +368,74 @@ class _ResultRow extends StatelessWidget {
         horizontal: Space.md,
         vertical: Space.xs,
       ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: AppRowButton(
-              minHeight: 56,
-              padding: EdgeInsets.zero,
-              label: 'Open ${product.name}',
-              excludeSemantics: true,
-              onPressed: () => context.go(
-                AppPath.product(product.id),
-                // Back returns to the page the search was typed on.
-                extra: backPath,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final bool stacked =
+              MediaQuery.textScalerOf(context).scale(14) > 19 ||
+              constraints.maxWidth < 220;
+          final Widget info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(product.name, style: theme.bodyStrong),
+              const SizedBox(height: Space.xs),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: 0,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  Text(
-                    product.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.bodyStrong,
-                  ),
-                  if (detail.isNotEmpty)
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: noneHere
-                          ? theme.tiny.copyWith(color: theme.dangerText)
-                          : theme.tiny,
-                    ),
+                  Text(formatPaise(product.pricePaise), style: theme.figure),
+                  Text('per ${product.unit}', style: theme.tiny),
                 ],
               ),
+              const SizedBox(height: Space.xs),
+              Text(stock, style: stockStyle),
+            ],
+          );
+
+          final Widget action = stacked
+              ? (inCart > 0
+                    ? Align(alignment: Alignment.centerLeft, child: control)
+                    : SizedBox(width: double.infinity, child: control))
+              : control;
+
+          final Widget details = AppRowButton(
+            minHeight: 56,
+            padding: EdgeInsets.zero,
+            label: semanticsLabel,
+            excludeSemantics: true,
+            onPressed: () => context.go(
+              AppPath.product(product.id),
+              // Back returns to the page the search was typed on.
+              extra: backPath,
             ),
-          ),
-          const SizedBox(width: Space.sm),
-          if (inCart > 0)
-            SaleQuantityStepper(
-              product: product,
-              quantity: inCart,
-              canIncrement: canAdd,
-            )
-          else
-            Semantics(
-              button: true,
-              enabled: canAdd,
-              label: 'Add ${product.name} to cart',
-              onTap: canAdd ? onAdd : null,
-              excludeSemantics: true,
-              child: ShadButton(
-                height: AppTheme.controlHeight,
-                enabled: canAdd,
-                leading: const Icon(LucideIcons.shoppingCart, size: 15),
-                onPressed: canAdd ? onAdd : null,
-                child: const ButtonLabel('Add'),
+            child: info,
+          );
+
+          if (stacked) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                details,
+                const SizedBox(height: Space.sm),
+                action,
+                const SizedBox(height: Space.xs),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Expanded(child: details),
+              const SizedBox(width: Space.sm),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 96, minHeight: 48),
+                child: action,
               ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
