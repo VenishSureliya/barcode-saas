@@ -1079,3 +1079,27 @@ the same 38 px pill in a 40 px track with a 48 px target.
 
 **What would change our mind:** a phone layout that needs the section title and
 period selector stacked to make room for a very large period label.
+
+---
+
+## 42. Decorative rules give way to type and spacing
+
+The short 24x3 rules that led section and metric labels read as a repeated
+template ornament, so they are gone. Dashboard titles, onboarding's eyebrow
+and the sign-in cover now stand on their own typography and spacing;
+`StatTile` and `MetricFigure` carry lead and alert tones in their label type
+(blue and heavier for the lead, red for an alert, with the value and memo also
+red) instead of drawing a coloured rule above themselves. `RuleReveal` is
+deleted, and `PageScaffold` keeps only its full-width desk hairline without the
+overlaid 64 px blue mark. The toast drops its 3 px tone stripe; the leading icon,
+surface and wording still carry the tone.
+
+Functional marks stay: the revenue-share bar, loading trace, active navigation
+indicators, chart gridlines, structural dividers and text placeholders. The
+point is to keep geometry for data and state, not for decoration. Earlier
+entries that described short tone rules or blue marks (30, 33-35 and 41) are
+superseded on that point.
+
+**What would change our mind:** a dense screen where labels alone fail to
+separate groups at a glance in usability testing, or a redesign that gives
+lead/alert a stronger non-colour cue such as a text status word.

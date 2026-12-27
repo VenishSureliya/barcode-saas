@@ -6,10 +6,11 @@ import '../../theme/app_theme.dart';
 /// One number, its label, and the line of context that makes it mean
 /// something.
 ///
-/// The shared metric block sits directly on the paper: a short tone rule, a
-/// quiet label, the figure and its memo. No card or border wraps it, matching
-/// the flat reference layout; screens group related figures in a [StatStrip]
-/// with space between them instead of boxing each one.
+/// The shared metric block sits directly on the paper: a quiet label, the
+/// figure and its memo. No card, border or rule wraps it, matching the flat
+/// reference layout; screens group related figures in a [StatStrip] with space
+/// between them instead of boxing each one. Tone is carried by type alone: the
+/// lead tile's label turns blue and the alert tile's label and value turn red.
 class StatTile extends StatelessWidget {
   const StatTile({
     required this.label,
@@ -24,20 +25,24 @@ class StatTile extends StatelessWidget {
   final String value;
   final String? memo;
 
-  /// Marks the one tile that leads the strip. Only its rule turns blue.
+  /// Marks the one tile that leads the strip. Its label turns blue and heavier.
   final bool lead;
 
   /// A number that means "something is wrong" (below reorder, for instance).
+  /// Its label and value turn red.
   final bool alert;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Color accent = alert
-        ? theme.dangerText
-        : lead
-        ? theme.colorScheme.primary
-        : theme.colorScheme.border;
+    final TextStyle labelStyle = theme.eyebrow.copyWith(
+      color: alert
+          ? theme.dangerText
+          : lead
+          ? theme.link
+          : null,
+      fontWeight: alert || lead ? FontWeight.w600 : null,
+    );
 
     return Semantics(
       label: memo == null ? '$label, $value' : '$label, $value, $memo',
@@ -46,20 +51,7 @@ class StatTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SizedBox(
-              width: 24,
-              height: 3,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: accent,
-                  shape: const RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(2)),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.md),
-            Text(label, style: theme.eyebrow, maxLines: 2),
+            Text(label, style: labelStyle, maxLines: 2),
             const SizedBox(height: Space.sm),
             FittedBox(
               fit: BoxFit.scaleDown,

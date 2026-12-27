@@ -14,7 +14,7 @@ import 'reveal.dart';
 /// scrolls away, so a page spends its first pixels on the thing the person came
 /// for instead of repeating the title above it.
 ///
-/// On a phone the Back link and the decorative rule are dropped: the top bar
+/// On a phone the Back link and the desk hairline are dropped: the top bar
 /// names the page and the platform's back gesture already returns. Only true
 /// page actions appear there, as one consistent row of 48 px icon controls.
 /// Filters and sorts sit below it as quiet tabs; on a desk a page can ask for
@@ -98,21 +98,8 @@ class PageScaffold extends StatelessWidget {
 
         final bool inlineWide = wide && inlineFilters && filters.isNotEmpty;
         final Widget rule = SizedBox(
-          height: 2,
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: theme.colorScheme.border),
-                    ),
-                  ),
-                ),
-              ),
-              RuleReveal(width: 64, color: theme.colorScheme.primary),
-            ],
-          ),
+          height: 1,
+          child: ColoredBox(color: theme.colorScheme.border),
         );
         final List<Widget> top = <Widget>[];
 
@@ -160,7 +147,7 @@ class PageScaffold extends StatelessWidget {
         } else if (wide) {
           if (leading != null || actions.isNotEmpty) {
             // On a desk the way back stays on the left and the actions keep
-            // the right, closed by the hairline and its short blue mark.
+            // the right, closed by the full-width hairline.
             top.add(
               PageActionScope(
                 compact: false,
@@ -186,8 +173,9 @@ class PageScaffold extends StatelessWidget {
             top.add(const SizedBox(height: Space.xl));
           }
         } else if (actions.isNotEmpty) {
-          // A phone has no back row and no rule. Its page actions always take
-          // the same compact row, right aligned, before the page's content.
+          // A phone has no back row and no hairline. Its page actions always
+          // take the same compact row, right aligned, before the page's
+          // content.
           top.add(
             PageActionScope(
               compact: true,

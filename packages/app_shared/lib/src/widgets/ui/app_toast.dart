@@ -349,59 +349,45 @@ class _ToastSurface extends StatelessWidget {
         borderColor: error ? foreground.withValues(alpha: .25) : scheme.border,
         clip: true,
         padding: EdgeInsets.zero,
-        child: IntrinsicHeight(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.lg,
+            Space.md,
+          ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // The tone's one mark: a rule down the edge, the same stroke the
-              // rest of the app uses to lead a block.
-              Container(width: 3, color: accent),
+              Icon(
+                switch (tone) {
+                  AppToastTone.success => LucideIcons.circleCheck,
+                  AppToastTone.error => LucideIcons.circleAlert,
+                  AppToastTone.info => LucideIcons.circleHelp,
+                },
+                size: 17,
+                color: accent,
+              ),
+              const SizedBox(width: Space.sm),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Space.lg,
-                    Space.md,
-                    Space.lg,
-                    Space.md,
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        switch (tone) {
-                          AppToastTone.success => LucideIcons.circleCheck,
-                          AppToastTone.error => LucideIcons.circleAlert,
-                          AppToastTone.info => LucideIcons.circleHelp,
-                        },
-                        size: 17,
-                        color: accent,
-                      ),
-                      const SizedBox(width: Space.sm),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              title,
-                              style: theme.bodyStrong.copyWith(
-                                color: foreground,
-                              ),
-                            ),
-                            if (description case final String text)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  text,
-                                  style: theme.tiny.copyWith(
-                                    color: foreground.withValues(alpha: .9),
-                                  ),
-                                ),
-                              ),
-                          ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: theme.bodyStrong.copyWith(color: foreground),
+                    ),
+                    if (description case final String text)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          text,
+                          style: theme.tiny.copyWith(
+                            color: foreground.withValues(alpha: .9),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ],

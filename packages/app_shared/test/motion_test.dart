@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/ui/page_scaffold.dart';
-import 'package:app_shared/src/widgets/ui/reveal.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -16,7 +15,7 @@ void main() {
     expect(Motion.slow, const Duration(milliseconds: 260));
   });
 
-  testWidgets('the splash is one quiet brand fade with no drawing rule', (
+  testWidgets('the splash is one quiet brand fade', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -26,7 +25,6 @@ void main() {
     expect(find.byType(BrandMark), findsOneWidget);
     expect(find.text('GStock'), findsOneWidget);
     expect(find.text('Checking your session'), findsOneWidget);
-    expect(find.byType(RuleReveal), findsNothing);
     expect(tester.hasRunningAnimations, isTrue);
 
     await tester.pump(const Duration(milliseconds: 100));
