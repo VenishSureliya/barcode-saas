@@ -1090,6 +1090,1290 @@ begin
   if archived is null then raise exception 'the business row was erased, not archived'; end if;
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Finance: bill numbers, customers/udhaar, suppliers/purchases/expenses, and
+-- restricted movement kinds. A fresh business per finance test keeps the
+-- earlier Alpha totals untouched.
+-- ---------------------------------------------------------------------------
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000f1', 'fiza@example.test'),
+  ('00000000-0000-0000-0000-0000000000f2', 'farhan@example.test'),
+  ('00000000-0000-0000-0000-0000000000f3', 'gita@example.test');
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+select public.create_business('Finance Test Co f1', 'Fiza', 'Finance Main f1');
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f3';
+select public.create_business('Other Test Co f3', 'Gita', 'Other Main f3');
+reset role;
+
+insert into public._fixture (k, v)
+select 'fin_business', id::text from public.businesses where name = 'Finance Test Co f1'
+union all
+select 'fin_outlet', o.id::text
+  from public.outlets o join public.businesses b on b.id = o.business_id
+ where b.name = 'Finance Test Co f1' and o.name = 'Finance Main f1'
+union all
+select 'other_business', id::text from public.businesses where name = 'Other Test Co f3'
+union all
+select 'other_outlet', o.id::text
+  from public.outlets o join public.businesses b on b.id = o.business_id
+ where b.name = 'Other Test Co f3' and o.name = 'Other Main f3';
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+insert into public.products (business_id, sku, name, category, cost_paise, price_paise)
+values
+  ((select v::uuid from public._fixture where k = 'fin_business'), 'FIN-W', 'Finance Widget', 'Tools', 4000, 9000),
+  ((select v::uuid from public._fixture where k = 'fin_business'), 'FIN-G', 'Finance Gadget', 'Tools', 1000, 5000);
+insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty, unit_cost_paise)
+select (select v::uuid from public._fixture where k = 'fin_business'),
+       (select v::uuid from public._fixture where k = 'fin_outlet'),
+       p.id,
+       'purchase',
+       case p.sku when 'FIN-W' then 200 else 80 end,
+       p.cost_paise
+  from public.products p
+ where p.business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and p.sku in ('FIN-W', 'FIN-G');
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f3';
+insert into public.products (business_id, sku, name, cost_paise, price_paise)
+values ((select v::uuid from public._fixture where k = 'other_business'), 'OTH-1', 'Other Widget', 100, 200);
+reset role;
+
+insert into public._fixture (k, v)
+select 'fin_widget', id::text from public.products
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business') and sku = 'FIN-W'
+union all
+select 'fin_gadget', id::text from public.products
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business') and sku = 'FIN-G';
+
+-- Farhan joins Finance Co as an employee through the normal key flow.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+insert into public.business_keys (business_id, role)
+values ((select v::uuid from public._fixture where k = 'fin_business'), 'employee');
+reset role;
+
+insert into public._fixture (k, v)
+select 'fin_key', code from public.business_keys
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and role = 'employee' and used_at is null
+ order by created_at desc limit 1;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+select public.redeem_business_key((select v from public._fixture where k = 'fin_key'), 'Farhan');
+reset role;
+
+insert into public._fixture (k, v)
+select 'fin_join', id::text from public.join_requests
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and user_id = '00000000-0000-0000-0000-0000000000f2'
+   and status = 'pending'
+ order by requested_at desc limit 1;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+select public.decide_join_request((select v::uuid from public._fixture where k = 'fin_join'), true, null);
+reset role;
+
+-- Bill numbers, old 4-arg record_sale, customers, credit sale with deposit.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  gadget uuid := (select v::uuid from public._fixture where k = 'fin_gadget');
+  s1 uuid;
+  s2 uuid;
+  s_old1 uuid;
+  s_old2 uuid;
+  s_dep uuid;
+  s_nodep uuid;
+  c1 uuid;
+  c2 uuid;
+  rec public.sales;
+  cust public.customers;
+  today_local date;
+  prefix text;
+  n integer;
+  refused boolean := false;
+begin
+  today_local := (now() at time zone 'Asia/Kolkata')::date;
+  prefix := to_char(today_local, 'DDMMYY');
+
+  -- The old 4-argument call still works and now gets a bill number.
+  s1 := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 1)),
+    'cash'
+  );
+  s2 := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 1)),
+    'upi'
+  );
+
+  select * into rec from public.sales where id = s1;
+  if rec.bill_no <> (prefix || '001') or rec.bill_sequence <> 1 or rec.bill_date <> today_local then
+    raise exception 'first bill number was % / % / %', rec.bill_no, rec.bill_sequence, rec.bill_date;
+  end if;
+  if rec.total_paise <> 9000 or rec.payment_method <> 'cash' then
+    raise exception 'old record_sale did not store the sale as before';
+  end if;
+  select * into rec from public.sales where id = s2;
+  if rec.bill_no <> (prefix || '002') or rec.bill_sequence <> 2 then
+    raise exception 'second bill number was % / %', rec.bill_no, rec.bill_sequence;
+  end if;
+  if not exists (
+    select 1 from public.sale_balances
+     where sale_id = s1 and payment_status = 'paid' and outstanding_paise = 0 and paid_paise = 9000
+  ) then
+    raise exception 'a paid legacy sale is not marked paid';
+  end if;
+  if not exists (
+    select 1 from public.recent_sales(biz, 20)
+     where sale_id = s1 and bill_no = (prefix || '001') and payment_status = 'paid'
+       and outstanding_paise = 0 and paid_paise = 9000
+  ) then
+    raise exception 'recent_sales is missing bill/payment columns';
+  end if;
+
+  -- Cancelling keeps the bill number; its activity row is cancelled/zero.
+  perform public.cancel_sale(s2);
+  select * into rec from public.sales where id = s2;
+  if rec.cancelled_at is null or rec.bill_no <> (prefix || '002') or rec.bill_sequence <> 2 then
+    raise exception 'cancelling changed the bill identity';
+  end if;
+  if not exists (
+    select 1 from public.recent_sales(biz, 20)
+     where sale_id = s2 and event_kind = 'cancelled' and payment_status = 'cancelled'
+       and outstanding_paise = 0
+  ) then
+    raise exception 'cancellation event did not carry cancelled status';
+  end if;
+
+  -- sold_at determines the local date: 20:00 UTC is the next day in IST.
+  insert into public.sales (business_id, outlet_id, total_paise, payment_method, sold_at, created_by)
+  values (biz, outlet, 0, 'cash', '2025-01-15 20:00:00+00', auth.uid())
+  returning id into s_old1;
+  select * into rec from public.sales where id = s_old1;
+  if rec.bill_date <> date '2025-01-16' or rec.bill_no <> '160125001' or rec.bill_sequence <> 1 then
+    raise exception 'timezone bill date was % / % / %', rec.bill_date, rec.bill_no, rec.bill_sequence;
+  end if;
+  insert into public.sales (business_id, outlet_id, total_paise, payment_method, sold_at, created_by)
+  values (biz, outlet, 0, 'cash', '2025-01-15 21:00:00+00', auth.uid())
+  returning id into s_old2;
+  select * into rec from public.sales where id = s_old2;
+  if rec.bill_no <> '160125002' or rec.bill_sequence <> 2 then
+    raise exception 'second local-day bill was % / %', rec.bill_no, rec.bill_sequence;
+  end if;
+
+  -- Customer creation trims, normalises phone, and reuses active phone.
+  c1 := public.create_customer(biz, '  Ravi Kumar  ', '+91 98765 43210');
+  if c1 is null then raise exception 'customer was not created'; end if;
+  c2 := public.create_customer(biz, 'Ravi Again', '9876543210');
+  if c2 <> c1 then raise exception 'same active phone created a second customer'; end if;
+  select * into cust from public.customers where id = c1;
+  if cust.name <> 'Ravi Kumar' or cust.phone <> '9876543210' or not cust.active then
+    raise exception 'customer was not stored cleanly (% / %)', cust.name, cust.phone;
+  end if;
+  refused := false;
+  begin
+    perform public.create_customer(
+      (select v::uuid from public._fixture where k = 'other_business'), 'Intruder', null
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a non-member created a customer'; end if;
+
+  -- Credit sale with deposit: charge + deposit payment, idempotent replay.
+  s_dep := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 2)),
+    'credit', c1, null, 5000, '10000000-0000-0000-0000-000000000001'::uuid
+  );
+  select * into rec from public.sales where id = s_dep;
+  if rec.total_paise <> 18000 or rec.customer_id <> c1 or rec.customer_name <> 'Ravi Kumar'
+     or rec.payment_method <> 'credit'
+     or rec.client_request_id <> '10000000-0000-0000-0000-000000000001' then
+    raise exception 'credit sale header is wrong';
+  end if;
+  if rec.bill_no <> (prefix || '003') or rec.bill_sequence <> 3 then
+    raise exception 'cancelled number was reused (got % / %)', rec.bill_no, rec.bill_sequence;
+  end if;
+  select count(*) into n from public.customer_ledger;
+  if n <> 0 then raise exception 'an employee read the customer ledger directly'; end if;
+  if not exists (
+    select 1 from public.customer_payments
+     where business_id = biz and customer_id = c1 and amount_paise = 5000 and kind = 'payment'
+  ) then
+    raise exception 'deposit payment was not recorded';
+  end if;
+  if public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 2)),
+    'credit', c1, null, 5000, '10000000-0000-0000-0000-000000000001'::uuid
+  ) <> s_dep then
+    raise exception 'credit sale replay returned a different id';
+  end if;
+  select count(*) into n from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'credit sale replay created % sales', n; end if;
+  select count(*) into n from public.customer_payments
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'credit sale replay created % deposit payments', n; end if;
+
+  -- Credit needs a customer and must leave a balance due.
+  refused := false;
+  begin
+    perform public.record_sale(
+      biz, outlet,
+      jsonb_build_array(jsonb_build_object('product_id', gadget, 'qty', 1)),
+      'credit', null, null, null, '10000000-0000-0000-0000-000000000009'::uuid
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a credit sale without a customer was accepted'; end if;
+  refused := false;
+  begin
+    perform public.record_sale(
+      biz, outlet,
+      jsonb_build_array(jsonb_build_object('product_id', gadget, 'qty', 1)),
+      'credit', c1, null, 5000, '10000000-0000-0000-0000-000000000010'::uuid
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a fully-paid credit sale was accepted'; end if;
+
+  -- Second credit sale with no deposit.
+  s_nodep := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', gadget, 'qty', 1)),
+    'credit', c1, 'Ravi Kumar', null, '10000000-0000-0000-0000-000000000002'::uuid
+  );
+  select * into rec from public.sales where id = s_nodep;
+  if rec.total_paise <> 5000 or rec.customer_id <> c1 or rec.payment_method <> 'credit' then
+    raise exception 'second credit sale header is wrong';
+  end if;
+end $$;
+reset role;
+
+-- Make FIFO order deterministic inside this single test transaction.
+update public.sales
+   set sold_at = '2026-01-10 10:00:00+00'
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and client_request_id = '10000000-0000-0000-0000-000000000001';
+update public.sales
+   set sold_at = '2026-01-11 10:00:00+00'
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and client_request_id = '10000000-0000-0000-0000-000000000002';
+
+insert into public._fixture (k, v)
+select 'fin_customer', id::text from public.customers
+ where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+   and phone = '9876543210';
+
+-- The bill immutability guard refuses rewriting the identity columns.
+do $$
+declare
+  v_sale uuid;
+  v_bill text;
+  refused boolean := false;
+begin
+  select id, bill_no into v_sale, v_bill
+    from public.sales
+   where business_id = (select v::uuid from public._fixture where k = 'fin_business')
+     and client_request_id = '10000000-0000-0000-0000-000000000001';
+  begin
+    update public.sales set bill_no = 'HACK' where id = v_sale;
+  exception when others then refused := true;
+  end;
+  if not refused then raise exception 'a bill number was updated'; end if;
+  if (select bill_no from public.sales where id = v_sale) <> v_bill then
+    raise exception 'the guarded bill number changed';
+  end if;
+end $$;
+
+-- Customer payments: FIFO, overpay refusal, specific bill payment, cancellation.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  gadget uuid := (select v::uuid from public._fixture where k = 'fin_gadget');
+  cust uuid := (select v::uuid from public._fixture where k = 'fin_customer');
+  s1 uuid;
+  s2 uuid;
+  s3 uuid;
+  s4 uuid;
+  p1 uuid;
+  p2 uuid;
+  n integer;
+  refused boolean := false;
+begin
+  select id into s1 from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000001';
+  select id into s2 from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000002';
+
+  -- FIFO payment 15000: 13000 clears s1, 2000 goes to s2.
+  p1 := public.record_customer_payment(
+    biz, cust, 15000, 'cash', outlet, null, 'FIFO collection',
+    '20000000-0000-0000-0000-000000000001'::uuid
+  );
+  if p1 is null then raise exception 'customer payment was not recorded'; end if;
+  if public.record_customer_payment(
+    biz, cust, 15000, 'cash', outlet, null, 'FIFO collection',
+    '20000000-0000-0000-0000-000000000001'::uuid
+  ) <> p1 then
+    raise exception 'payment replay returned a different id';
+  end if;
+  select count(*) into n from public.customer_payments
+   where business_id = biz and client_request_id = '20000000-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'payment replay created % rows', n; end if;
+  if exists (
+    select 1 from public.customer_bills(cust)
+     where sale_id = s1 and (payment_status <> 'paid' or outstanding_paise <> 0 or paid_paise <> 18000)
+  ) then
+    raise exception 'FIFO did not clear the oldest bill first';
+  end if;
+  if exists (
+    select 1 from public.customer_bills(cust)
+     where sale_id = s2
+       and (payment_status <> 'partially_paid' or outstanding_paise <> 3000 or paid_paise <> 2000)
+  ) then
+    raise exception 'FIFO did not partly pay the second bill';
+  end if;
+  if not exists (
+    select 1 from public.sale_balances
+     where sale_id = s1 and payment_status = 'paid' and outstanding_paise = 0
+  ) or not exists (
+    select 1 from public.sale_balances
+     where sale_id = s2 and payment_status = 'partially_paid' and outstanding_paise = 3000
+  ) then
+    raise exception 'employee sale_balances is not accurate';
+  end if;
+  if (select outstanding_paise from public.customer_balances where customer_id = cust) <> 3000 then
+    raise exception 'employee customer_balances is not accurate (% )',
+      (select outstanding_paise from public.customer_balances where customer_id = cust);
+  end if;
+
+  -- Overpaying a paid bill or the whole balance is refused.
+  refused := false;
+  begin
+    perform public.record_customer_payment(biz, cust, 1, 'cash', outlet, s1, 'over', null);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a paid bill accepted another payment'; end if;
+  refused := false;
+  begin
+    perform public.record_customer_payment(biz, cust, 3500, 'cash', outlet, null, 'over', null);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'an overpayment was accepted'; end if;
+  select count(*) into n from public.customer_payments where business_id = biz;
+  if n <> 2 then raise exception 'refused payments left rows behind (saw %)', n; end if;
+
+  -- Specific bill payment of 1000 leaves s2 at 2000 outstanding.
+  p2 := public.record_customer_payment(biz, cust, 1000, 'upi', outlet, s2, 'specific', null);
+  if p2 is null then raise exception 'specific bill payment was not recorded'; end if;
+  if not exists (
+    select 1 from public.customer_bills(cust)
+     where sale_id = s2 and payment_status = 'partially_paid'
+       and outstanding_paise = 2000 and paid_paise = 3000
+  ) then
+    raise exception 'specific bill payment left the wrong balance';
+  end if;
+
+  -- Seller can cancel their own unpaid credit sale; reversal zeroes it.
+  s3 := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', gadget, 'qty', 1)),
+    'credit', cust, null, null, '10000000-0000-0000-0000-000000000003'::uuid
+  );
+  perform public.cancel_sale(s3);
+  if not exists (
+    select 1 from public.sales where id = s3 and cancelled_at is not null and cancelled_by = auth.uid()
+  ) then
+    raise exception 'seller could not cancel an unpaid credit sale';
+  end if;
+  if not exists (
+    select 1 from public.recent_sales(biz, 50)
+     where sale_id = s3 and event_kind = 'cancelled'
+       and payment_status = 'cancelled' and outstanding_paise = 0
+  ) then
+    raise exception 'cancelled credit sale did not become cancelled in activity';
+  end if;
+  refused := false;
+  begin
+    perform public.cancel_sale(s3);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a sale was cancelled twice'; end if;
+
+  -- With a customer payment recorded, only an owner can cancel.
+  s4 := public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 1)),
+    'credit', cust, null, 1000, '10000000-0000-0000-0000-000000000004'::uuid
+  );
+  refused := false;
+  begin
+    perform public.cancel_sale(s4);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a seller cancelled a sale with customer payments'; end if;
+  if not exists (select 1 from public.sales where id = s4 and cancelled_at is null) then
+    raise exception 'the refused cancellation changed the sale';
+  end if;
+end $$;
+reset role;
+
+-- Owner reads balances and cancels the paid credit sale.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  cust uuid := (select v::uuid from public._fixture where k = 'fin_customer');
+  s1 uuid;
+  s2 uuid;
+  s4 uuid;
+  n integer;
+begin
+  select id into s1 from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000001';
+  select id into s2 from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000002';
+  select id into s4 from public.sales
+   where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000004';
+
+  if not exists (
+    select 1 from public.sale_balances
+     where sale_id = s1 and payment_status = 'paid' and paid_paise = 18000 and outstanding_paise = 0
+  ) then
+    raise exception 'owner sale_balances is wrong for s1';
+  end if;
+  if not exists (
+    select 1 from public.sale_balances
+     where sale_id = s2 and payment_status = 'partially_paid'
+       and paid_paise = 3000 and outstanding_paise = 2000
+  ) then
+    raise exception 'owner sale_balances is wrong for s2';
+  end if;
+  if (select outstanding_paise from public.customer_balances where customer_id = cust) <> 10000 then
+    raise exception 'customer balance before cancellation was %',
+      (select outstanding_paise from public.customer_balances where customer_id = cust);
+  end if;
+  if (select coalesce(sum(amount_paise), 0) from public.customer_ledger where sale_id = s2) <> 2000 then
+    raise exception 's2 ledger sum is not 2000';
+  end if;
+  if (select count(*) from public.customer_ledger where sale_id = s2 and kind = 'payment') <> 2 then
+    raise exception 's2 should have two payment ledger rows';
+  end if;
+
+  perform public.cancel_sale(s4);
+  if not exists (
+    select 1 from public.sales where id = s4 and cancelled_at is not null and cancelled_by = auth.uid()
+  ) then
+    raise exception 'owner could not cancel a paid credit sale';
+  end if;
+  if not exists (
+    select 1 from public.sale_balances
+     where sale_id = s4 and payment_status = 'cancelled'
+       and outstanding_paise = 0 and paid_paise = 1000
+  ) then
+    raise exception 'cancelled paid sale balance is wrong';
+  end if;
+  select count(*) into n from public.customer_ledger
+   where sale_id = s4 and kind = 'reversal' and amount_paise = -9000
+     and reverses_entry_id is not null;
+  if n <> 1 then raise exception 'owner cancellation wrote % reversals', n; end if;
+  if (select outstanding_paise from public.customer_balances where customer_id = cust) <> 2000 then
+    raise exception 'cancelled paid bill distorted customer balance (got %)',
+      (select outstanding_paise from public.customer_balances where customer_id = cust);
+  end if;
+  if not exists (
+    select 1 from public.customer_bills(cust)
+     where sale_id = s2 and outstanding_paise = 2000 and payment_status = 'partially_paid'
+  ) then
+    raise exception 'customer_bills is wrong for the remaining bill';
+  end if;
+  if exists (select 1 from public.customer_bills(cust) where sale_id = s4) then
+    raise exception 'a cancelled sale appeared in customer_bills';
+  end if;
+  if not exists (
+    select 1 from public.audit_events
+     where business_id = biz and action = 'sale.cancelled' and subject = s4::text
+       and detail ->> 'customer_id' = cust::text
+       and (detail ->> 'paid_paise')::bigint = 1000
+  ) then
+    raise exception 'cancellation audit is missing customer/paid amount';
+  end if;
+  if not exists (select 1 from public.audit_events where business_id = biz and action = 'payment.received')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'sale.credit')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'customer.created') then
+    raise exception 'customer/payment audit rows missing';
+  end if;
+  update public.businesses set timezone = 'Asia/Kolkata' where id = biz;
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'owner could not update the business timezone'; end if;
+end $$;
+reset role;
+
+-- Suppliers, purchases, supplier payments and voiding.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  gadget uuid := (select v::uuid from public._fixture where k = 'fin_gadget');
+  sup uuid;
+  pur uuid;
+  pay uuid;
+  n integer;
+  refused boolean := false;
+begin
+  sup := public.create_supplier(
+    biz, '  Acme Traders ', '9998887776', 'acme@example.test', 'Main Road'
+  );
+  if sup is null then raise exception 'supplier was not created'; end if;
+  if not exists (
+    select 1 from public.suppliers
+     where id = sup and name = 'Acme Traders' and phone = '9998887776'
+       and email = 'acme@example.test' and address = 'Main Road' and active
+  ) then
+    raise exception 'supplier was not stored cleanly';
+  end if;
+
+  pur := public.record_purchase(
+    p_business => biz,
+    p_supplier => sup,
+    p_lines => jsonb_build_array(
+      jsonb_build_object('product_id', widget, 'outlet_id', outlet, 'qty', 10, 'unit_cost_paise', 4100),
+      jsonb_build_object('product_id', gadget, 'outlet_id', outlet, 'qty', 5, 'unit_cost_paise', 1000)
+    ),
+    p_invoice_no => 'INV-100',
+    p_adjustment_paise => 500,
+    p_paid_now_paise => 16500,
+    p_payment_method => 'cash',
+    p_note => 'Stock refill',
+    p_client_request_id => '40000000-0000-0000-0000-000000000001'::uuid
+  );
+  if pur is null then raise exception 'purchase was not recorded'; end if;
+  if not exists (
+    select 1 from public.purchases
+     where id = pur and lines_total_paise = 46000 and adjustment_paise = 500
+       and total_paise = 46500 and invoice_no = 'INV-100'
+  ) then
+    raise exception 'purchase totals are wrong';
+  end if;
+  if (select count(*) from public.purchase_items where purchase_id = pur) <> 2 then
+    raise exception 'purchase did not store two lines';
+  end if;
+  if (select sum(line_total_paise) from public.purchase_items where purchase_id = pur) <> 46000 then
+    raise exception 'purchase line totals are wrong';
+  end if;
+  select count(*) into n
+    from public.purchase_items pi
+    join public.stock_movements m on m.id = pi.stock_movement_id
+   where pi.purchase_id = pur and m.kind = 'purchase' and m.qty > 0 and m.note = 'Purchase';
+  if n <> 2 then raise exception 'purchase linked % stock movements', n; end if;
+  if not exists (select 1 from public.products where id = widget and cost_paise = 4000)
+     or not exists (select 1 from public.products where id = gadget and cost_paise = 1000) then
+    raise exception 'recording a purchase mutated catalogue cost';
+  end if;
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur and status = 'partly_paid'
+       and paid_paise = 16500 and balance_paise = 30000
+  ) then
+    raise exception 'purchase balance is wrong';
+  end if;
+  if not exists (
+    select 1 from public.supplier_balances
+     where supplier_id = sup and billed_paise = 46500 and paid_paise = 16500
+       and outstanding_paise = 30000 and open_bill_count = 1
+  ) then
+    raise exception 'supplier balance is wrong';
+  end if;
+
+  -- Idempotent replay does not duplicate the purchase, items or payment.
+  if public.record_purchase(
+    p_business => biz, p_supplier => sup,
+    p_lines => jsonb_build_array(
+      jsonb_build_object('product_id', widget, 'outlet_id', outlet, 'qty', 10, 'unit_cost_paise', 4100),
+      jsonb_build_object('product_id', gadget, 'outlet_id', outlet, 'qty', 5, 'unit_cost_paise', 1000)
+    ),
+    p_invoice_no => 'INV-100', p_adjustment_paise => 500, p_paid_now_paise => 16500,
+    p_payment_method => 'cash', p_note => 'Stock refill',
+    p_client_request_id => '40000000-0000-0000-0000-000000000001'::uuid
+  ) <> pur then
+    raise exception 'purchase replay returned a different id';
+  end if;
+  if (select count(*) from public.purchase_items where purchase_id = pur) <> 2 then
+    raise exception 'purchase replay duplicated lines';
+  end if;
+  select count(*) into n from public.supplier_payments where purchase_id = pur;
+  if n <> 1 then raise exception 'purchase replay duplicated the payment (saw %)', n; end if;
+
+  refused := false;
+  begin
+    perform public.record_purchase(
+      p_business => biz, p_supplier => sup,
+      p_lines => jsonb_build_array(
+        jsonb_build_object('product_id', widget, 'outlet_id', outlet, 'qty', 1, 'unit_cost_paise', 4100)
+      ),
+      p_invoice_no => ' inv-100 ',
+      p_client_request_id => '40000000-0000-0000-0000-000000000002'::uuid
+    );
+  exception when raise_exception then
+    if sqlerrm not like '%invoice%' then
+      raise exception 'duplicate invoice message was unclear: %', sqlerrm;
+    end if;
+    refused := true;
+  end;
+  if not refused then raise exception 'a duplicate invoice was accepted'; end if;
+
+  refused := false;
+  begin
+    perform public.record_purchase(
+      p_business => biz, p_supplier => sup,
+      p_lines => jsonb_build_array(
+        jsonb_build_object('product_id', widget, 'outlet_id', outlet, 'qty', 1, 'unit_cost_paise', 4100)
+      ),
+      p_invoice_no => 'INV-OVER',
+      p_paid_now_paise => 50000,
+      p_client_request_id => '40000000-0000-0000-0000-000000000003'::uuid
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'paid_now above total was accepted'; end if;
+
+  select id into pay from public.supplier_payments
+   where purchase_id = pur and voided_at is null limit 1;
+  refused := false;
+  begin perform public.record_supplier_payment(pur, 1000, 'cash'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'an employee recorded a supplier payment'; end if;
+  refused := false;
+  begin perform public.void_supplier_payment(pay, 'nope'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'an employee voided a supplier payment'; end if;
+  refused := false;
+  begin perform public.void_purchase(pur, 'nope'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'an employee voided a purchase'; end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  sup uuid;
+  pur uuid;
+  pur2 uuid;
+  pay1 uuid;
+  pay2 uuid;
+  n integer;
+  refused boolean := false;
+begin
+  select id into sup from public.suppliers where business_id = biz and name = 'Acme Traders';
+  select id into pur from public.purchases
+   where business_id = biz and client_request_id = '40000000-0000-0000-0000-000000000001';
+  select id into pay1 from public.supplier_payments
+   where purchase_id = pur and amount_paise = 16500 and voided_at is null;
+
+  pay2 := public.record_supplier_payment(
+    pur, 10000, 'upi', now(), 'UPI-123', 'part payment',
+    '50000000-0000-0000-0000-000000000001'::uuid
+  );
+  if pay2 is null then raise exception 'owner supplier payment failed'; end if;
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur and paid_paise = 26500 and balance_paise = 20000
+       and status = 'partly_paid'
+  ) then
+    raise exception 'supplier payment did not reduce the balance';
+  end if;
+  if public.record_supplier_payment(
+    pur, 10000, 'upi', now(), 'UPI-123', 'part payment',
+    '50000000-0000-0000-0000-000000000001'::uuid
+  ) <> pay2 then
+    raise exception 'supplier payment replay returned a different id';
+  end if;
+  select count(*) into n from public.supplier_payments
+   where business_id = biz and client_request_id = '50000000-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'supplier payment replay duplicated a row'; end if;
+  refused := false;
+  begin perform public.record_supplier_payment(pur, 25000, 'cash'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'supplier overpayment was accepted'; end if;
+
+  perform public.void_supplier_payment(pay2, 'Wrong entry');
+  if not exists (
+    select 1 from public.supplier_payments
+     where id = pay2 and voided_at is not null and voided_by = auth.uid()
+       and void_reason = 'Wrong entry'
+  ) then
+    raise exception 'supplier payment was not voided';
+  end if;
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur and paid_paise = 16500 and balance_paise = 30000
+  ) then
+    raise exception 'voiding the payment did not restore the balance';
+  end if;
+  refused := false;
+  begin perform public.void_supplier_payment(pay2, 'again'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'a supplier payment was voided twice'; end if;
+
+  refused := false;
+  begin perform public.void_purchase(pur, 'damaged'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'a purchase with a live payment was voided'; end if;
+
+  perform public.void_supplier_payment(pay1, 'Returned goods');
+  perform public.void_purchase(pur, 'Damaged goods');
+  if not exists (
+    select 1 from public.purchases
+     where id = pur and voided_at is not null and voided_by = auth.uid()
+       and void_reason = 'Damaged goods'
+  ) then
+    raise exception 'purchase was not marked void';
+  end if;
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur and status = 'void' and balance_paise = 0 and paid_paise = 0
+  ) then
+    raise exception 'voided purchase balance is wrong';
+  end if;
+  if (select count(*) from public.stock_movements
+       where business_id = biz and kind = 'purchase_void' and note = 'Purchase voided') <> 2 then
+    raise exception 'voiding a purchase did not write two purchase_void movements';
+  end if;
+  if (select coalesce(sum(qty), 0) from public.stock_movements
+       where business_id = biz and kind = 'purchase_void') <> -15 then
+    raise exception 'purchase_void quantities are wrong';
+  end if;
+  if not exists (
+    select 1 from public.supplier_balances
+     where supplier_id = sup and billed_paise = 0 and paid_paise = 0
+       and outstanding_paise = 0 and open_bill_count = 0
+  ) then
+    raise exception 'voiding the sole purchase did not clear supplier balance';
+  end if;
+
+  -- Same invoice is accepted again after the earlier purchase was voided.
+  pur2 := public.record_purchase(
+    p_business => biz, p_supplier => sup,
+    p_lines => jsonb_build_array(
+      jsonb_build_object('product_id', widget, 'outlet_id', outlet, 'qty', 1, 'unit_cost_paise', 4000)
+    ),
+    p_invoice_no => 'INV-100',
+    p_due_date => date '2020-01-01',
+    p_client_request_id => '40000000-0000-0000-0000-000000000004'::uuid
+  );
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur2 and status = 'unpaid' and balance_paise = 4000
+  ) then
+    raise exception 'new purchase after void is wrong';
+  end if;
+  if not exists (
+    select 1 from public.payables_summary(biz)
+     where outstanding_paise = 4000 and overdue_paise = 4000
+       and open_bill_count = 1 and supplier_count = 1
+  ) then
+    raise exception 'payables summary is wrong';
+  end if;
+  if not exists (select 1 from public.audit_events where business_id = biz and action = 'purchase.recorded')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'purchase.voided')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'supplier_payment.voided') then
+    raise exception 'purchase/payment audit rows missing';
+  end if;
+  update public.suppliers set address = 'New Road' where id = sup;
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'owner could not update a supplier'; end if;
+end $$;
+reset role;
+
+-- Expenses: employee pending, owner approve/reject/void, visibility.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  other_outlet uuid := (select v::uuid from public._fixture where k = 'other_outlet');
+  e1 uuid;
+  n integer;
+  today_local date;
+  refused boolean := false;
+begin
+  today_local := (now() at time zone 'Asia/Kolkata')::date;
+  e1 := public.create_expense(
+    p_business => biz, p_amount_paise => 25000, p_category => '  Rent ',
+    p_paid_from => 'cash', p_outlet => outlet, p_payee => 'Landlord',
+    p_note => 'December rent',
+    p_client_request_id => '60000000-0000-0000-0000-000000000001'::uuid
+  );
+  if e1 is null then raise exception 'employee expense was not created'; end if;
+  if not exists (
+    select 1 from public.expenses
+     where id = e1 and status = 'pending' and payer_user_id = auth.uid()
+       and created_by = auth.uid() and category = 'Rent' and incurred_on = today_local
+       and decided_by is null and decided_at is null
+  ) then
+    raise exception 'employee expense fields are wrong';
+  end if;
+  if public.create_expense(
+    p_business => biz, p_amount_paise => 25000, p_category => '  Rent ',
+    p_paid_from => 'cash', p_outlet => outlet, p_payee => 'Landlord',
+    p_note => 'December rent',
+    p_client_request_id => '60000000-0000-0000-0000-000000000001'::uuid
+  ) <> e1 then
+    raise exception 'expense replay returned a different id';
+  end if;
+  select count(*) into n from public.expenses
+   where business_id = biz and client_request_id = '60000000-0000-0000-0000-000000000001';
+  if n <> 1 then raise exception 'expense replay duplicated a row'; end if;
+
+  refused := false;
+  begin
+    perform public.create_expense(biz, 100, 'Travel', 'cash', null, null, null, today_local + 1, null);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a future-dated expense was accepted'; end if;
+  refused := false;
+  begin
+    perform public.create_expense(biz, 100, 'Travel', 'cheque');
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'an invalid paid_from was accepted'; end if;
+  refused := false;
+  begin
+    perform public.create_expense(biz, 0, 'Travel', 'cash');
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'a zero expense was accepted'; end if;
+  refused := false;
+  begin
+    perform public.create_expense(biz, 100, 'Travel', 'cash', other_outlet);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'an expense at another business outlet was accepted'; end if;
+  refused := false;
+  begin
+    perform public.decide_expense(e1, true, null);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'an employee decided an expense'; end if;
+  refused := false;
+  begin
+    perform public.void_expense(e1, 'x');
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'an employee voided an expense'; end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  e1 uuid;
+  o1 uuid;
+  n integer;
+  refused boolean := false;
+begin
+  select id into e1 from public.expenses
+   where business_id = biz and client_request_id = '60000000-0000-0000-0000-000000000001';
+  o1 := public.create_expense(
+    biz, 50000, 'Electricity', 'bank', outlet, 'Power Co', null, null,
+    '60000000-0000-0000-0000-000000000002'::uuid
+  );
+  if not exists (
+    select 1 from public.expenses
+     where id = o1 and status = 'approved' and decided_by = auth.uid()
+       and decided_at is not null and payer_user_id = auth.uid()
+  ) then
+    raise exception 'owner expense was not auto-approved';
+  end if;
+  select count(*) into n from public.expenses where business_id = biz;
+  if n <> 2 then raise exception 'owner should see 2 expenses, saw %', n; end if;
+  if not exists (select 1 from public.audit_events where business_id = biz and action = 'expense.submitted')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'expense.created') then
+    raise exception 'expense creation was not audited';
+  end if;
+
+  perform public.decide_expense(e1, false, 'Not approved');
+  if not exists (
+    select 1 from public.expenses
+     where id = e1 and status = 'rejected' and decided_by = auth.uid()
+       and decided_at is not null and decision_note = 'Not approved'
+  ) then
+    raise exception 'owner rejection was not stored';
+  end if;
+  refused := false;
+  begin perform public.decide_expense(e1, true, null); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'a decided expense was decided again'; end if;
+  refused := false;
+  begin perform public.void_expense(e1, 'nope'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'a rejected expense was voided'; end if;
+
+  perform public.void_expense(o1, 'Duplicate entry');
+  if not exists (
+    select 1 from public.expenses
+     where id = o1 and status = 'voided' and voided_by = auth.uid()
+       and voided_at is not null and void_reason = 'Duplicate entry'
+  ) then
+    raise exception 'approved expense was not voided';
+  end if;
+  refused := false;
+  begin perform public.void_expense(o1, 'again'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'an expense was voided twice'; end if;
+  if not exists (select 1 from public.audit_events where business_id = biz and action = 'expense.rejected')
+     or not exists (select 1 from public.audit_events where business_id = biz and action = 'expense.voided') then
+    raise exception 'expense decision was not audited';
+  end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  e2 uuid;
+  n integer;
+begin
+  select count(*) into n from public.expenses where business_id = biz;
+  if n <> 1 then raise exception 'employee should see only own expense, saw %', n; end if;
+  e2 := public.create_expense(
+    biz, 12000, 'Supplies', 'personal', null, 'Stationery', null, null,
+    '60000000-0000-0000-0000-000000000003'::uuid
+  );
+  if not exists (
+    select 1 from public.expenses
+     where id = e2 and status = 'pending' and paid_from = 'personal'
+       and payer_user_id = auth.uid()
+  ) then
+    raise exception 'second employee expense is wrong';
+  end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  e2 uuid;
+  n integer;
+begin
+  select id into e2 from public.expenses
+   where business_id = biz and client_request_id = '60000000-0000-0000-0000-000000000003';
+  perform public.decide_expense(e2, true, 'Approved');
+  if not exists (
+    select 1 from public.expenses
+     where id = e2 and status = 'approved' and decided_by = auth.uid()
+       and decision_note = 'Approved'
+  ) then
+    raise exception 'employee expense approval failed';
+  end if;
+  if not exists (select 1 from public.audit_events where business_id = biz and action = 'expense.approved') then
+    raise exception 'expense approval was not audited';
+  end if;
+  select count(*) into n from public.expenses where business_id = biz;
+  if n <> 3 then raise exception 'owner should see 3 expenses, saw %', n; end if;
+end $$;
+reset role;
+
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  e2 uuid;
+  n integer;
+  refused boolean := false;
+begin
+  select id into e2 from public.expenses
+   where business_id = biz and client_request_id = '60000000-0000-0000-0000-000000000003';
+  select count(*) into n from public.expenses where business_id = biz;
+  if n <> 2 then raise exception 'employee should see 2 own expenses, saw %', n; end if;
+  refused := false;
+  begin perform public.void_expense(e2, 'x'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'an employee voided an approved expense'; end if;
+end $$;
+reset role;
+
+-- Restricted movement kinds and direct-write grant refusals.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f2';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  cust uuid := (select v::uuid from public._fixture where k = 'fin_customer');
+  n integer;
+  refused boolean;
+begin
+  refused := false;
+  begin
+    perform public.record_stock(biz, outlet, widget, 'purchase_void'::public.movement_kind, 1);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'record_stock allowed purchase_void'; end if;
+  refused := false;
+  begin
+    perform public.record_stock(biz, outlet, widget, 'purchase_return'::public.movement_kind, 1);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'record_stock allowed purchase_return'; end if;
+  -- Existing kinds still work.
+  perform public.record_stock(biz, outlet, widget, 'adjustment'::public.movement_kind, 1, null, 'count check');
+
+  refused := false;
+  begin
+    insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty)
+    values (biz, outlet, widget, 'purchase_void', -1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'direct purchase_void insert was accepted'; end if;
+  refused := false;
+  begin
+    insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty)
+    values (biz, outlet, widget, 'purchase_return', -1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'direct purchase_return insert was accepted'; end if;
+
+  refused := false;
+  begin
+    insert into public.bill_counters (business_id, bill_date, last_sequence)
+    values (biz, current_date, 1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'bill_counters accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.customers (business_id, name) values (biz, 'Direct Customer');
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customers accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.customer_payments
+      (business_id, customer_id, outlet_id, amount_paise, method, client_request_id)
+    values (biz, cust, outlet, 1, 'cash', gen_random_uuid());
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customer_payments accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.customer_ledger (business_id, customer_id, kind, amount_paise)
+    values (biz, cust, 'opening', 1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customer_ledger accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.purchases (business_id, supplier_id, lines_total_paise, total_paise)
+    values (biz, gen_random_uuid(), 1, 1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'purchases accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.purchase_items
+      (purchase_id, business_id, product_id, outlet_id, qty, unit_cost_paise,
+       line_total_paise, stock_movement_id)
+    values (gen_random_uuid(), biz, widget, outlet, 1, 1, 1, gen_random_uuid());
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'purchase_items accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.supplier_payments (business_id, purchase_id, amount_paise)
+    values (biz, gen_random_uuid(), 1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'supplier_payments accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.expenses (business_id, category, amount_paise, paid_from, incurred_on)
+    values (biz, 'X', 1, 'cash', current_date);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'expenses accepted a direct insert'; end if;
+  refused := false;
+  begin
+    insert into public.suppliers (business_id, name) values (biz, 'Direct Supplier');
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'suppliers accepted a direct insert'; end if;
+
+  refused := false;
+  begin
+    update public.expenses set note = 'hacked' where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'expenses accepted a direct update'; end if;
+  refused := false;
+  begin
+    update public.customer_payments set note = 'hacked' where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customer_payments accepted a direct update'; end if;
+  refused := false;
+  begin
+    update public.customer_ledger set note = 'hacked' where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customer_ledger accepted a direct update'; end if;
+  refused := false;
+  begin
+    update public.purchases set note = 'hacked' where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'purchases accepted a direct update'; end if;
+  refused := false;
+  begin
+    update public.supplier_payments set amount_paise = 1 where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'supplier_payments accepted a direct update'; end if;
+  refused := false;
+  begin
+    delete from public.customers where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'customers accepted a direct delete'; end if;
+  refused := false;
+  begin
+    delete from public.suppliers where business_id = biz;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'suppliers accepted a direct delete'; end if;
+
+  -- An employee's supplier update matches no row (owner policy).
+  update public.suppliers set active = false
+   where business_id = biz and name = 'Acme Traders';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'an employee updated % supplier rows', n; end if;
+
+  -- An employee cannot change the business timezone either.
+  update public.businesses set timezone = 'UTC' where id = biz;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'an employee changed the business timezone'; end if;
+end $$;
+reset role;
+
+-- Cross-tenant isolation for the finance tables, views and RPCs.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f3';
+do $$
+declare
+  fin uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  fin_customer uuid := (select v::uuid from public._fixture where k = 'fin_customer');
+  fin_outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  fin_widget uuid := (select v::uuid from public._fixture where k = 'fin_widget');
+  n integer;
+  refused boolean := false;
+begin
+  select count(*) into n from public.customers where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % customers', n; end if;
+  select count(*) into n from public.customer_payments where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % customer payments', n; end if;
+  select count(*) into n from public.customer_ledger where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % customer ledger rows', n; end if;
+  select count(*) into n from public.expenses where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % expenses', n; end if;
+  select count(*) into n from public.purchases where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % purchases', n; end if;
+  select count(*) into n from public.purchase_items where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % purchase items', n; end if;
+  select count(*) into n from public.supplier_payments where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % supplier payments', n; end if;
+  select count(*) into n from public.suppliers where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % suppliers', n; end if;
+  select count(*) into n from public.sale_balances where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % sale balances', n; end if;
+  select count(*) into n from public.customer_balances where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % customer balances', n; end if;
+  select count(*) into n from public.purchase_balances where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % purchase balances', n; end if;
+  select count(*) into n from public.supplier_balances where business_id = fin;
+  if n <> 0 then raise exception 'other tenant saw % supplier balances', n; end if;
+
+  refused := false;
+  begin perform public.create_customer(fin, 'Intruder', null); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'cross-tenant create_customer accepted'; end if;
+  refused := false;
+  begin perform public.create_supplier(fin, 'Intruder', null); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'cross-tenant create_supplier accepted'; end if;
+  refused := false;
+  begin perform public.create_expense(fin, 100, 'Travel', 'cash'); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'cross-tenant create_expense accepted'; end if;
+  refused := false;
+  begin perform public.customer_bills(fin_customer); exception when raise_exception then refused := true; end;
+  if not refused then raise exception 'cross-tenant customer_bills accepted'; end if;
+  refused := false;
+  begin
+    perform public.record_customer_payment(fin, fin_customer, 100, 'cash', fin_outlet);
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'cross-tenant customer payment accepted'; end if;
+  refused := false;
+  begin
+    perform public.record_sale(
+      fin, fin_outlet,
+      jsonb_build_array(jsonb_build_object('product_id', fin_widget, 'qty', 1)),
+      'cash'
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'cross-tenant sale accepted'; end if;
+  refused := false;
+  begin
+    perform public.record_purchase(
+      fin, gen_random_uuid(),
+      jsonb_build_array(
+        jsonb_build_object('product_id', fin_widget, 'outlet_id', fin_outlet, 'qty', 1, 'unit_cost_paise', 1)
+      )
+    );
+  exception when raise_exception then refused := true;
+  end;
+  if not refused then raise exception 'cross-tenant purchase accepted'; end if;
+  refused := false;
+  begin
+    insert into public.stock_movements (business_id, outlet_id, product_id, kind, qty)
+    values (fin, fin_outlet, fin_widget, 'adjustment', 1);
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'cross-tenant stock movement accepted'; end if;
+end $$;
+reset role;
+
 drop table public._fixture;
 
 rollback;
