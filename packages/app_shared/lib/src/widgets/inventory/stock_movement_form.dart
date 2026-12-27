@@ -15,15 +15,18 @@ import '../ui/app_dialog.dart';
 import '../ui/app_field.dart';
 import '../ui/app_panel.dart';
 import '../ui/app_row_button.dart';
+import '../ui/app_surface.dart';
 import '../ui/app_text_field.dart';
 import '../ui/app_toast.dart';
 import '../ui/button_label.dart';
 import '../ui/choice_chips.dart';
+import '../ui/initials_avatar.dart';
 import '../ui/leave_guard.dart';
 import '../ui/loading_trace.dart';
 import '../ui/page_scaffold.dart';
 import 'outlet_choice.dart';
 import 'stock_breakdown.dart';
+import 'supplier_picker.dart';
 
 /// The full page around [StockMovementForm].
 class StockMovementPage extends StatefulWidget {
@@ -155,12 +158,46 @@ enum _Reason {
   };
 }
 
+/// How much of a supplier bill is being settled at the moment it is recorded.
+enum _BillPayment {
+  paidNow('Paid now'),
+  partlyPaid('Partly paid'),
+  onCredit('On credit');
+
+  const _BillPayment(this.label);
+
+  final String label;
+}
+
+/// The way money left the shop for a supplier bill.
+enum _PaymentMethod {
+  cash('Cash', 'cash'),
+  upi('UPI', 'upi'),
+  card('Card', 'card'),
+  bank('Bank', 'bank'),
+  other('Other', 'other');
+
+  const _PaymentMethod(this.label, this.value);
+
+  final String label;
+
+  /// The value written to `record_purchase`.
+  final String value;
+}
+
+/// The supplier-bill inputs that can reject a value before a write is tried.
+enum _BillField { unitCost, paidNow, dueDate }
+
 /// Stock in, stock out, or stock moved - for one product, at one or two outlets.
 ///
 /// The page answers "what can I do here?" before it asks for a number: three
 /// named actions, each with the sentence that explains it, then the shop, the
 /// count and the reason. The number on hand is always the sum of appended rows,
 /// never an edited figure on the product.
+///
+/// Adding bought stock can also name the supplier and record the bill against
+/// them, including what was paid now and what stays on credit. Without a
+/// supplier it stays the plain stock movement it always was.
 class StockMovementForm extends ConsumerStatefulWidget {
   const StockMovementForm({required this.product, super.key});
 
@@ -173,25 +210,60 @@ class StockMovementForm extends ConsumerStatefulWidget {
 class _StockMovementFormState extends ConsumerState<StockMovementForm> {
   final TextEditingController _qty = TextEditingController(text: '1');
   final TextEditingController _note = TextEditingController();
+  final TextEditingController _billNumber = TextEditingController();
+  late final TextEditingController _unitCost = TextEditingController(
+    text: _rupees(widget.product.costPaise),
+  );
+  final TextEditingController _paidNow = TextEditingController();
+  final TextEditingController _dueDate = TextEditingController();
+  final FocusNode _qtyFocus = FocusNode();
+  final FocusNode _unitCostFocus = FocusNode();
+  final FocusNode _paidNowFocus = FocusNode();
+  final FocusNode _dueDateFocus = FocusNode();
   StockIntent _intent = StockIntent.add;
   _Reason _reason = _Reason.bought;
   String? _outletId;
   String? _toOutletId;
+  Supplier? _supplier;
+  _BillPayment _payment = _BillPayment.paidNow;
+  _PaymentMethod _method = _PaymentMethod.cash;
+  String? _unitCostError;
+  String? _paidNowError;
+  String? _dueDateError;
   bool _busy = false;
   bool _dirty = false;
   String? _error;
+
+  /// Bought stock is the one movement that can carry a supplier bill.
+  bool get _isPurchase =>
+      _intent == StockIntent.add && _reason == _Reason.bought;
+
+  static String _rupees(int paise) =>
+      paise % 100 == 0 ? '${paise ~/ 100}' : (paise / 100).toStringAsFixed(2);
 
   @override
   void initState() {
     super.initState();
     _qty.addListener(_markDirty);
     _note.addListener(_markDirty);
+    _billNumber.addListener(_markDirty);
+    _unitCost.addListener(_markDirty);
+    _paidNow.addListener(_markDirty);
+    _dueDate.addListener(_markDirty);
   }
 
   @override
   void dispose() {
     _qty.dispose();
     _note.dispose();
+    _billNumber.dispose();
+    _unitCost.dispose();
+    _paidNow.dispose();
+    _dueDate.dispose();
+    _qtyFocus.dispose();
+    _unitCostFocus.dispose();
+    _paidNowFocus.dispose();
+    _dueDateFocus.dispose();
     super.dispose();
   }
 
@@ -234,9 +306,102 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
         _reason = reasons.first;
       }
       _error = null;
+      _unitCostError = null;
+      _paidNowError = null;
+      _dueDateError = null;
       // Moving to the shop it is already in is not a move.
       if (_toOutletId == _outletId) _toOutletId = null;
     });
+  }
+
+  Future<void> _pickSupplier() async {
+    if (_busy) return;
+    final Supplier? picked = await showSupplierPicker(
+      context,
+      selected: _supplier,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dirty = true;
+      _supplier = picked;
+      _error = null;
+      _unitCostError = null;
+      _paidNowError = null;
+      _dueDateError = null;
+    });
+  }
+
+  void _removeSupplier() {
+    if (_busy) return;
+    setState(() {
+      _dirty = true;
+      _supplier = null;
+      _error = null;
+      _unitCostError = null;
+      _paidNowError = null;
+      _dueDateError = null;
+    });
+  }
+
+  void _reject(String message, {FocusNode? focus}) {
+    setState(() {
+      _error = message;
+      _unitCostError = null;
+      _paidNowError = null;
+      _dueDateError = null;
+    });
+    focus?.requestFocus();
+  }
+
+  void _rejectBillField(_BillField field, String message) {
+    setState(() {
+      _error = null;
+      _unitCostError = field == _BillField.unitCost ? message : null;
+      _paidNowError = field == _BillField.paidNow ? message : null;
+      _dueDateError = field == _BillField.dueDate ? message : null;
+    });
+    switch (field) {
+      case _BillField.unitCost:
+        _unitCostFocus.requestFocus();
+      case _BillField.paidNow:
+        _paidNowFocus.requestFocus();
+      case _BillField.dueDate:
+        _dueDateFocus.requestFocus();
+    }
+  }
+
+  static int? _parsePaise(String raw) {
+    final String text = raw.trim();
+    if (text.isEmpty) return null;
+    final double? rupees = double.tryParse(text);
+    if (rupees == null || !rupees.isFinite) return null;
+    return (rupees * 100).round();
+  }
+
+  static DateTime? _parseDate(String raw) {
+    final String text = raw.trim();
+    int? day;
+    int? month;
+    int? year;
+    final RegExpMatch? indian = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$')
+        .firstMatch(text);
+    if (indian != null) {
+      day = int.parse(indian.group(1)!);
+      month = int.parse(indian.group(2)!);
+      year = int.parse(indian.group(3)!);
+    } else {
+      final RegExpMatch? iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$')
+          .firstMatch(text);
+      if (iso == null) return null;
+      year = int.parse(iso.group(1)!);
+      month = int.parse(iso.group(2)!);
+      day = int.parse(iso.group(3)!);
+    }
+    final DateTime parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      return null;
+    }
+    return parsed;
   }
 
   Future<void> _submit() async {
@@ -245,28 +410,26 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     final List<Outlet> outlets = _activeOutlets(ref.read(outletsProvider));
     final String? outletId = _chosenOutlet(outlets);
     if (outletId == null) {
-      setState(
-        () => _error = switch (_intent) {
-          StockIntent.transfer => 'Pick the shop the stock is leaving.',
-          _ => 'Pick the outlet the stock is at.',
-        },
-      );
+      _reject(switch (_intent) {
+        StockIntent.transfer => 'Pick the shop the stock is leaving.',
+        _ => 'Pick the outlet the stock is at.',
+      });
       return;
     }
     if (_intent == StockIntent.transfer) {
       if (_toOutletId == null) {
-        setState(() => _error = 'Pick the shop it is going to.');
+        _reject('Pick the shop it is going to.');
         return;
       }
       if (_toOutletId == outletId) {
-        setState(() => _error = 'Choose two different shops.');
+        _reject('Choose two different shops.');
         return;
       }
     }
 
     final double? qty = double.tryParse(_qty.text.trim());
     if (qty == null || qty <= 0) {
-      setState(() => _error = 'Enter a quantity above zero.');
+      _reject('Enter a quantity above zero.', focus: _qtyFocus);
       return;
     }
 
@@ -277,12 +440,87 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     final bool leaves =
         _intent == StockIntent.remove || _intent == StockIntent.transfer;
     if (leaves && qty > onHand) {
-      setState(
-        () => _error =
-            'There ${onHand == 1 ? 'is' : 'are'} only '
-            '${formatQty(onHand)} here, so that much cannot leave.',
+      _reject(
+        'There ${onHand == 1 ? 'is' : 'are'} only '
+        '${formatQty(onHand)} here, so that much cannot leave.',
       );
       return;
+    }
+
+    final bool withSupplier = _isPurchase && _supplier != null;
+    int unitCostPaise = 0;
+    int paidNowPaise = 0;
+    String paymentMethod = _PaymentMethod.cash.value;
+    DateTime? dueDate;
+    String? invoiceNo;
+
+    if (withSupplier) {
+      final int? cost = _parsePaise(_unitCost.text);
+      if (cost == null) {
+        _rejectBillField(_BillField.unitCost, 'Enter the unit cost.');
+        return;
+      }
+      if (cost < 0) {
+        _rejectBillField(_BillField.unitCost, 'Unit cost cannot be negative.');
+        return;
+      }
+      unitCostPaise = cost;
+      final int total = (qty * unitCostPaise).round();
+
+      switch (_payment) {
+        case _BillPayment.paidNow:
+          paidNowPaise = total;
+        case _BillPayment.onCredit:
+          paidNowPaise = 0;
+        case _BillPayment.partlyPaid:
+          final int? paid = _parsePaise(_paidNow.text);
+          if (paid == null) {
+            _rejectBillField(
+              _BillField.paidNow,
+              'Enter how much you paid now.',
+            );
+            return;
+          }
+          if (paid <= 0) {
+            _rejectBillField(
+              _BillField.paidNow,
+              'Paid now must be above zero.',
+            );
+            return;
+          }
+          if (paid > total) {
+            _rejectBillField(
+              _BillField.paidNow,
+              'Paid now cannot be more than the bill total.',
+            );
+            return;
+          }
+          paidNowPaise = paid;
+      }
+
+      if (_payment != _BillPayment.onCredit) {
+        paymentMethod = _method.value;
+        if (paymentMethod.isEmpty) {
+          _reject('Pick a payment method.');
+          return;
+        }
+      }
+
+      final String rawDue = _dueDate.text.trim();
+      if (rawDue.isNotEmpty) {
+        final DateTime? parsed = _parseDate(rawDue);
+        if (parsed == null) {
+          _rejectBillField(
+            _BillField.dueDate,
+            'Enter the due date as DD/MM/YYYY.',
+          );
+          return;
+        }
+        dueDate = parsed;
+      }
+
+      final String bill = _billNumber.text.trim();
+      invoiceNo = bill.isEmpty ? null : bill;
     }
 
     final String? businessId = ref.read(businessIdProvider);
@@ -291,6 +529,9 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     setState(() {
       _busy = true;
       _error = null;
+      _unitCostError = null;
+      _paidNowError = null;
+      _dueDateError = null;
     });
 
     final String note = _note.text.trim();
@@ -312,6 +553,32 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
         );
         title = 'Stock transferred';
         description = '${formatQty(qty)} $unit of $name went to $to.';
+      } else if (withSupplier) {
+        final Supplier supplier = _supplier!;
+        await repo.recordPurchase(
+          businessId: businessId,
+          supplierId: supplier.id,
+          lines: <PurchaseLineDraft>[
+            PurchaseLineDraft(
+              productId: widget.product.id,
+              outletId: outletId,
+              qty: qty,
+              unitCostPaise: unitCostPaise,
+            ),
+          ],
+          invoiceNo: invoiceNo,
+          dueDate: dueDate,
+          adjustmentPaise: 0,
+          paidNowPaise: paidNowPaise,
+          paymentMethod: paymentMethod,
+          note: note.isEmpty ? null : note,
+        );
+        final int total = (qty * unitCostPaise).round();
+        final int credit = total - paidNowPaise;
+        title = 'Purchase recorded';
+        description = credit > 0
+            ? '${formatPaise(credit)} on credit to ${supplier.name}'
+            : 'Paid ${formatPaise(paidNowPaise)} to ${supplier.name}';
       } else {
         await repo.recordStock(
           businessId: businessId,
@@ -328,6 +595,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
       }
       refreshBusiness(ref);
       if (!mounted) return;
+      _dirty = false;
       showAppToast(
         context,
         title: title,
@@ -557,13 +825,28 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                             : (_Reason reason) => setState(() {
                                 _dirty = true;
                                 _reason = reason;
+                                _error = null;
+                                _unitCostError = null;
+                                _paidNowError = null;
+                                _dueDateError = null;
                               }),
                       ),
                     ),
                   ),
                 ],
                 const SizedBox(height: Space.lg),
-                _numberFields(unit),
+                if (_isPurchase) ...<Widget>[
+                  _supplierField(theme),
+                  const SizedBox(height: Space.lg),
+                ],
+                _numberFields(
+                  unit,
+                  includeNote: !(_isPurchase && _supplier != null),
+                ),
+                if (_isPurchase && _supplier != null) ...<Widget>[
+                  const SizedBox(height: Space.lg),
+                  _supplierBill(theme, unit),
+                ],
                 if (_error != null) ...<Widget>[
                   const SizedBox(height: Space.md),
                   Semantics(
@@ -607,13 +890,375 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     );
   }
 
+  Widget _supplierField(ShadThemeData theme) {
+    final Supplier? supplier = _supplier;
+
+    return AppField(
+      label: 'Supplier',
+      hint: supplier == null
+          ? 'Optional. Pick one to record this bill and any credit.'
+          : null,
+      child: Semantics(
+        container: true,
+        label: 'Supplier',
+        explicitChildNodes: true,
+        child: supplier == null
+            ? AppRowButton(
+                key: const Key('supplier-choose'),
+                onPressed: _busy ? null : _pickSupplier,
+                label: 'Choose supplier',
+                excludeSemantics: true,
+                minHeight: 48,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.sm,
+                  vertical: Space.sm,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      LucideIcons.store,
+                      size: 18,
+                      color: theme.colorScheme.mutedForeground,
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Expanded(child: Text('Choose supplier', style: theme.body)),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 16,
+                      color: theme.colorScheme.mutedForeground,
+                    ),
+                  ],
+                ),
+              )
+            : LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final bool stacked =
+                      constraints.maxWidth < 420 ||
+                      MediaQuery.textScalerOf(context).scale(14) > 19;
+                  final String? phone = supplier.phone?.trim();
+                  final String phoneText = phone == null || phone.isEmpty
+                      ? ''
+                      : phone;
+                  final String semantics =
+                      '${supplier.name}'
+                      '${phoneText.isEmpty ? '' : ', $phoneText'}. '
+                      'Change supplier';
+                  final Widget chosen = AppRowButton(
+                    key: const Key('supplier-choose'),
+                    onPressed: _busy ? null : _pickSupplier,
+                    label: semantics,
+                    excludeSemantics: true,
+                    selected: true,
+                    minHeight: 48,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.sm,
+                      vertical: Space.sm,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(top: Space.xxs),
+                          child: InitialsAvatar(initials: supplier.initials),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(supplier.name, style: theme.bodyStrong),
+                              if (phoneText.isNotEmpty) ...<Widget>[
+                                const SizedBox(height: Space.xxs),
+                                Text(phoneText, style: theme.tiny),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Padding(
+                          padding: const EdgeInsets.only(top: Space.xxs),
+                          child: Icon(
+                            LucideIcons.chevronRight,
+                            size: 16,
+                            color: theme.colorScheme.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  final Widget remove = ShadButton.outline(
+                    key: const Key('supplier-remove'),
+                    height: 48,
+                    enabled: !_busy,
+                    onPressed: _busy ? null : _removeSupplier,
+                    child: const ButtonLabel('Remove supplier'),
+                  );
+
+                  if (stacked) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        chosen,
+                        const SizedBox(height: Space.xs),
+                        Align(alignment: Alignment.centerLeft, child: remove),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(child: chosen),
+                      const SizedBox(width: Space.sm),
+                      remove,
+                    ],
+                  );
+                },
+              ),
+      ),
+    );
+  }
+
+  Widget _supplierBill(ShadThemeData theme, String unit) {
+    final Supplier supplier = _supplier!;
+    final Widget paymentChoice = AppField(
+      label: 'Payment',
+      child: Semantics(
+        container: true,
+        label: 'Payment',
+        explicitChildNodes: true,
+        child: ChoiceChips<_BillPayment>(
+          values: _BillPayment.values,
+          selected: _payment,
+          labelOf: (_BillPayment value) => value.label,
+          enabled: !_busy,
+          onChoose: _busy
+              ? (_BillPayment _) {}
+              : (_BillPayment value) => setState(() {
+                  _dirty = true;
+                  _payment = value;
+                  _paidNowError = null;
+                  _error = null;
+                }),
+        ),
+      ),
+    );
+    final Widget methodChoice = AppField(
+      label: 'Method',
+      child: Semantics(
+        container: true,
+        label: 'Method',
+        explicitChildNodes: true,
+        child: ChoiceChips<_PaymentMethod>(
+          values: _PaymentMethod.values,
+          selected: _method,
+          labelOf: (_PaymentMethod value) => value.label,
+          enabled: !_busy,
+          onChoose: _busy
+              ? (_PaymentMethod _) {}
+              : (_PaymentMethod value) => setState(() {
+                  _dirty = true;
+                  _method = value;
+                  _error = null;
+                }),
+        ),
+      ),
+    );
+
+    return AppSurface(
+      key: const Key('supplier-bill'),
+      color: theme.quiet,
+      borderColor: theme.colorScheme.border,
+      radius: AppTheme.radius,
+      padding: const EdgeInsets.all(Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text('Supplier bill', style: theme.cardTitle),
+          ),
+          const SizedBox(height: Space.xs),
+          Text(
+            'What this supplier charged and how you settled it.',
+            style: theme.tiny,
+          ),
+          const SizedBox(height: Space.md),
+          _billSummary(theme, supplier, unit),
+          const SizedBox(height: Space.md),
+          AppTextField(
+            key: const Key('purchase-bill-number'),
+            label: 'Bill number (optional)',
+            controller: _billNumber,
+            placeholder: 'e.g. MW-2041',
+            enabled: !_busy,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          const SizedBox(height: Space.md),
+          AppTextField(
+            key: const Key('purchase-unit-cost'),
+            label: 'Unit cost',
+            controller: _unitCost,
+            focusNode: _unitCostFocus,
+            error: _unitCostError,
+            prefix: '₹',
+            placeholder: '0.00',
+            hint: 'What this supplier charged per $unit',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            enabled: !_busy,
+            onChanged: (_) {
+              if (_unitCostError != null || _error != null) {
+                setState(() {
+                  _unitCostError = null;
+                  _error = null;
+                });
+              }
+            },
+          ),
+          const SizedBox(height: Space.md),
+          paymentChoice,
+          if (_payment != _BillPayment.onCredit) ...<Widget>[
+            const SizedBox(height: Space.md),
+            methodChoice,
+          ],
+          if (_payment == _BillPayment.partlyPaid) ...<Widget>[
+            const SizedBox(height: Space.md),
+            AppTextField(
+              key: const Key('purchase-paid-now'),
+              label: 'Paid now',
+              controller: _paidNow,
+              focusNode: _paidNowFocus,
+              error: _paidNowError,
+              prefix: '₹',
+              placeholder: '0.00',
+              hint: 'The rest stays on credit.',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              enabled: !_busy,
+              onChanged: (_) {
+                if (_paidNowError != null || _error != null) {
+                  setState(() {
+                    _paidNowError = null;
+                    _error = null;
+                  });
+                }
+              },
+            ),
+          ],
+          const SizedBox(height: Space.md),
+          AppTextField(
+            key: const Key('purchase-due-date'),
+            label: 'Due date (optional)',
+            controller: _dueDate,
+            focusNode: _dueDateFocus,
+            error: _dueDateError,
+            placeholder: 'DD/MM/YYYY',
+            hint: 'When the balance should be paid.',
+            keyboardType: TextInputType.datetime,
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9/-]')),
+            ],
+            enabled: !_busy,
+            onChanged: (_) {
+              if (_dueDateError != null || _error != null) {
+                setState(() {
+                  _dueDateError = null;
+                  _error = null;
+                });
+              }
+            },
+          ),
+          const SizedBox(height: Space.md),
+          _noteField(),
+        ],
+      ),
+    );
+  }
+
+  Widget _billSummary(ShadThemeData theme, Supplier supplier, String unit) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[_qty, _unitCost, _paidNow]),
+      builder: (BuildContext context, Widget? child) {
+        final double parsedQty = double.tryParse(_qty.text.trim()) ?? 0;
+        final double qty = parsedQty.isFinite && parsedQty > 0 ? parsedQty : 0;
+        final int? parsedCost = _parsePaise(_unitCost.text);
+        final int unitCostPaise = parsedCost == null || parsedCost < 0
+            ? 0
+            : parsedCost;
+        final int total = (qty * unitCostPaise).round();
+        final String totalLine =
+            'Bill total ${formatPaise(total)} for ${formatQty(qty)} $unit';
+        final String resultLine;
+        switch (_payment) {
+          case _BillPayment.paidNow:
+            resultLine = 'Paying now ${formatPaise(total)} · On credit ₹0';
+          case _BillPayment.onCredit:
+            resultLine = '${formatPaise(total)} to pay to ${supplier.name}';
+          case _BillPayment.partlyPaid:
+            final int? parsedPaid = _parsePaise(_paidNow.text);
+            final int paid = parsedPaid == null || parsedPaid < 0
+                ? 0
+                : parsedPaid;
+            final int credit = paid > total ? 0 : total - paid;
+            resultLine =
+                'Paying now ${formatPaise(paid)} · '
+                'On credit ${formatPaise(credit)}';
+        }
+
+        return Semantics(
+          container: true,
+          liveRegion: true,
+          label: '$totalLine. $resultLine',
+          excludeSemantics: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                totalLine,
+                key: const Key('bill-total'),
+                style: theme.bodyStrong,
+              ),
+              const SizedBox(height: Space.xxs),
+              Text(
+                resultLine,
+                key: const Key('bill-result'),
+                style: theme.body,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _noteField() => AppTextField(
+    key: const Key('stock-note'),
+    label: 'Note (optional)',
+    controller: _note,
+    placeholder: 'e.g. Restocked from supplier',
+    enabled: !_busy,
+    onChanged: (_) {
+      if (_error != null) setState(() => _error = null);
+    },
+  );
+
   /// The count and the optional note, side by side on a desk and stacked on a
   /// phone, so the pair never squeezes either field under 150 px.
-  Widget _numberFields(String unit) {
+  Widget _numberFields(String unit, {bool includeNote = true}) {
     final Widget qty = AppTextField(
+      key: const Key('stock-qty'),
       label: 'Quantity',
       semanticsLabel: 'Quantity in $unit',
       controller: _qty,
+      focusNode: _qtyFocus,
       placeholder: 'e.g. 1',
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: <TextInputFormatter>[
@@ -624,15 +1269,8 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
         if (_error != null) setState(() => _error = null);
       },
     );
-    final Widget note = AppTextField(
-      label: 'Note (optional)',
-      controller: _note,
-      placeholder: 'e.g. Restocked from supplier',
-      enabled: !_busy,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-    );
+    if (!includeNote) return qty;
+    final Widget note = _noteField();
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
