@@ -53,6 +53,33 @@ copy.
 - Prefer `Wrap`/stacked rows over fixed-width intrinsic columns at large text.
 - Lists keep essential names and amounts readable instead of truncating them.
 
+## Activity feed rows
+
+Compact ledger lines for sales, stock, billing or finance activity: one clear
+item and amount per row, tappable to open its record.
+
+- **Who:** an initials avatar carries the actor visually; do not repeat the
+  full actor name in every row. Keep the full actor name in the row's
+  `Semantics` label and tooltip.
+- **What:** an activity label (`Sold item`, `Cancelled sale`) comes from an
+  exhaustive `switch` over the activity kind, so adding a sales, stock,
+  billing or finance kind fails to compile until its label and semantics are
+  written.
+- **Which item:** product name(s) lead the row in strong body type and wrap
+  freely at large text instead of truncating.
+- **Cost or price:** the amount is the emphasised figure, right-aligned, with
+  no chevron or arrow. Cancelled amounts are muted and struck through.
+- **Status:** write `Paid` or `Cancelled` explicitly. Red is only for a
+  cancelled or problem state and is never the sole signal.
+- **Meta line:** date and time, outlet name and item count sit in one quiet
+  line; add a seller note when a different actor cancelled someone else's sale.
+- **Row states and spacing:** each row has its own hover/focus surface with a
+  clear vertical gap between rows so surfaces never touch. Keep 48 px minimum
+  targets, a 2 px `scheme.ring` focus border, and 100 ms hover feedback.
+- **Accessibility and 200 % text:** one full-sentence `Semantics` label names
+  the actor, activity, item, outlet, time, status and amount. At large text the
+  amount stacks under the details and copy wraps without ellipsis or clipping.
+
 ## Forms, dialogs and recovery
 
 - Every field has a persistent visible label above it; placeholders are examples,

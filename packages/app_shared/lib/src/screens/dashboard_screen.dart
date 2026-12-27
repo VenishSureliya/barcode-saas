@@ -621,7 +621,7 @@ class _RevenueSection extends StatelessWidget {
   }
 }
 
-/// Who sold what: the latest sales as a tappable list.
+/// Latest sales and cancellations: the dashboard's tappable activity list.
 class _SalesActivitySection extends StatelessWidget {
   const _SalesActivitySection({required this.activities});
 
@@ -639,7 +639,7 @@ class _SalesActivitySection extends StatelessWidget {
           child: Text('Sales activity', style: theme.cardTitle),
         ),
         const SizedBox(height: Space.xs),
-        Text('Who sold what, newest first', style: theme.tiny),
+        Text('Latest sales and cancellations, newest first', style: theme.tiny),
         const SizedBox(height: Space.md),
         SalesActivityFeed(activities: activities.take(6).toList()),
       ],
