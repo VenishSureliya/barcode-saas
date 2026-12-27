@@ -45,6 +45,18 @@ enum BusinessAction {
 
   /// Ask the developer to leave a business with more than one owner.
   requestLeave,
+
+  /// Add a customer and take payment against their bills.
+  manageCustomers,
+
+  /// Create and pay suppliers and record purchases.
+  manageSuppliers,
+
+  /// Record a shop expense for an owner to decide.
+  recordExpense,
+
+  /// Approve, reject or void expenses.
+  decideExpenses,
 }
 
 /// The permission matrix from the PRD, as a function.
@@ -58,7 +70,9 @@ bool can(BusinessRole role, BusinessAction action) => switch (role) {
     BusinessAction.viewCatalogue ||
     BusinessAction.recordSale ||
     BusinessAction.viewReports ||
-    BusinessAction.proposeCatalogueChange => true,
+    BusinessAction.proposeCatalogueChange ||
+    BusinessAction.manageCustomers ||
+    BusinessAction.recordExpense => true,
     BusinessAction.editCatalogueDirectly ||
     BusinessAction.transferStock ||
     BusinessAction.manageTeam ||
@@ -67,6 +81,8 @@ bool can(BusinessRole role, BusinessAction action) => switch (role) {
     BusinessAction.manageOutlets ||
     BusinessAction.viewActivity ||
     BusinessAction.deleteBusiness ||
-    BusinessAction.requestLeave => false,
+    BusinessAction.requestLeave ||
+    BusinessAction.manageSuppliers ||
+    BusinessAction.decideExpenses => false,
   },
 };

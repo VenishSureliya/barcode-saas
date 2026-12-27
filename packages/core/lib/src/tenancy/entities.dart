@@ -1,3 +1,4 @@
+import 'bills.dart';
 import 'product_pricing.dart';
 import 'requests.dart';
 import 'role.dart';
@@ -222,6 +223,10 @@ class SaleActivity {
     required this.productNames,
     this.kind = SaleActivityKind.sale,
     this.sellerName,
+    this.billNo,
+    this.customerName,
+    this.paymentStatus = BillPaymentStatus.paid,
+    this.outstandingPaise = 0,
   });
 
   final String saleId;
@@ -232,12 +237,20 @@ class SaleActivity {
   final double items;
   final List<String> productNames;
   final SaleActivityKind kind;
+  final String? billNo;
+  final String? customerName;
+  final BillPaymentStatus paymentStatus;
+  final int outstandingPaise;
 
   /// Who rang up the original sale, when that differs from the actor of this
   /// event (for example an owner cancelling an employee's sale).
   final String? sellerName;
 
   bool get cancelled => kind == SaleActivityKind.cancellation;
+
+  String get reference => billReference(saleId, billNo);
+
+  bool get isSettled => paymentStatus == BillPaymentStatus.paid;
 
   /// The product names in a short sentence for the row, e.g. "Solstice Desk
   /// Lamp and 1 more".

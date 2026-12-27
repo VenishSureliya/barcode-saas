@@ -35,6 +35,10 @@ class _FakeRepository extends TenancyRepository {
     required String outletId,
     required List<SaleLineDraft> lines,
     String? paymentMethod,
+    String? customerId,
+    String? customerName,
+    int? amountPaidPaise,
+    String? clientRequestId,
   }) async {
     final String? message = refusal;
     if (message != null) throw TenancyFailure(message);
