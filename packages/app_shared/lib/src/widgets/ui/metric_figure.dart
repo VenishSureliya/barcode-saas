@@ -5,10 +5,11 @@ import '../../theme/app_theme.dart';
 
 /// One figure in a borderless metric grid.
 ///
-/// A small rule, a label, the number and its memo are separated by space
-/// rather than wrapped in another card, so a page can show its headline
-/// numbers without turning into a wall of boxes. The whole figure is one
-/// semantics sentence.
+/// A label, the number and its memo are separated by space rather than wrapped
+/// in another card or led by a rule, so a page can show its headline numbers
+/// without turning into a wall of boxes. Tone is carried by type: an alert
+/// figure turns its label, value and memo red, and the lead figure names itself
+/// in blue. The whole figure is one semantics sentence.
 class MetricFigure extends StatelessWidget {
   const MetricFigure({
     required this.label,
@@ -24,10 +25,10 @@ class MetricFigure extends StatelessWidget {
   final String value;
   final String memo;
 
-  /// A number that means something is wrong; value, memo and rule turn red.
+  /// A number that means something is wrong; label, value and memo turn red.
   final bool alert;
 
-  /// Marks the one leading figure with a blue rule.
+  /// Marks the one leading figure with a blue label.
   final bool lead;
 
   /// A larger figure for a detail page's headline numbers.
@@ -36,11 +37,14 @@ class MetricFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final Color rule = alert
-        ? theme.dangerText
-        : lead
-        ? theme.colorScheme.primary
-        : theme.colorScheme.border;
+    final TextStyle labelStyle = theme.eyebrow.copyWith(
+      color: alert
+          ? theme.dangerText
+          : lead
+          ? theme.link
+          : null,
+      fontWeight: alert || lead ? FontWeight.w600 : null,
+    );
     final TextStyle valueStyle = prominent
         ? theme.metric.copyWith(
             fontSize: 26,
@@ -57,32 +61,24 @@ class MetricFigure extends StatelessWidget {
       container: true,
       label: '$label, $value, $memo',
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: rule)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(label, style: theme.eyebrow, maxLines: 2),
-                const SizedBox(height: Space.xs + 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(value, maxLines: 1, style: valueStyle),
-                ),
-                const SizedBox(height: Space.xs),
-                Text(
-                  memo,
-                  style: alert
-                      ? theme.tiny.copyWith(color: theme.dangerText)
-                      : theme.tiny,
-                ),
-              ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(label, style: labelStyle, maxLines: 2),
+            const SizedBox(height: Space.xs + 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, maxLines: 1, style: valueStyle),
             ),
-          ),
+            const SizedBox(height: Space.xs),
+            Text(
+              memo,
+              style: alert
+                  ? theme.tiny.copyWith(color: theme.dangerText)
+                  : theme.tiny,
+            ),
+          ],
         ),
       ),
     );

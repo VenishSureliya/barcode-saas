@@ -205,7 +205,6 @@ class _TotalSalesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
     final String periodName = switch (period) {
       ReportPeriod.today => 'today',
       ReportPeriod.week => 'this week',
@@ -217,29 +216,11 @@ class _TotalSalesSection extends StatelessWidget {
         '${formatQty(summary.itemsSold)} items sold';
     final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
 
-    final Widget titleRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Container(
-          width: 24,
-          height: 3,
-          decoration: ShapeDecoration(
-            color: scheme.primary,
-            shape: const RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.all(Radius.circular(2)),
-            ),
-          ),
-        ),
-        const SizedBox(width: Space.sm),
-        Flexible(
-          child: Text(
-            'Total sales',
-            style: theme.eyebrow,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+    final Widget titleRow = Text(
+      'Total sales',
+      style: theme.eyebrow,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
     final Widget periodButton = _PeriodDropdown(
       value: period,
@@ -495,7 +476,6 @@ class _StockValueSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
-    final ShadColorScheme scheme = theme.colorScheme;
     final String products = summary.productCount == 1
         ? '1 active product'
         : '${summary.productCount} active products';
@@ -516,28 +496,10 @@ class _StockValueSection extends StatelessWidget {
               height: wide ? AppTheme.controlHeight : null,
               child: Align(
                 alignment: wide ? Alignment.centerLeft : Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      width: 24,
-                      height: 3,
-                      decoration: ShapeDecoration(
-                        color: scheme.border,
-                        shape: const RoundedSuperellipseBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Flexible(
-                      child: Text(
-                        'Current stock value',
-                        style: theme.eyebrow,
-                        maxLines: 2,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Current stock value',
+                  style: theme.eyebrow,
+                  maxLines: 2,
                 ),
               ),
             ),

@@ -5,7 +5,6 @@ import 'package:app_shared/src/widgets/ui/app_icon_action.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/src/widgets/ui/page_action.dart';
 import 'package:app_shared/src/widgets/ui/page_scaffold.dart';
-import 'package:app_shared/src/widgets/ui/reveal.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,7 +99,6 @@ void main() {
     // The top bar names the page and the platform gesture handles Back, so a
     // phone gets no Back link, no hairline and no second header row.
     expect(find.byType(AppBackButton), findsNothing);
-    expect(find.byType(RuleReveal), findsNothing);
     final Rect open = tester.getRect(find.bySemanticsLabel('Open file'));
     final Rect review = tester.getRect(find.bySemanticsLabel('Review'));
     final Rect body = tester.getRect(find.text('body'));

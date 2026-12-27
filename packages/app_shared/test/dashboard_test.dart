@@ -275,12 +275,15 @@ void main() {
       closeTo(stock.center.dx, 1),
     );
 
-    // The small titles follow the centred numbers on a phone, and the old
+    // The small titles are centred over the numbers on a phone, and the old
     // stock icon box is gone.
-    expect(tester.getTopLeft(find.text('Total sales')).dx, greaterThan(90));
     expect(
-      tester.getTopLeft(find.text('Current stock value')).dx,
-      greaterThan(90),
+      tester.getCenter(find.text('Total sales')).dx,
+      closeTo(hero.center.dx, 1),
+    );
+    expect(
+      tester.getCenter(find.text('Current stock value')).dx,
+      closeTo(stock.center.dx, 1),
     );
     expect(find.byIcon(LucideIcons.packageCheck), findsNothing);
 

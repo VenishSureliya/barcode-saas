@@ -202,7 +202,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 }
 
 /// The left half of a wide sign-in: a masthead, a statement set large and
-/// light, and one rule under it.
+/// light, and the sentence that supports it.
 class _Cover extends StatelessWidget {
   const _Cover({
     required this.eyebrow,
@@ -238,9 +238,7 @@ class _Cover extends StatelessWidget {
                   letterSpacing: -2.4,
                 ),
               ),
-              const SizedBox(height: Space.lg),
-              RuleReveal(width: 72, color: theme.colorScheme.primary),
-              const SizedBox(height: Space.lg),
+              const SizedBox(height: Space.xl),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: Text(

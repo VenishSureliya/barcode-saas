@@ -53,22 +53,7 @@ class OnboardingScreen extends ConsumerWidget {
                     children: <Widget>[
                       const SizedBox(width: 220, child: BrandMark()),
                       const SizedBox(height: Space.huge),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          RuleReveal(
-                            width: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: Space.sm),
-                          Flexible(
-                            child: Text(
-                              'No business yet',
-                              style: theme.eyebrow,
-                            ),
-                          ),
-                        ],
-                      ),
+                      Text('No business yet', style: theme.eyebrow),
                       const SizedBox(height: Space.md),
                       Semantics(
                         header: true,
