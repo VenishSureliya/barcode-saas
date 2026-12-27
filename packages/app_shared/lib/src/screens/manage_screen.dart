@@ -18,6 +18,7 @@ import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/initials_avatar.dart';
+import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/role_chip.dart';
@@ -42,30 +43,43 @@ class ManageScreen extends ConsumerStatefulWidget {
 class _ManageScreenState extends ConsumerState<ManageScreen> {
   BusinessKey? _newKey;
   bool _leaveRequested = false;
+  BusinessRole? _creatingRole;
+  bool _businessActionBusy = false;
+  final Set<String> _pendingJoins = <String>{};
+  final Set<String> _pendingChanges = <String>{};
+  final Set<String> _pendingKeys = <String>{};
+  final Set<String> _pendingMembers = <String>{};
 
   Future<void> _createKey(BusinessRole role) async {
     final String? businessId = ref.read(businessIdProvider);
-    if (businessId == null) return;
+    if (businessId == null || _creatingRole != null) return;
+    setState(() => _creatingRole = role);
     try {
       final BusinessKey key = await ref
           .read(tenancyRepositoryProvider)
           .createKey(businessId, role);
+      if (!mounted) return;
       refreshBusiness(ref);
-      if (mounted) setState(() => _newKey = key);
+      setState(() => _newKey = key);
     } on Object catch (error) {
       _toast(
         'The key was not created',
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _creatingRole = null);
     }
   }
 
   Future<void> _revoke(BusinessKey key) async {
+    if (_pendingKeys.contains(key.id)) return;
+    setState(() => _pendingKeys.add(key.id));
     try {
       await ref.read(tenancyRepositoryProvider).revokeKey(key.id);
+      if (!mounted) return;
       refreshBusiness(ref);
-      if (mounted && _newKey?.id == key.id) {
+      if (_newKey?.id == key.id) {
         setState(() => _newKey = null);
       }
       _toast(
@@ -79,14 +93,19 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _pendingKeys.remove(key.id));
     }
   }
 
   Future<void> _decideJoin(JoinRequest request, bool approve) async {
+    if (_pendingJoins.contains(request.id)) return;
+    setState(() => _pendingJoins.add(request.id));
     try {
       await ref
           .read(tenancyRepositoryProvider)
           .decideJoin(request.id, approve: approve);
+      if (!mounted) return;
       refreshBusiness(ref);
       // A decision can change the team, which the session lists.
       ref.invalidate(sessionProvider);
@@ -103,14 +122,19 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _pendingJoins.remove(request.id));
     }
   }
 
   Future<void> _decideChange(ChangeRequest request, bool approve) async {
+    if (_pendingChanges.contains(request.id)) return;
+    setState(() => _pendingChanges.add(request.id));
     try {
       await ref
           .read(tenancyRepositoryProvider)
           .decideChange(request.id, approve: approve);
+      if (!mounted) return;
       refreshBusiness(ref);
       _toast(
         approve ? 'Change applied' : 'Change declined',
@@ -125,14 +149,19 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _pendingChanges.remove(request.id));
     }
   }
 
   Future<void> _setActive(Member member, bool active) async {
+    if (_pendingMembers.contains(member.membershipId)) return;
+    setState(() => _pendingMembers.add(member.membershipId));
     try {
       await ref
           .read(tenancyRepositoryProvider)
           .setMemberActive(member.membershipId, active);
+      if (!mounted) return;
       refreshBusiness(ref);
       _toast(
         active ? 'Access restored' : 'Access suspended',
@@ -147,10 +176,13 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _pendingMembers.remove(member.membershipId));
     }
   }
 
   Future<void> _requestLeave(int owners) async {
+    if (_businessActionBusy) return;
     final String? businessId = ref.read(businessIdProvider);
     if (businessId == null) return;
 
@@ -164,10 +196,12 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
             'the app.',
         confirm: 'Delete business',
       );
-      if (confirmed != true) return;
+      if (confirmed != true || !mounted) return;
+      setState(() => _businessActionBusy = true);
 
       try {
         await ref.read(tenancyRepositoryProvider).deleteBusiness(businessId);
+        if (!mounted) return;
         ref.invalidate(sessionProvider);
         _toast(
           'Business deleted',
@@ -180,6 +214,8 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           failureMessage(error),
           tone: AppToastTone.error,
         );
+      } finally {
+        if (mounted) setState(() => _businessActionBusy = false);
       }
       return;
     }
@@ -192,11 +228,13 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           'while you wait.',
       confirm: 'Send request',
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
+    setState(() => _businessActionBusy = true);
 
     try {
       await ref.read(tenancyRepositoryProvider).requestLeave(businessId);
-      if (mounted) setState(() => _leaveRequested = true);
+      if (!mounted) return;
+      setState(() => _leaveRequested = true);
       _toast(
         'Request sent',
         'The developer will decide.',
@@ -208,6 +246,8 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
         failureMessage(error),
         tone: AppToastTone.error,
       );
+    } finally {
+      if (mounted) setState(() => _businessActionBusy = false);
     }
   }
 
@@ -256,21 +296,39 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
     );
     final AsyncValue<List<BusinessKey>> keys = ref.watch(businessKeysProvider);
     final ShadThemeData theme = ShadTheme.of(context);
-    final int owners = (team.value ?? const <Member>[])
+    final bool teamReady = team.hasValue;
+    final bool keysReady = keys.hasValue;
+    final bool requestsReady = joins.hasValue && changes.hasValue;
+    final List<Member> people = teamReady
+        ? team.value ?? const <Member>[]
+        : const <Member>[];
+    final int owners = people
         .where(
           (Member member) => member.role == BusinessRole.owner && member.active,
         )
         .length;
     // The strip answers before any list does: who is here, who can decide, and
-    // whether anything is waiting on an owner.
-    final List<Member> people = team.value ?? const <Member>[];
+    // whether anything is waiting on an owner. Until each read has answered,
+    // the figure is a dash rather than a made-up zero.
     final int active = people.where((Member member) => member.active).length;
-    final int waiting =
-        (joins.value ?? const <JoinRequest>[]).length +
-        (changes.value ?? const <ChangeRequest>[]).length;
-    final List<BusinessKey> openKeys = (keys.value ?? const <BusinessKey>[])
-        .where((BusinessKey key) => key.isOpen)
-        .toList();
+    final int waiting = requestsReady
+        ? (joins.value ?? const <JoinRequest>[]).length +
+              (changes.value ?? const <ChangeRequest>[]).length
+        : 0;
+    final List<BusinessKey> openKeys = keysReady
+        ? (keys.value ?? const <BusinessKey>[])
+              .where((BusinessKey key) => key.isOpen)
+              .toList()
+        : const <BusinessKey>[];
+    final String teamPendingMemo = team.hasError
+        ? 'could not read the team'
+        : 'reading the team…';
+    final String requestsPendingMemo = joins.hasError || changes.hasError
+        ? 'could not read requests'
+        : 'reading requests…';
+    final String keysPendingMemo = keys.hasError
+        ? 'could not read keys'
+        : 'reading keys…';
 
     return PageScaffold(
       onRefresh: () => reloadBusiness(ref, <PageRead>[
@@ -296,8 +354,10 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           tiles: <Widget>[
             StatTile(
               label: 'People',
-              value: '${people.length}',
-              memo: people.isEmpty
+              value: teamReady ? '${people.length}' : '—',
+              memo: !teamReady
+                  ? teamPendingMemo
+                  : people.isEmpty
                   ? 'nobody yet'
                   : active == 1
                   ? '1 can work today'
@@ -306,15 +366,19 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
             ),
             StatTile(
               label: 'Owners',
-              value: '$owners',
-              memo: owners == 1
+              value: teamReady ? '$owners' : '—',
+              memo: !teamReady
+                  ? teamPendingMemo
+                  : owners == 1
                   ? 'you are the only owner'
                   : 'an owner cannot be suspended',
             ),
             StatTile(
               label: 'Waiting',
-              value: '$waiting',
-              memo: waiting == 0
+              value: requestsReady ? '$waiting' : '—',
+              memo: !requestsReady
+                  ? requestsPendingMemo
+                  : waiting == 0
                   ? 'nothing to decide'
                   : waiting == 1
                   ? 'one decision to make'
@@ -322,8 +386,12 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
             ),
             StatTile(
               label: 'Open keys',
-              value: '${openKeys.length}',
-              memo: openKeys.isEmpty ? 'none unredeemed' : 'unredeemed',
+              value: keysReady ? '${openKeys.length}' : '—',
+              memo: !keysReady
+                  ? keysPendingMemo
+                  : openKeys.isEmpty
+                  ? 'none unredeemed'
+                  : 'unredeemed',
             ),
           ],
         ),
@@ -352,6 +420,7 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
                           Container(height: 1, color: theme.colorScheme.border),
                         _JoinRow(
                           request: pending[i],
+                          busy: _pendingJoins.contains(pending[i].id),
                           onDecide: (bool approve) =>
                               _decideJoin(pending[i], approve),
                         ),
@@ -390,6 +459,7 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
                           Container(height: 1, color: theme.colorScheme.border),
                         _ChangeRow(
                           request: pending[i],
+                          busy: _pendingChanges.contains(pending[i].id),
                           onDecide: (bool approve) =>
                               _decideChange(pending[i], approve),
                         ),
@@ -454,12 +524,19 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
                       else
                         MergeSemantics(
                           child: Semantics(
-                            label: 'Can work, ${member.fullName}',
+                            label: _pendingMembers.contains(member.membershipId)
+                                ? 'Saving access for ${member.fullName}'
+                                : 'Can work, ${member.fullName}',
                             child: ShadSwitch(
                               value: member.active,
+                              enabled: !_pendingMembers.contains(
+                                member.membershipId,
+                              ),
                               duration: Motion.of(context, Motion.fast),
-                              onChanged: (bool active) =>
-                                  _setActive(member, active),
+                              onChanged:
+                                  _pendingMembers.contains(member.membershipId)
+                                  ? null
+                                  : (bool active) => _setActive(member, active),
                             ),
                           ),
                         ),
@@ -480,16 +557,37 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           stackTrailing: true,
           trailing: Wrap(
             spacing: Space.sm,
+            runSpacing: Space.sm,
             children: <Widget>[
               ShadButton.outline(
                 height: 48,
-                onPressed: () => _createKey(BusinessRole.employee),
-                child: const ButtonLabel('Employee'),
+                enabled: _creatingRole == null,
+                leading: _creatingRole == BusinessRole.employee
+                    ? const BusyDots(size: 3)
+                    : null,
+                onPressed: _creatingRole == null
+                    ? () => _createKey(BusinessRole.employee)
+                    : null,
+                child: ButtonLabel(
+                  _creatingRole == BusinessRole.employee
+                      ? 'Creating key…'
+                      : 'Create employee key',
+                ),
               ),
               ShadButton.outline(
                 height: 48,
-                onPressed: () => _createKey(BusinessRole.owner),
-                child: const ButtonLabel('Co-owner'),
+                enabled: _creatingRole == null,
+                leading: _creatingRole == BusinessRole.owner
+                    ? const BusyDots(size: 3)
+                    : null,
+                onPressed: _creatingRole == null
+                    ? () => _createKey(BusinessRole.owner)
+                    : null,
+                child: ButtonLabel(
+                  _creatingRole == BusinessRole.owner
+                      ? 'Creating key…'
+                      : 'Create co-owner key',
+                ),
               ),
             ],
           ),
@@ -497,7 +595,11 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (_newKey case final BusinessKey key) ...<Widget>[
-                _NewKey(businessKey: key, onRevoke: () => _revoke(key)),
+                _NewKey(
+                  businessKey: key,
+                  onRevoke: () => _revoke(key),
+                  revokeBusy: _pendingKeys.contains(key.id),
+                ),
                 const SizedBox(height: Space.md),
               ],
               AsyncContent<List<BusinessKey>>(
@@ -542,6 +644,7 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
                             alignment: Alignment.centerRight,
                             child: _RevokeKeyButton(
                               code: key.code,
+                              busy: _pendingKeys.contains(key.id),
                               onPressed: () => _revoke(key),
                             ),
                           ),
@@ -554,11 +657,13 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           ),
         ),
         const SizedBox(height: Space.xxl),
-        _BusinessFooter(
-          owners: owners,
-          leaveRequested: _leaveRequested,
-          onLeave: () => _requestLeave(owners),
-        ),
+        if (teamReady)
+          _BusinessFooter(
+            owners: owners,
+            leaveRequested: _leaveRequested,
+            busy: _businessActionBusy,
+            onLeave: () => _requestLeave(owners),
+          ),
       ],
     );
   }
@@ -575,10 +680,12 @@ class _BusinessFooter extends StatelessWidget {
     required this.owners,
     required this.leaveRequested,
     required this.onLeave,
+    this.busy = false,
   });
 
   final int owners;
   final bool leaveRequested;
+  final bool busy;
   final VoidCallback onLeave;
 
   @override
@@ -610,18 +717,23 @@ class _BusinessFooter extends StatelessWidget {
           if (alone)
             ShadButton.destructive(
               height: 48,
+              enabled: !busy,
               leading: const Icon(LucideIcons.trash2, size: 15),
-              onPressed: onLeave,
-              child: const ButtonLabel('Delete business'),
+              onPressed: busy ? null : onLeave,
+              child: ButtonLabel(busy ? 'Deleting…' : 'Delete business'),
             )
           else
             ShadButton.outline(
               height: 48,
-              enabled: !leaveRequested,
+              enabled: !leaveRequested && !busy,
               leading: const Icon(LucideIcons.logOut, size: 15),
-              onPressed: leaveRequested ? null : onLeave,
+              onPressed: leaveRequested || busy ? null : onLeave,
               child: ButtonLabel(
-                leaveRequested ? 'Request sent' : 'Request to leave',
+                busy
+                    ? 'Sending request…'
+                    : leaveRequested
+                    ? 'Request sent'
+                    : 'Request to leave',
               ),
             ),
         ],
@@ -631,10 +743,15 @@ class _BusinessFooter extends StatelessWidget {
 }
 
 class _JoinRow extends StatelessWidget {
-  const _JoinRow({required this.request, required this.onDecide});
+  const _JoinRow({
+    required this.request,
+    required this.onDecide,
+    this.busy = false,
+  });
 
   final JoinRequest request;
   final ValueChanged<bool> onDecide;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -665,6 +782,7 @@ class _JoinRow extends StatelessWidget {
         ),
         actions: ApprovalActions(
           subject: request.memberName,
+          busy: busy,
           onApprove: () => onDecide(true),
           onDecline: () => onDecide(false),
         ),
@@ -674,10 +792,15 @@ class _JoinRow extends StatelessWidget {
 }
 
 class _ChangeRow extends ConsumerWidget {
-  const _ChangeRow({required this.request, required this.onDecide});
+  const _ChangeRow({
+    required this.request,
+    required this.onDecide,
+    this.busy = false,
+  });
 
   final ChangeRequest request;
   final ValueChanged<bool> onDecide;
+  final bool busy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -736,6 +859,7 @@ class _ChangeRow extends ConsumerWidget {
         ),
         actions: ApprovalActions(
           subject: heading,
+          busy: busy,
           onApprove: () => onDecide(true),
           onDecline: () => onDecide(false),
         ),
@@ -745,10 +869,15 @@ class _ChangeRow extends ConsumerWidget {
 }
 
 class _RevokeKeyButton extends StatelessWidget {
-  const _RevokeKeyButton({required this.code, required this.onPressed});
+  const _RevokeKeyButton({
+    required this.code,
+    required this.onPressed,
+    this.busy = false,
+  });
 
   final String code;
   final VoidCallback onPressed;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -756,26 +885,35 @@ class _RevokeKeyButton extends StatelessWidget {
 
     return Semantics(
       button: true,
+      enabled: !busy,
       label: 'Revoke key $code',
-      onTap: onPressed,
+      onTap: busy ? null : onPressed,
       excludeSemantics: true,
       child: ShadButton.outline(
         height: AppTheme.controlHeight,
+        enabled: !busy,
         foregroundColor: theme.dangerText,
         hoverForegroundColor: theme.dangerText,
-        leading: Icon(LucideIcons.ban, size: 15, color: theme.dangerText),
-        onPressed: onPressed,
-        child: const ButtonLabel('Revoke'),
+        leading: busy
+            ? BusyDots(size: 3, color: theme.dangerText)
+            : Icon(LucideIcons.ban, size: 15, color: theme.dangerText),
+        onPressed: busy ? null : onPressed,
+        child: ButtonLabel(busy ? 'Revoking…' : 'Revoke'),
       ),
     );
   }
 }
 
 class _NewKey extends StatelessWidget {
-  const _NewKey({required this.businessKey, required this.onRevoke});
+  const _NewKey({
+    required this.businessKey,
+    required this.onRevoke,
+    this.revokeBusy = false,
+  });
 
   final BusinessKey businessKey;
   final VoidCallback onRevoke;
+  final bool revokeBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -791,12 +929,30 @@ class _NewKey extends StatelessWidget {
     final Widget copyButton = ShadButton.outline(
       height: AppTheme.controlHeight,
       onPressed: () async {
-        await Clipboard.setData(ClipboardData(text: code));
+        try {
+          await Clipboard.setData(ClipboardData(text: code));
+          if (!context.mounted) return;
+          showAppToast(
+            context,
+            title: 'Key copied',
+            description: 'Paste it into a message for the person joining.',
+            tone: AppToastTone.success,
+          );
+        } on Object catch (error) {
+          if (!context.mounted) return;
+          showAppToast(
+            context,
+            title: 'The key was not copied',
+            description: failureMessage(error),
+            tone: AppToastTone.error,
+          );
+        }
       },
       child: const ButtonLabel('Copy'),
     );
     final Widget revokeButton = _RevokeKeyButton(
       code: code,
+      busy: revokeBusy,
       onPressed: onRevoke,
     );
 

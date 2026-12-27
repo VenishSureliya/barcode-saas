@@ -75,4 +75,61 @@ void main() {
     expect(_result?.word, 'tray');
     expect(_result?.configure, isTrue);
   });
+
+  testWidgets('the scrim and system back do not throw away the typed word', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(ShadInput), 'Stationery');
+    await tester.pump();
+
+    // Tapping the scrim outside the dialog leaves it open.
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pump();
+    expect(find.byType(AppDialog), findsOneWidget);
+
+    // A system back attempt is ignored for this form; only an explicit control
+    // closes it.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(AppDialog), findsOneWidget);
+    expect(find.text('Stationery'), findsOneWidget);
+
+    // The X close control still works and returns nothing.
+    await tester.tap(find.byIcon(LucideIcons.x));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(_result, isNull);
+  });
+
+  testWidgets('an empty word clears its error while the field keeps focus', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add category'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a name first.'), findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(ShadInput),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+
+    await tester.enterText(find.byType(ShadInput), 'Stationery');
+    await tester.pump();
+    expect(find.text('Enter a name first.'), findsNothing);
+  });
 }

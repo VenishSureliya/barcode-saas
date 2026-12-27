@@ -55,14 +55,14 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       actions: <Widget>[
         if (bill != null && !bill.cancelled)
           PageAction(
-            label: _cancelling ? 'Cancelling?' : 'Cancel sale',
+            label: _cancelling ? 'Cancelling…' : 'Cancel sale',
             icon: LucideIcons.ban,
             destructive: true,
             enabled: !_cancelling && !_printing,
             onPressed: () => _cancelSale(bill),
           ),
         PageAction(
-          label: _printing ? 'Opening?' : 'Receipt',
+          label: _printing ? 'Opening…' : 'Receipt',
           icon: LucideIcons.printer,
           enabled: bill != null && !_printing && !_cancelling,
           onPressed: bill == null ? null : () => _printReceipt(bill),
@@ -72,7 +72,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         AsyncContent<Bill>(
           value: value,
           height: 320,
-          loading: 'Reading the sale',
+          loading: 'Reading the sale…',
           onRetry: () => ref.invalidate(billProvider(widget.saleId)),
           builder: (Bill recorded) => _BillBody(bill: recorded),
         ),

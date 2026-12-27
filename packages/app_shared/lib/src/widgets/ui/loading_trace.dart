@@ -60,11 +60,15 @@ class _LoadingTraceState extends State<LoadingTrace>
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final String label = busyLabel(widget.label);
+    final String spoken = label.endsWith('…')
+        ? label.substring(0, label.length - 1)
+        : label;
 
     return Semantics(
       container: true,
       liveRegion: true,
-      label: '${widget.label}. Loading.',
+      label: '$spoken. Loading.',
       child: ExcludeSemantics(
         child: SizedBox(
           height: widget.minHeight,
@@ -80,11 +84,7 @@ class _LoadingTraceState extends State<LoadingTrace>
                     accent: theme.colorScheme.primary,
                   ),
                   const SizedBox(height: Space.md),
-                  Text(
-                    widget.label,
-                    textAlign: TextAlign.center,
-                    style: theme.tiny,
-                  ),
+                  Text(label, textAlign: TextAlign.center, style: theme.tiny),
                 ],
               ),
             ),
@@ -93,6 +93,25 @@ class _LoadingTraceState extends State<LoadingTrace>
       ),
     );
   }
+}
+
+/// Turns a busy sentence into a present-participle status ending in a real
+/// ellipsis: "Reading the catalogue…", never "Reading the catalogue?".
+///
+/// Both [LoadingTrace] and [SplashScreen] display labels through this, so a
+/// caller that forgets punctuation still shows a status rather than a question,
+/// and an existing `...` becomes the typographic `…`.
+String busyLabel(String label) {
+  final String trimmed = label.trim();
+  if (trimmed.isEmpty) return trimmed;
+  if (trimmed.endsWith('…')) return trimmed;
+  if (trimmed.endsWith('...')) {
+    return '${trimmed.substring(0, trimmed.length - 3)}…';
+  }
+  if (trimmed.endsWith('?')) {
+    return '${trimmed.substring(0, trimmed.length - 1)}…';
+  }
+  return '$trimmed…';
 }
 
 class _Trace extends StatelessWidget {

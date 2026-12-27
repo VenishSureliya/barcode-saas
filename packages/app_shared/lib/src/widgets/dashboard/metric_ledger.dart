@@ -62,7 +62,8 @@ class _LedgerRow extends StatelessWidget {
 
     final Widget value = Text(
       entry.value,
-      maxLines: 1,
+      maxLines: stacked ? null : 1,
+      overflow: stacked ? TextOverflow.visible : null,
       textAlign: stacked ? TextAlign.start : TextAlign.end,
       style: theme.figure.copyWith(
         fontSize: 21,
@@ -77,15 +78,15 @@ class _LedgerRow extends StatelessWidget {
       children: <Widget>[
         Text(
           entry.label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          maxLines: stacked ? null : 2,
+          overflow: stacked ? TextOverflow.visible : TextOverflow.ellipsis,
           style: theme.bodyStrong,
         ),
         const SizedBox(height: 3),
         Text(
           entry.memo,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: stacked ? null : 1,
+          overflow: stacked ? TextOverflow.visible : TextOverflow.ellipsis,
           style: theme.tiny,
         ),
       ],

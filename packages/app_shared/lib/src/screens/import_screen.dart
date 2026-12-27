@@ -11,11 +11,13 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_back_button.dart';
+import '../widgets/ui/app_field.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
+import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
@@ -108,27 +110,29 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Semantics(
+              AppField(
                 label: 'Catalogue CSV',
-                textField: true,
-                child: ShadInput(
-                  controller: _text,
-                  minLines: 6,
-                  maxLines: 12,
-                  placeholder: const Text(
-                    'name,unit,cost,price\nMug,pc,120,250',
+                child: FieldSemantics(
+                  label: 'Catalogue CSV',
+                  child: ShadInput(
+                    controller: _text,
+                    minLines: 6,
+                    maxLines: 12,
+                    placeholder: const Text(
+                      'name,unit,cost,price\nMug,pc,120,250',
+                    ),
+                    onChanged: (String _) {
+                      // A review is about one version of the file, so any edit
+                      // discards it. The rebuild also re-evaluates whether
+                      // Review can be pressed: the button reads the controller
+                      // directly and would otherwise stay disabled on an empty
+                      // form.
+                      setState(() {
+                        _plan = null;
+                        _error = null;
+                      });
+                    },
                   ),
-                  onChanged: (String _) {
-                    // A review is about one version of the file, so any edit
-                    // discards it. The rebuild also re-evaluates whether
-                    // Review can be pressed: the button reads the controller
-                    // directly and would otherwise stay disabled on an empty
-                    // form.
-                    setState(() {
-                      _plan = null;
-                      _error = null;
-                    });
-                  },
                 ),
               ),
               if (_error case final String message) ...<Widget>[
@@ -227,7 +231,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       showAppToast(
         context,
         title: 'Could not open the file',
-        description: '$error',
+        description: failureMessage(error),
         tone: AppToastTone.error,
       );
     }
@@ -428,9 +432,7 @@ class _LineRow extends StatelessWidget {
           child: Text(
             action,
             style: theme.tiny.copyWith(
-              color: line.action == ImportAction.unchanged
-                  ? null
-                  : theme.colorScheme.primary,
+              color: line.action == ImportAction.unchanged ? null : theme.link,
             ),
           ),
         ),

@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'app_field.dart';
 import 'button_label.dart';
@@ -27,13 +26,17 @@ Future<WordPromptResult?> showWordPrompt(
 }) {
   return showAppDialog<WordPromptResult>(
     context: context,
-    builder: (BuildContext context) => _WordPrompt(
-      title: title,
-      label: label,
-      confirmLabel: confirmLabel,
-      hint: hint,
-      placeholder: placeholder,
-      offerConfigure: offerConfigure,
+    barrierDismissible: false,
+    builder: (BuildContext context) => PopScope(
+      canPop: false,
+      child: _WordPrompt(
+        title: title,
+        label: label,
+        confirmLabel: confirmLabel,
+        hint: hint,
+        placeholder: placeholder,
+        offerConfigure: offerConfigure,
+      ),
     ),
   );
 }
@@ -61,11 +64,13 @@ class _WordPrompt extends StatefulWidget {
 
 class _WordPromptState extends State<_WordPrompt> {
   final TextEditingController _word = TextEditingController();
+  final FocusNode _focus = FocusNode();
   String? _error;
 
   @override
   void dispose() {
     _word.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -73,6 +78,7 @@ class _WordPromptState extends State<_WordPrompt> {
     final String word = _word.text.trim();
     if (word.isEmpty) {
       setState(() => _error = 'Enter a name first.');
+      _focus.requestFocus();
       return;
     }
     Navigator.of(context)
@@ -81,8 +87,6 @@ class _WordPromptState extends State<_WordPrompt> {
 
   @override
   Widget build(BuildContext context) {
-    final ShadThemeData theme = ShadTheme.of(context);
-
     return AppDialog(
       title: Semantics(header: true, child: Text(widget.title)),
       actions: <Widget>[
@@ -104,26 +108,26 @@ class _WordPromptState extends State<_WordPrompt> {
           AppField(
             label: widget.label,
             hint: widget.hint,
+            error: _error,
             child: FieldSemantics(
               label: widget.label,
               child: ShadInput(
                 controller: _word,
+                focusNode: _focus,
                 autofocus: true,
-                placeholder: Text(widget.placeholder ?? 'Type the name'),
+                decoration: _error == null
+                    ? null
+                    : const ShadDecoration(hasError: true),
+                placeholder: ExcludeSemantics(
+                  child: Text(widget.placeholder ?? 'Type the name'),
+                ),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
                 onSubmitted: (_) => _submit(configure: false),
               ),
             ),
           ),
-          if (_error case final String error) ...<Widget>[
-            const SizedBox(height: Space.sm),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: theme.body.copyWith(color: theme.dangerText),
-              ),
-            ),
-          ],
         ],
       ),
     );

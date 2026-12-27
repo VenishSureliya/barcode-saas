@@ -120,6 +120,43 @@ void main() {
     expect(find.text('Install update'), findsNothing);
   });
 
+  testWidgets('a check in progress uses an ellipsis, not three dots', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _card(
+        const UpdateStatus(
+          phase: UpdatePhase.checking,
+          current: InstalledVersion(name: '0.1.0', code: 3),
+        ),
+      ),
+    );
+
+    expect(find.text('Checking for updates…'), findsOneWidget);
+    expect(find.text('Checking…'), findsOneWidget);
+    expect(find.textContaining('...'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a patch download uses an ellipsis in its status and button', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _card(
+        const UpdateStatus(
+          phase: UpdatePhase.downloading,
+          current: InstalledVersion(name: '0.5.1', code: 29),
+          patch: true,
+        ),
+      ),
+    );
+
+    expect(find.text('Downloading the update…'), findsOneWidget);
+    expect(find.text('Downloading…'), findsOneWidget);
+    expect(find.textContaining('...'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('renders nothing where no updater is configured', (
     WidgetTester tester,
   ) async {

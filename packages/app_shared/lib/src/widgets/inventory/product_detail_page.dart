@@ -57,8 +57,13 @@ class ProductDetailPage extends ConsumerWidget {
     final Product current = _current(ref.watch(productsProvider).value);
     final List<Outlet> outlets =
         ref.watch(outletsProvider).value ?? const <Outlet>[];
-    final List<StockLevel> levels =
-        ref.watch(stockLevelsProvider).value ?? const <StockLevel>[];
+    final AsyncValue<List<StockLevel>> stockAsync = ref.watch(
+      stockLevelsProvider,
+    );
+    final List<StockLevel> levels = stockAsync.hasValue
+        ? stockAsync.value ?? const <StockLevel>[]
+        : const <StockLevel>[];
+    final bool stockKnown = stockAsync.hasValue;
     final AsyncValue<List<StockMovement>> movements = ref.watch(
       stockMovementsProvider(current.id),
     );
@@ -99,21 +104,35 @@ class ProductDetailPage extends ConsumerWidget {
           ProductSaleControl(product: current),
         ],
         const SizedBox(height: Space.lg),
-        _Numbers(product: current, levels: levels),
+        _Numbers(
+          product: current,
+          levels: levels,
+          stockKnown: stockKnown,
+          stockFailed: stockAsync.hasError,
+        ),
         const SizedBox(height: Space.xxl),
         AppPanel(
           title: 'Where it is',
-          subtitle:
-              levels.any(
-                (StockLevel level) =>
-                    level.productId == current.id && level.qty > 0,
-              )
+          subtitle: !stockKnown
+              ? (stockAsync.hasError
+                    ? 'Stock could not be read.'
+                    : 'Reading stock…')
+              : levels.any(
+                  (StockLevel level) =>
+                      level.productId == current.id && level.qty > 0,
+                )
               ? 'One shelf per outlet. The count above is these added up.'
               : 'Nothing is on a shelf right now.',
-          child: StockBreakdown(
-            product: current,
-            levels: levels,
-            outlets: outlets,
+          child: AsyncContent<List<StockLevel>>(
+            value: stockAsync,
+            height: 120,
+            loading: 'Reading stock',
+            onRetry: () => ref.invalidate(stockLevelsProvider),
+            builder: (List<StockLevel> loaded) => StockBreakdown(
+              product: current,
+              levels: loaded,
+              outlets: outlets,
+            ),
           ),
         ),
         const SizedBox(height: Space.lg),
@@ -292,24 +311,42 @@ class _InactiveChip extends StatelessWidget {
 
 /// The four numbers worth reading before any list.
 class _Numbers extends StatelessWidget {
-  const _Numbers({required this.product, required this.levels});
+  const _Numbers({
+    required this.product,
+    required this.levels,
+    required this.stockKnown,
+    required this.stockFailed,
+  });
 
   final Product product;
   final List<StockLevel> levels;
+  final bool stockKnown;
+  final bool stockFailed;
 
   @override
   Widget build(BuildContext context) {
-    final double total = levels
-        .where((StockLevel level) => level.productId == product.id)
-        .fold<double>(0, (double sum, StockLevel level) => sum + level.qty);
+    final double total = stockKnown
+        ? levels
+              .where((StockLevel level) => level.productId == product.id)
+              .fold<double>(
+                0,
+                (double sum, StockLevel level) => sum + level.qty,
+              )
+        : 0;
     final int margin = product.pricePaise - product.costPaise;
     final bool belowReorder =
-        product.reorderPoint > 0 && total <= product.reorderPoint;
-    final int outlets = levels
-        .where(
-          (StockLevel level) => level.productId == product.id && level.qty > 0,
-        )
-        .length;
+        stockKnown && product.reorderPoint > 0 && total <= product.reorderPoint;
+    final int outlets = stockKnown
+        ? levels
+              .where(
+                (StockLevel level) =>
+                    level.productId == product.id && level.qty > 0,
+              )
+              .length
+        : 0;
+    final String stockPending = stockFailed
+        ? 'stock could not be read'
+        : 'reading stock…';
     final String share = product.pricePaise <= 0
         ? 'no selling price set'
         : '${(margin * 100 / product.pricePaise).round()}% of the selling price';
@@ -349,8 +386,10 @@ class _Numbers extends StatelessWidget {
           children: <Widget>[
             figure(
               'On hand',
-              '${formatQty(total)} ${product.unit}',
-              belowReorder
+              stockKnown ? '${formatQty(total)} ${product.unit}' : '—',
+              !stockKnown
+                  ? stockPending
+                  : belowReorder
                   ? 'at or below the reorder point of '
                         '${formatQty(product.reorderPoint)} ${product.unit}'
                   : total <= 0
@@ -376,8 +415,10 @@ class _Numbers extends StatelessWidget {
             ),
             figure(
               'Stock value',
-              compactPaise((total * product.costPaise).round()),
-              'at cost, all outlets',
+              stockKnown
+                  ? compactPaise((total * product.costPaise).round())
+                  : '—',
+              stockKnown ? 'at cost, all outlets' : stockPending,
             ),
           ],
         );

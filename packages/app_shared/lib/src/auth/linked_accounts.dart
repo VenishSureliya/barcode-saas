@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../feedback.dart';
 import 'auth_providers.dart';
 import 'session_storage.dart';
 
@@ -309,7 +310,11 @@ class LinkedAccounts extends AsyncNotifier<List<LinkedAccount>> {
     if (error.message.toLowerCase().contains('fetch')) {
       return 'Cannot reach the server. Check your connection and try again.';
     }
-    return error.message;
+    return readFailureMessage(
+      error,
+      fallback:
+          'Could not switch accounts. Check your connection and try again.',
+    );
   }
 }
 

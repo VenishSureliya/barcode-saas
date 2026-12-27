@@ -13,6 +13,7 @@ import '../widgets/brand_mark.dart';
 import '../widgets/ui/app_surface.dart';
 import '../widgets/ui/button_label.dart';
 import '../widgets/ui/field_semantics.dart';
+import '../widgets/ui/loading_trace.dart';
 import '../widgets/ui/reveal.dart';
 
 /// Email and password, the one door into the app.
@@ -30,8 +31,12 @@ class SignInScreen extends ConsumerStatefulWidget {
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
+  final FocusNode _emailFocus = FocusNode();
+  final FocusNode _passwordFocus = FocusNode();
   bool _creating = false;
   bool _busy = false;
+  String? _emailError;
+  String? _passwordError;
   String? _error;
   String? _notice;
 
@@ -43,6 +48,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -51,17 +58,27 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
     final String email = _email.text.trim();
     final String password = _password.text;
-    if (!email.contains('@') || email.length < 5) {
-      setState(() => _error = 'Enter a valid email address.');
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _error = 'Use at least 6 characters for the password.');
+    final String? emailError = !email.contains('@') || email.length < 5
+        ? 'Enter a valid email address.'
+        : null;
+    final String? passwordError = password.length < 6
+        ? 'Use at least 6 characters for the password.'
+        : null;
+    if (emailError != null || passwordError != null) {
+      setState(() {
+        _emailError = emailError;
+        _passwordError = passwordError;
+        _error = null;
+        _notice = null;
+      });
+      (emailError != null ? _emailFocus : _passwordFocus).requestFocus();
       return;
     }
 
     setState(() {
       _busy = true;
+      _emailError = null;
+      _passwordError = null;
       _error = null;
       _notice = null;
     });
@@ -98,9 +115,29 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   void _toggleMode() => setState(() {
     _creating = !_creating;
+    _emailError = null;
+    _passwordError = null;
     _error = null;
     _notice = null;
   });
+
+  void _clearEmailError(String _) {
+    if (_emailError != null || _error != null) {
+      setState(() {
+        _emailError = null;
+        _error = null;
+      });
+    }
+  }
+
+  void _clearPasswordError(String _) {
+    if (_passwordError != null || _error != null) {
+      setState(() {
+        _passwordError = null;
+        _error = null;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,12 +162,18 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       lead: lead,
       email: _email,
       password: _password,
+      emailFocus: _emailFocus,
+      passwordFocus: _passwordFocus,
+      emailError: _emailError,
+      passwordError: _passwordError,
       creating: _creating,
       busy: _busy,
       adding: adding,
       current: current,
       error: _error,
       notice: _notice,
+      onEmailChanged: _clearEmailError,
+      onPasswordChanged: _clearPasswordError,
       onSubmit: _submit,
       onToggleMode: _toggleMode,
       onCancelAdd: () => ref.read(addAccountProvider.notifier).cancel(),
@@ -268,12 +311,18 @@ class _SignInForm extends StatelessWidget {
     required this.lead,
     required this.email,
     required this.password,
+    required this.emailFocus,
+    required this.passwordFocus,
+    required this.emailError,
+    required this.passwordError,
     required this.creating,
     required this.busy,
     required this.adding,
     required this.current,
     required this.error,
     required this.notice,
+    required this.onEmailChanged,
+    required this.onPasswordChanged,
     required this.onSubmit,
     required this.onToggleMode,
     required this.onCancelAdd,
@@ -283,12 +332,18 @@ class _SignInForm extends StatelessWidget {
   final String lead;
   final TextEditingController email;
   final TextEditingController password;
+  final FocusNode emailFocus;
+  final FocusNode passwordFocus;
+  final String? emailError;
+  final String? passwordError;
   final bool creating;
   final bool busy;
   final bool adding;
   final Account? current;
   final String? error;
   final String? notice;
+  final ValueChanged<String> onEmailChanged;
+  final ValueChanged<String> onPasswordChanged;
   final Future<void> Function() onSubmit;
   final VoidCallback onToggleMode;
   final VoidCallback onCancelAdd;
@@ -322,29 +377,41 @@ class _SignInForm extends StatelessWidget {
                   children: <Widget>[
                     _Field(
                       label: 'Email',
+                      error: emailError,
                       child: ShadInput(
                         controller: email,
+                        focusNode: emailFocus,
                         placeholder: const Text('you@shop.com'),
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
                         autofillHints: const <String>[AutofillHints.email],
                         enabled: !busy,
+                        decoration: emailError == null
+                            ? null
+                            : const ShadDecoration(hasError: true),
+                        onChanged: onEmailChanged,
                       ),
                     ),
                     const SizedBox(height: Space.md),
                     _Field(
                       label: 'Password',
+                      error: passwordError,
                       child: ShadInput(
                         controller: password,
+                        focusNode: passwordFocus,
                         placeholder: const Text('At least 6 characters'),
                         obscureText: true,
                         textInputAction: TextInputAction.done,
                         autofillHints: creating
                             ? const <String>[AutofillHints.newPassword]
                             : const <String>[AutofillHints.password],
+                        onChanged: onPasswordChanged,
                         onSubmitted: (_) => onSubmit(),
                         enabled: !busy,
+                        decoration: passwordError == null
+                            ? null
+                            : const ShadDecoration(hasError: true),
                       ),
                     ),
                   ],
@@ -373,7 +440,13 @@ class _SignInForm extends StatelessWidget {
                 height: 48,
                 enabled: !busy,
                 onPressed: busy ? null : onSubmit,
-                child: ButtonLabel(creating ? 'Create account' : 'Sign in'),
+                child: _BusyButtonLabel(
+                  busy: busy,
+                  label: busy
+                      ? (creating ? 'Creating account…' : 'Signing in…')
+                      : (creating ? 'Create account' : 'Sign in'),
+                  color: theme.colorScheme.primaryForeground,
+                ),
               ),
               const SizedBox(height: Space.sm),
               Wrap(
@@ -429,12 +502,51 @@ class _SignInForm extends StatelessWidget {
   }
 }
 
+/// A button label with a quiet pulse while the action is in flight.
+///
+/// Built like [ButtonLabel]: one loose [Flexible] with a [FittedBox], so a
+/// long busy sentence shrinks inside a phone-width button at 200 % text instead
+/// of overflowing.
+class _BusyButtonLabel extends StatelessWidget {
+  const _BusyButtonLabel({
+    required this.busy,
+    required this.label,
+    required this.color,
+  });
+
+  final bool busy;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      fit: FlexFit.loose,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (busy) ...<Widget>[
+              BusyDots(size: 4, color: color),
+              const SizedBox(width: Space.sm),
+            ],
+            Text(label, maxLines: 1, softWrap: false),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A label above a control, so the same spacing is used on every form.
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.child});
+  const _Field({required this.label, required this.child, this.error});
 
   final String label;
   final Widget child;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
@@ -448,6 +560,16 @@ class _Field extends StatelessWidget {
         ExcludeSemantics(child: Text(label, style: theme.tiny)),
         const SizedBox(height: Space.xs + 2),
         FieldSemantics(label: label, child: child),
+        if (error case final String error) ...<Widget>[
+          const SizedBox(height: Space.xs),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: theme.body.copyWith(color: theme.dangerText),
+            ),
+          ),
+        ],
       ],
     );
   }

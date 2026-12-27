@@ -294,4 +294,93 @@ void main() {
       'That barcode is already used.',
     );
   });
+
+  test('a read failure nobody wrote a sentence for hides the raw error', () {
+    final String message = readFailureMessage(StateError('internal secret'));
+    expect(message, isNot(contains('internal secret')));
+    expect(message, contains('Check your connection'));
+    expect(message, contains('try again'));
+    expect(
+      readFailureMessage(const TenancyFailure('That barcode is already used.')),
+      'That barcode is already used.',
+    );
+    expect(
+      readFailureMessage(const AuthFailure('Wrong email or password.')),
+      'Wrong email or password.',
+    );
+    expect(
+      readFailureMessage(const AccountSwitchFailure('Sign in again.')),
+      'Sign in again.',
+    );
+    expect(
+      readFailureMessage(
+        StateError('internal secret'),
+        fallback: 'The file could not be read. Try again.',
+      ),
+      'The file could not be read. Try again.',
+    );
+  });
+
+  for (final ShadThemeData theme in <ShadThemeData>[
+    AppTheme.light(),
+    AppTheme.dark(),
+  ]) {
+    testWidgets(
+      'an error toast stays readable in ${theme.brightness.name} theme',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          ShadApp(
+            theme: theme,
+            home: Builder(
+              builder: (BuildContext context) => Center(
+                child: ShadButton(
+                  onPressed: () => showAppToast(
+                    context,
+                    title: 'The sale was not recorded',
+                    description:
+                        'Cannot reach the server. Check your connection.',
+                    tone: AppToastTone.error,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        final Color surface = theme.colorScheme.destructive;
+        final Icon icon = tester.widget<Icon>(
+          find.byIcon(LucideIcons.circleAlert),
+        );
+        final Color titleColor = tester
+            .widget<Text>(find.text('The sale was not recorded'))
+            .style!
+            .color!;
+        final Color descriptionColor = tester
+            .widget<Text>(
+              find.text('Cannot reach the server. Check your connection.'),
+            )
+            .style!
+            .color!;
+
+        expect(icon.color, theme.colorScheme.destructiveForeground);
+        expect(_contrast(icon.color!, surface), greaterThanOrEqualTo(4.5));
+        expect(titleColor.a, 1);
+        expect(_contrast(titleColor, surface), greaterThanOrEqualTo(4.5));
+        expect(descriptionColor.a, 1);
+        expect(_contrast(descriptionColor, surface), greaterThanOrEqualTo(4.5));
+      },
+    );
+  }
+}
+
+double _contrast(Color a, Color b) {
+  final double la = a.computeLuminance();
+  final double lb = b.computeLuminance();
+  final double light = la > lb ? la : lb;
+  final double dark = la > lb ? lb : la;
+  return (light + 0.05) / (dark + 0.05);
 }

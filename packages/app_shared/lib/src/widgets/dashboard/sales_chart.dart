@@ -251,7 +251,7 @@ class _ChartTooltip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.tiny.copyWith(
-                  color: scheme.primaryForeground.withValues(alpha: .78),
+                  color: scheme.primaryForeground,
                   fontSize: 11,
                 ),
               ),
@@ -276,8 +276,8 @@ class _ChartTooltip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.tiny.copyWith(
-                    color: scheme.primaryForeground.withValues(alpha: .78),
-                    fontSize: 10.5,
+                    color: scheme.primaryForeground,
+                    fontSize: 11,
                   ),
                 ),
               ],

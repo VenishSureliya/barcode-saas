@@ -31,15 +31,16 @@ class RestockScreen extends ConsumerWidget {
     final AsyncValue<RestockPlan> value = ref.watch(restockPlanProvider);
     final Map<String, double> draft =
         ref.watch(restockDraftProvider).value ?? const <String, double>{};
-    final RestockPlan suggestions =
-        value.value ?? const RestockPlan(<RestockLine>[]);
+    final RestockPlan? suggestions = value.hasValue ? value.value : null;
 
     // One edited plan for the whole page: the totals and the rows must agree.
-    final RestockPlan order = draft.entries.fold(
-      suggestions,
-      (RestockPlan plan, MapEntry<String, double> edit) =>
-          plan.withOrder(edit.key, edit.value),
-    );
+    final RestockPlan? resolved = suggestions == null
+        ? null
+        : draft.entries.fold<RestockPlan>(
+            suggestions,
+            (RestockPlan plan, MapEntry<String, double> edit) =>
+                plan.withOrder(edit.key, edit.value),
+          );
 
     return PageScaffold(
       leading: const AppBackButton(label: 'Dashboard'),
@@ -57,72 +58,92 @@ class RestockScreen extends ConsumerWidget {
           label: 'Copy list',
           icon: LucideIcons.clipboardCopy,
           primary: true,
-          enabled: order.items != 0,
-          onPressed: () => _copy(context, order),
+          enabled: resolved != null && resolved.items != 0,
+          onPressed: resolved == null || resolved.items == 0
+              ? null
+              : () => _copy(context, resolved),
         ),
       ],
       children: <Widget>[
-        AppPanel(
-          title: 'The order',
-          subtitle: 'At cost, before tax and delivery.',
-          child: MetricLedger(
-            entries: <LedgerEntry>[
-              LedgerEntry(
-                label: 'Items',
-                value: '${order.items}',
-                memo: order.items == 1 ? 'product to buy' : 'products to buy',
-              ),
-              LedgerEntry(
-                label: 'Units',
-                value: formatQty(order.units),
-                memo: 'across every outlet',
-              ),
-              LedgerEntry(
-                label: 'At cost',
-                value: formatPaise(order.costPaise),
-                memo: 'what the order adds up to',
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.lg),
-        AppPanel(
-          title: 'Purchase list',
-          subtitle: 'Worst first. Edit any quantity; the order follows.',
-          child: AsyncContent<RestockPlan>(
-            value: value,
-            height: 260,
-            loading: 'Building the purchase list',
-            onRetry: () => ref.invalidate(restockPlanProvider),
-            builder: (RestockPlan _) {
-              if (order.lines.isEmpty) {
-                return const EmptyState(
-                  title: 'Nothing needs ordering',
-                  body:
-                      'Every product is above its reorder point. When one '
-                      'falls to its line it will appear here.',
-                  icon: LucideIcons.packageCheck,
-                );
-              }
-              return Column(
-                children: <Widget>[
-                  for (int i = 0; i < order.lines.length; i++) ...<Widget>[
-                    if (i > 0)
-                      Container(
-                        height: 1,
-                        color: ShadTheme.of(context).colorScheme.border,
+        AsyncContent<RestockPlan>(
+          value: value,
+          height: 460,
+          loading: 'Building the purchase list',
+          onRetry: () => ref.invalidate(restockPlanProvider),
+          builder: (RestockPlan plan) {
+            final RestockPlan order = draft.entries.fold(
+              plan,
+              (RestockPlan current, MapEntry<String, double> edit) =>
+                  current.withOrder(edit.key, edit.value),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                AppPanel(
+                  title: 'The order',
+                  subtitle: 'At cost, before tax and delivery.',
+                  child: MetricLedger(
+                    entries: <LedgerEntry>[
+                      LedgerEntry(
+                        label: 'Items',
+                        value: '${order.items}',
+                        memo: order.items == 1
+                            ? 'product to buy'
+                            : 'products to buy',
                       ),
-                    _RestockRow(
-                      line: order.lines[i],
-                      onChanged: (double qty) => ref
-                          .read(restockDraftProvider.notifier)
-                          .setQty(order.lines[i].product.id, qty),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
+                      LedgerEntry(
+                        label: 'Units',
+                        value: formatQty(order.units),
+                        memo: 'across every outlet',
+                      ),
+                      LedgerEntry(
+                        label: 'At cost',
+                        value: formatPaise(order.costPaise),
+                        memo: 'what the order adds up to',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.lg),
+                AppPanel(
+                  title: 'Purchase list',
+                  subtitle:
+                      'Worst first. Edit any quantity; the order follows.',
+                  child: order.lines.isEmpty
+                      ? const EmptyState(
+                          title: 'Nothing needs ordering',
+                          body:
+                              'Every product is above its reorder point. When '
+                              'one falls to its line it will appear here.',
+                          icon: LucideIcons.packageCheck,
+                        )
+                      : Column(
+                          children: <Widget>[
+                            for (
+                              int i = 0;
+                              i < order.lines.length;
+                              i++
+                            ) ...<Widget>[
+                              if (i > 0)
+                                Container(
+                                  height: 1,
+                                  color: ShadTheme.of(context)
+                                      .colorScheme
+                                      .border,
+                                ),
+                              _RestockRow(
+                                line: order.lines[i],
+                                onChanged: (double qty) => ref
+                                    .read(restockDraftProvider.notifier)
+                                    .setQty(order.lines[i].product.id, qty),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -190,6 +211,7 @@ class _RestockRow extends StatelessWidget {
         _QtyField(
           value: line.orderQty,
           unit: product.unit,
+          productName: product.name,
           label: 'Order quantity for ${product.name}',
           onChanged: onChanged,
         ),
@@ -235,12 +257,14 @@ class _QtyField extends StatefulWidget {
   const _QtyField({
     required this.value,
     required this.unit,
+    required this.productName,
     required this.label,
     required this.onChanged,
   });
 
   final double value;
   final String unit;
+  final String productName;
   final String label;
   final ValueChanged<double> onChanged;
 
@@ -297,17 +321,35 @@ class _QtyFieldState extends State<_QtyField> {
     widget.onChanged(next < 0 ? 0 : next);
   }
 
+  Widget _stepButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: ShadButton.outline(
+        height: 48,
+        width: 48,
+        padding: EdgeInsets.zero,
+        onPressed: onPressed,
+        child: Icon(icon, size: 15),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        ShadButton.outline(
-          height: 48,
-          width: 48,
-          padding: EdgeInsets.zero,
+        _stepButton(
+          icon: LucideIcons.minus,
+          label: 'Decrease order quantity for ${widget.productName}',
           onPressed: () => _step(-1),
-          child: const Icon(LucideIcons.minus, size: 15),
         ),
         const SizedBox(width: Space.sm),
         SizedBox(
@@ -327,12 +369,10 @@ class _QtyFieldState extends State<_QtyField> {
           ),
         ),
         const SizedBox(width: Space.sm),
-        ShadButton.outline(
-          height: 48,
-          width: 48,
-          padding: EdgeInsets.zero,
+        _stepButton(
+          icon: LucideIcons.plus,
+          label: 'Increase order quantity for ${widget.productName}',
           onPressed: () => _step(1),
-          child: const Icon(LucideIcons.plus, size: 15),
         ),
         const SizedBox(width: Space.sm),
         Text(widget.unit, style: ShadTheme.of(context).tiny),

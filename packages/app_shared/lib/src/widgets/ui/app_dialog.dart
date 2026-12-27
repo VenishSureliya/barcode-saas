@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import 'app_surface.dart';
+import 'button_label.dart';
 import 'dialog_close_button.dart';
 
 /// Opens one of the app's dialogs with the shared motion contract.
@@ -53,6 +54,40 @@ Future<T?> showAppDialog<T>({
     animateIn: animateIn,
     animateOut: animateOut,
   );
+}
+
+/// Asks before typed work is thrown away.
+///
+/// Every form that can close with unsaved edits goes through this one question
+/// so the safe choice is worded the same everywhere: "Keep editing" stays,
+/// "Discard" leaves. Returns true only when the person explicitly discards.
+Future<bool> confirmDiscardChanges(
+  BuildContext context, {
+  String title = 'Discard changes?',
+  String message = 'The changes you typed will be lost.',
+  String keepLabel = 'Keep editing',
+  String discardLabel = 'Discard',
+}) async {
+  final bool? discard = await showAppDialog<bool>(
+    context: context,
+    builder: (BuildContext context) => AppDialog(
+      title: Semantics(header: true, child: Text(title)),
+      description: Text(message),
+      actions: <Widget>[
+        ShadButton.outline(
+          height: 48,
+          onPressed: () => Navigator.of(context).pop(false),
+          child: ButtonLabel(keepLabel),
+        ),
+        ShadButton.destructive(
+          height: 48,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: ButtonLabel(discardLabel),
+        ),
+      ],
+    ),
+  );
+  return discard ?? false;
 }
 
 /// The app's dialog shell.

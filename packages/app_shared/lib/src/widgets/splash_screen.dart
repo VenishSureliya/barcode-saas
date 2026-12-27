@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import 'brand_mark.dart';
+import 'ui/loading_trace.dart';
 
 /// The launch state while a session, business or permission is being read.
 ///
@@ -52,6 +53,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final String label = busyLabel(widget.label);
 
     return ColoredBox(
       color: theme.colorScheme.background,
@@ -68,7 +70,7 @@ class _SplashScreenState extends State<SplashScreen>
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    widget.label,
+                    label,
                     textAlign: TextAlign.center,
                     style: theme.muted,
                   ),

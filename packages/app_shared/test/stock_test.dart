@@ -650,4 +650,96 @@ void main() {
     // One approval will create the product and this first movement together.
     expect(find.text('Opening stock 4 kg at Station Road'), findsOneWidget);
   });
+
+  testWidgets('stock form labels stay visible and choice groups are named', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
+    await _open(tester);
+
+    expect(find.text('Quantity'), findsOneWidget);
+    expect(find.text('Note (optional)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Quantity in pc'), findsOneWidget);
+    expect(find.bySemanticsLabel('Note (optional)'), findsOneWidget);
+    expect(find.bySemanticsLabel('At'), findsOneWidget);
+    expect(find.bySemanticsLabel('Why'), findsOneWidget);
+    expect(find.bySemanticsLabel('Bought'), findsOneWidget);
+
+    await tester.enterText(find.byType(ShadInput).first, '7');
+    await tester.pump();
+    expect(find.text('Quantity'), findsOneWidget);
+    expect(find.text('e.g. 1'), findsNothing);
+    expect(find.text('Note (optional)'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('Cancel asks before discarding a stock change', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
+    await _open(tester);
+
+    await tester.enterText(find.byType(ShadInput).first, '7');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Discard stock change?'), findsOneWidget);
+    expect(find.text('Keep editing'), findsOneWidget);
+    expect(find.text('Discard'), findsOneWidget);
+
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard stock change?'), findsNothing);
+    expect(find.byKey(const Key('stock-save')), findsOneWidget);
+    expect(
+      tester.widget<ShadInput>(find.byType(ShadInput).first).controller?.text,
+      '7',
+    );
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Record a change'), findsNothing);
+    expect(repo.movements, isEmpty);
+    expect(repo.transfers, isEmpty);
+  });
+
+  testWidgets('system back on a stock change asks before discarding', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1000, 1400));
+    final _FakeRepository repo = _FakeRepository();
+
+    await tester.pumpWidget(_stockApp(repo, demoProducts[1]));
+    await _open(tester);
+    await tester.enterText(find.byType(ShadInput).first, '7');
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard stock change?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stock-save')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard stock change?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stock-save')), findsNothing);
+    expect(repo.movements, isEmpty);
+  });
 }

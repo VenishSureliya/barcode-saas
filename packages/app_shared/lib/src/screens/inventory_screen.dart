@@ -1,4 +1,5 @@
 import 'package:app_core/app_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +10,9 @@ import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/data_table.dart';
+import '../widgets/ui/field_semantics.dart';
 import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 
@@ -33,6 +36,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
   }
 
   @override
@@ -81,12 +89,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         ),
       ],
       children: <Widget>[
-        ShadInput(
-          controller: _search,
-          leading: const Icon(LucideIcons.search, size: 15),
-          placeholder: const Text('Search name or barcode'),
-          onChanged: (String value) =>
-              setState(() => _query = value.trim().toLowerCase()),
+        FieldSemantics(
+          label: 'Search products by name or barcode',
+          child: ShadInput(
+            controller: _search,
+            leading: const Icon(LucideIcons.search, size: 15),
+            placeholder: const ExcludeSemantics(
+              child: Text('Search name or barcode'),
+            ),
+            textInputAction: TextInputAction.search,
+            onChanged: (String value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
         ),
         const SizedBox(height: Space.lg),
         _ProductTable(
@@ -94,6 +108,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           stock: stock,
           outlets: outlets,
           query: _query,
+          owner: owner,
+          onAdd: () => _openForm(context),
+          onClearSearch: _clearSearch,
           onRetry: () {
             ref.invalidate(productsProvider);
             ref.invalidate(stockLevelsProvider);
@@ -125,6 +142,9 @@ class _ProductTable extends StatelessWidget {
     required this.stock,
     required this.outlets,
     required this.query,
+    required this.owner,
+    required this.onAdd,
+    required this.onClearSearch,
     required this.onRetry,
     required this.onOpen,
   });
@@ -133,11 +153,15 @@ class _ProductTable extends StatelessWidget {
   final AsyncValue<List<StockLevel>> stock;
   final AsyncValue<List<Outlet>> outlets;
   final String query;
+  final bool owner;
+  final VoidCallback onAdd;
+  final VoidCallback onClearSearch;
   final VoidCallback onRetry;
   final ValueChanged<Product> onOpen;
 
   @override
   Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
     return AsyncContent<List<Product>>(
       value: products,
       height: 260,
@@ -153,20 +177,63 @@ class _ProductTable extends StatelessWidget {
                   .toList();
 
         if (shown.isEmpty) {
+          final bool catalogueEmpty = all.isEmpty;
           return EmptyState(
-            title: all.isEmpty ? 'No products yet' : 'Nothing matches',
-            body: all.isEmpty
+            title: catalogueEmpty ? 'No products yet' : 'Nothing matches',
+            body: catalogueEmpty
                 ? 'Add the first product to start selling.'
                 : 'Try a different name or barcode.',
             icon: LucideIcons.boxes,
+            action: ShadButton.outline(
+              height: 48,
+              leading: Icon(
+                catalogueEmpty ? LucideIcons.plus : LucideIcons.x,
+                size: 15,
+              ),
+              onPressed: catalogueEmpty ? onAdd : onClearSearch,
+              child: ButtonLabel(
+                catalogueEmpty
+                    ? owner
+                          ? 'Add product'
+                          : 'Propose product'
+                    : 'Clear search',
+              ),
+            ),
           );
         }
 
-        return _ProductRows(
-          products: shown,
-          stock: stock.value ?? const <StockLevel>[],
-          outlets: outlets.value ?? const <Outlet>[],
-          onOpen: onOpen,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (stock.hasError && !stock.hasValue) ...<Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(LucideIcons.cloudOff, size: 16, color: theme.dangerText),
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: Text(
+                      'Stock could not be read.',
+                      style: theme.tiny.copyWith(color: theme.dangerText),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.sm),
+              ShadButton.outline(
+                height: 48,
+                onPressed: onRetry,
+                child: const ButtonLabel('Try again'),
+              ),
+              const SizedBox(height: Space.md),
+            ],
+            _ProductRows(
+              products: shown,
+              stock: stock,
+              outlets: outlets.value ?? const <Outlet>[],
+              onOpen: onOpen,
+            ),
+          ],
         );
       },
     );
@@ -182,20 +249,28 @@ class _ProductRows extends StatelessWidget {
   });
 
   final List<Product> products;
-  final List<StockLevel> stock;
+  final AsyncValue<List<StockLevel>> stock;
   final List<Outlet> outlets;
   final ValueChanged<Product> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool stockKnown = stock.hasValue;
+    final List<StockLevel> levels = stockKnown
+        ? stock.value ?? const <StockLevel>[]
+        : const <StockLevel>[];
+    final String stockUnknown = stock.hasError
+        ? 'Stock unavailable'
+        : 'Reading stock…';
+    final String stockMemo = stock.hasError ? 'unavailable' : 'reading…';
     final Map<String, String> outletNames = <String, String>{
       for (final Outlet outlet in outlets) outlet.id: outlet.name,
     };
     final Map<String, double> totals = <String, double>{};
     final Map<String, List<(String, double)>> where =
         <String, List<(String, double)>>{};
-    for (final StockLevel level in stock) {
+    for (final StockLevel level in levels) {
       totals[level.productId] = (totals[level.productId] ?? 0) + level.qty;
       if (level.qty != 0) {
         (where[level.productId] ??= <(String, double)>[]).add((
@@ -230,6 +305,8 @@ class _ProductRows extends StatelessWidget {
                       onHand: totals[products[i].id] ?? 0,
                       places:
                           where[products[i].id] ?? const <(String, double)>[],
+                      stockKnown: stockKnown,
+                      stockUnknown: stockUnknown,
                       onOpen: () => onOpen(products[i]),
                     ),
                   ],
@@ -253,6 +330,9 @@ class _ProductRows extends StatelessWidget {
                       product: product,
                       onHand: totals[product.id] ?? 0,
                       places: where[product.id] ?? const <(String, double)>[],
+                      stockKnown: stockKnown,
+                      stockUnknown: stockUnknown,
+                      stockMemo: stockMemo,
                       onOpen: () => onOpen(product),
                     ),
                 ],
@@ -280,14 +360,20 @@ class _ProductRows extends StatelessWidget {
     required Product product,
     required double onHand,
     required List<(String, double)> places,
+    required bool stockKnown,
+    required String stockUnknown,
+    required String stockMemo,
     required VoidCallback onOpen,
   }) {
     final bool low =
+        stockKnown &&
         product.active &&
         isLowStock(onHand: onHand, reorderPoint: product.reorderPoint);
     final int margin = product.pricePaise - product.costPaise;
 
-    final String placeText = places.isEmpty
+    final String placeText = !stockKnown
+        ? stockUnknown
+        : places.isEmpty
         ? 'not stocked yet'
         : places
               .map(
@@ -344,12 +430,14 @@ class _ProductRows extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Text(
-            formatQty(onHand),
+            stockKnown ? formatQty(onHand) : '—',
             style: theme.figure.copyWith(color: low ? theme.dangerText : null),
           ),
           const SizedBox(height: 2),
           Text(
-            product.reorderPoint > 0
+            !stockKnown
+                ? stockMemo
+                : product.reorderPoint > 0
                 ? 'reorder at ${formatQty(product.reorderPoint)}'
                 : 'no reorder point',
             style: theme.tiny,
@@ -392,18 +480,23 @@ class _ProductCard extends StatelessWidget {
     required this.product,
     required this.onHand,
     required this.places,
+    required this.stockKnown,
+    required this.stockUnknown,
     required this.onOpen,
   });
 
   final Product product;
   final double onHand;
   final List<(String, double)> places;
+  final bool stockKnown;
+  final String stockUnknown;
   final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final bool low =
+        stockKnown &&
         product.active &&
         isLowStock(onHand: onHand, reorderPoint: product.reorderPoint);
     final int margin = product.pricePaise - product.costPaise;
@@ -415,6 +508,9 @@ class _ProductCard extends StatelessWidget {
                     '${place.$1} ${formatQty(place.$2)}',
               )
               .join(' · ');
+    final String stockLine = stockKnown
+        ? '${formatQty(onHand)} on hand · $placeText'
+        : stockUnknown;
 
     return AppRowButton(
       minHeight: 64,
@@ -422,7 +518,7 @@ class _ProductCard extends StatelessWidget {
       onPressed: onOpen,
       label:
           '${product.name}, ${formatPaise(product.pricePaise)}, '
-          '${formatQty(onHand)} on hand, $placeText',
+          '${stockKnown ? '${formatQty(onHand)} on hand, $placeText' : stockUnknown}',
       excludeSemantics: true,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,7 +552,7 @@ class _ProductCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${formatQty(onHand)} on hand · $placeText',
+                  stockLine,
                   maxLines: 2,
                   style: low
                       ? theme.tiny.copyWith(color: theme.dangerText)

@@ -24,6 +24,7 @@ class ChoiceField extends StatefulWidget {
     required this.value,
     required this.onSelected,
     this.hint,
+    this.error,
     this.placeholder = 'Choose an option',
     this.addNewLabel = 'Add a new one',
     this.onAddNew,
@@ -40,6 +41,7 @@ class ChoiceField extends StatefulWidget {
   final String? value;
   final ValueChanged<String> onSelected;
   final String? hint;
+  final String? error;
   final String placeholder;
 
   /// The row at the foot of the menu, e.g. "Add a category". Hidden when
@@ -82,6 +84,7 @@ class _ChoiceFieldState extends State<ChoiceField> {
     return AppField(
       label: widget.label,
       hint: widget.hint,
+      error: widget.error,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           // A menu is a short list of words, not a second page: it keeps the

@@ -14,6 +14,7 @@ import 'shell/cart_chip.dart';
 import 'shell/nav_destination.dart';
 import 'shell/sidebar.dart';
 import 'shell/top_bar.dart';
+import 'ui/page_scaffold.dart';
 
 /// The app frame: brand rail on desktop, top bar + bottom tabs on phones.
 ///
@@ -144,86 +145,90 @@ class AppChrome extends ConsumerWidget {
       }
     }
 
-    return PopScope(
-      // A tab root is the top of the app; anywhere deeper, the phone's back
-      // gesture goes up one page instead of leaving the app.
-      canPop: AppPath.roots.containsValue(state.uri.path),
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) return;
-        context.go(AppPath.backTarget(state.uri.path, state.extra));
-      },
-      child: ColoredBox(
-        color: theme.colorScheme.background,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              final bool wide = constraints.maxWidth >= _railBreakpoint;
+    return Title(
+      title: '$title — GStock',
+      color: theme.colorScheme.background,
+      child: PopScope(
+        // A tab root is the top of the app; anywhere deeper, the phone's back
+        // gesture goes up one page instead of leaving the app.
+        canPop: AppPath.roots.containsValue(state.uri.path),
+        onPopInvokedWithResult: (bool didPop, Object? result) {
+          if (didPop) return;
+          context.go(AppPath.backTarget(state.uri.path, state.extra));
+        },
+        child: ColoredBox(
+          color: theme.colorScheme.background,
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool wide = constraints.maxWidth >= _railBreakpoint;
 
-              if (wide) {
-                return Row(
+                if (wide) {
+                  return Row(
+                    children: <Widget>[
+                      Sidebar(
+                        destinations: destinations,
+                        selected: selected,
+                        onSelect: select,
+                        session: session,
+                        member: member,
+                        manageBadge: approvals,
+                        onOpenAccount: openAccount,
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: <Widget>[
+                            TopBar(
+                              title: title,
+                              session: session,
+                              onOpenCart: openCart,
+                              onOpenAccount: openAccount,
+                            ),
+                            Expanded(
+                              child: _CartOverlayFrame(
+                                wide: true,
+                                hideCart: hideCartChip,
+                                keyboardInset: keyboardInset,
+                                onOpenCart: openCart,
+                                child: child,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(
                   children: <Widget>[
-                    Sidebar(
-                      destinations: destinations,
-                      selected: selected,
-                      onSelect: select,
+                    TopBar(
+                      compact: true,
+                      title: title,
                       session: session,
-                      member: member,
-                      manageBadge: approvals,
+                      onOpenCart: openCart,
                       onOpenAccount: openAccount,
                     ),
                     Expanded(
-                      child: Column(
-                        children: <Widget>[
-                          TopBar(
-                            title: title,
-                            session: session,
-                            onOpenCart: openCart,
-                            onOpenAccount: openAccount,
-                          ),
-                          Expanded(
-                            child: _CartOverlayFrame(
-                              wide: true,
-                              hideCart: hideCartChip,
-                              keyboardInset: keyboardInset,
-                              onOpenCart: openCart,
-                              child: child,
-                            ),
-                          ),
-                        ],
+                      child: _CartOverlayFrame(
+                        wide: false,
+                        hideCart: hideCartChip,
+                        keyboardInset: keyboardOpen ? keyboardInset : 0,
+                        onOpenCart: openCart,
+                        child: child,
                       ),
                     ),
+                    if (!keyboardOpen)
+                      BottomBar(
+                        destinations: destinations,
+                        selected: selected,
+                        onSelect: select,
+                        manageBadge: approvals,
+                      ),
                   ],
                 );
-              }
-
-              return Column(
-                children: <Widget>[
-                  TopBar(
-                    compact: true,
-                    title: title,
-                    session: session,
-                    onOpenCart: openCart,
-                    onOpenAccount: openAccount,
-                  ),
-                  Expanded(
-                    child: _CartOverlayFrame(
-                      wide: false,
-                      hideCart: hideCartChip,
-                      keyboardInset: keyboardOpen ? keyboardInset : 0,
-                      onOpenCart: openCart,
-                      child: child,
-                    ),
-                  ),
-                  if (!keyboardOpen)
-                    BottomBar(
-                      destinations: destinations,
-                      selected: selected,
-                      onSelect: select,
-                      manageBadge: approvals,
-                    ),
-                ],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),
@@ -233,7 +238,12 @@ class AppChrome extends ConsumerWidget {
 
 /// Places the floating cart chip over the page body, above the bottom bar on a
 /// phone and in the bottom-right corner on a desk.
-class _CartOverlayFrame extends StatelessWidget {
+///
+/// It also reports the visible strip's actual height as a [CartStripInset]
+/// around the routed page so [PageScaffold] can keep its bottom content clear
+/// of the strip, including when 200 % text makes the strip taller. On the Cart
+/// page the strip is hidden, so the page gets the ordinary base padding.
+class _CartOverlayFrame extends StatefulWidget {
   const _CartOverlayFrame({
     required this.wide,
     required this.hideCart,
@@ -255,18 +265,49 @@ class _CartOverlayFrame extends StatelessWidget {
   final Widget child;
 
   @override
+  State<_CartOverlayFrame> createState() => _CartOverlayFrameState();
+}
+
+class _CartOverlayFrameState extends State<_CartOverlayFrame> {
+  double _chipHeight = 0;
+
+  @override
+  void didUpdateWidget(covariant _CartOverlayFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.hideCart && !oldWidget.hideCart) _chipHeight = 0;
+  }
+
+  void _setChipHeight(double height) {
+    if (!mounted) return;
+    if ((height - _chipHeight).abs() < .5) return;
+    setState(() => _chipHeight = height);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final bool hasStrip = !widget.hideCart && _chipHeight > 0;
+    final double inset = hasStrip
+        ? _chipHeight + Space.md + widget.keyboardInset
+        : 0;
+
     return Stack(
       children: <Widget>[
-        Positioned.fill(child: child),
-        if (!hideCart)
+        Positioned.fill(
+          child: CartStripInset(height: inset, child: widget.child),
+        ),
+        if (!widget.hideCart)
           Positioned(
             left: Space.md,
             right: Space.md,
-            bottom: Space.md + keyboardInset,
+            bottom: Space.md + widget.keyboardInset,
             child: Align(
-              alignment: wide ? Alignment.bottomRight : Alignment.bottomCenter,
-              child: CartChip(onOpenCart: onOpenCart),
+              alignment: widget.wide
+                  ? Alignment.bottomRight
+                  : Alignment.bottomCenter,
+              child: CartChip(
+                onOpenCart: widget.onOpenCart,
+                onHeightChanged: _setChipHeight,
+              ),
             ),
           ),
       ],

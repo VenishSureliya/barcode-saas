@@ -1103,3 +1103,47 @@ superseded on that point.
 **What would change our mind:** a dense screen where labels alone fail to
 separate groups at a glance in usability testing, or a redesign that gives
 lead/alert a stronger non-colour cue such as a text status word.
+
+---
+
+## 43. A full design-audit pass raises the floor across every screen
+
+Three design references (Impeccable, the Vercel Web Interface Guidelines and the
+Claude Design Auditor) were studied and audited against the app. Their shared
+rules are now written down in `docs/DESIGN_GUIDELINES.md`, and the concrete
+defects found in that pass are fixed at the shared-widget level:
+
+- **Trust and contrast.** Error toasts use `destructiveForeground` for their
+  icon and full-opacity foreground on the destructive fill; dark-mode link text
+  uses `theme.link`; chart tooltips keep full-opacity meta text; read failures
+  map through `readFailureMessage` instead of printing raw exceptions; Product
+  Search has a real `Try again` control on web; disabled selected `ChoiceChips`
+  stay readable; all user-facing progress labels end in `…` and never read as
+  questions.
+- **Forms and recovery.** Every field has a persistent visible label, each
+  control exposes one accessible name, AppField stops duplicating labels for
+  screen readers, sign-in validates inline and focuses the first invalid field
+  with a real busy label, input dialogs ignore scrim/back dismissal, and product
+  and stock forms confirm before discarding typed work — including system back
+  through the shared `LeaveGuard`.
+- **Responsive and 200 % text.** Cart lines, price preview/history rows, data
+  tables and metric ledgers restack instead of ellipsizing; cart chip and
+  bottom-bar labels stop shrinking back down with `FittedBox`; CountBadge grows
+  with text; the cart strip reports its real height to `PageScaffold` so it
+  never covers the last action; cart and business-switcher rows show keyboard
+  focus rings; routed pages set the document title and theme-colour.
+- **Data integrity and empty states.** Manage, Restock, Inventory and Product
+  detail show loading/error states instead of false zeros or `Delete business`
+  before the team loads; Manage actions guard double-submits with pending
+  feedback; key buttons name the action and copy gives feedback; restock
+  steppers and inventory search have accessible names; inventory and ledger
+  empty states offer next actions.
+- **Platform.** Flutter Web enables and retains its semantics tree at startup;
+  `index.html` and the manifest declare English and the paper theme colour;
+  dark mode persists locally and updates Android system bars, web
+  theme-colour/color-scheme and page background through shared platform chrome.
+
+**What would change our mind:** a future localization pass for a second locale
+or RTL layout, virtualizing inventory/search lists for catalogues beyond a few
+dozen rows, syncing filters into URL query parameters, and role-gated Report
+empty-state actions. Those are larger product decisions held for a later batch.

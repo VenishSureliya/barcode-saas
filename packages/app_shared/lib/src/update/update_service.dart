@@ -455,7 +455,7 @@ class UpdateController extends Notifier<UpdateStatus> {
       phase: UpdatePhase.downloading,
       current: current,
       patch: true,
-      message: 'Downloading the update...',
+      message: 'Downloading the update…',
     );
     try {
       await patches.download();

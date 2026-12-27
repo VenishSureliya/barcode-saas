@@ -218,6 +218,40 @@ void main() {
     expect(controller.installs, 1);
   });
 
+  testWidgets('a busy chip label uses an ellipsis', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _chip(
+        const UpdateStatus(
+          phase: UpdatePhase.downloading,
+          current: InstalledVersion(name: '0.5.1', code: 29),
+          patch: true,
+          progress: 0.1,
+        ),
+      ),
+    );
+
+    expect(find.text('Updating…'), findsOneWidget);
+    expect(find.textContaining('...'), findsNothing);
+  });
+
+  testWidgets('installing uses an ellipsis too', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      _chip(
+        const UpdateStatus(
+          phase: UpdatePhase.installing,
+          current: InstalledVersion(name: '0.1.0', code: 4),
+          manifest: _manifest,
+          progress: 1,
+        ),
+      ),
+    );
+
+    expect(find.text('Installing…'), findsOneWidget);
+    expect(find.textContaining('...'), findsNothing);
+  });
+
   testWidgets('renders nothing where no updater is configured', (
     WidgetTester tester,
   ) async {

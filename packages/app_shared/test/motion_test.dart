@@ -24,7 +24,7 @@ void main() {
 
     expect(find.byType(BrandMark), findsOneWidget);
     expect(find.text('GStock'), findsOneWidget);
-    expect(find.text('Checking your session'), findsOneWidget);
+    expect(find.text('Checking your session…'), findsOneWidget);
     expect(tester.hasRunningAnimations, isTrue);
 
     await tester.pump(const Duration(milliseconds: 100));

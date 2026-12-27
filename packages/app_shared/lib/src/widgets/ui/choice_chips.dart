@@ -131,18 +131,20 @@ class _Segment extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       builder: (BuildContext context, PressableState state) {
-        final Color foreground = !enabled
-            ? scheme.mutedForeground
-            : selected
-            ? scheme.primaryForeground
-            : state.hovered
+        final bool hovered = enabled && state.hovered;
+        // A selected pill that cannot be tapped (a locked outlet or a busy
+        // form) keeps a quiet blue-tinted fill and a full-contrast muted label,
+        // rather than white-ish text on a muted-foreground fill.
+        final Color foreground = selected
+            ? (enabled ? scheme.primaryForeground : scheme.mutedForeground)
+            : hovered
             ? theme.fg
             : scheme.mutedForeground;
         // Rest and hover share the paper hue, so the hover fade only changes
         // alpha instead of passing through a dark blue-grey frame.
         final Color fill = selected
-            ? scheme.primary
-            : state.hovered
+            ? (enabled ? scheme.primary : theme.wash)
+            : hovered
             ? scheme.background.withValues(alpha: .72)
             : AppTheme.hidden(scheme.background);
 
@@ -178,8 +180,11 @@ class _Segment extends StatelessWidget {
                 heightFactor: 1,
                 child: Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: largeText ? 2 : 1,
+                  overflow: largeText
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: theme.body.copyWith(
                     color: foreground,
                     fontSize: 13.5,

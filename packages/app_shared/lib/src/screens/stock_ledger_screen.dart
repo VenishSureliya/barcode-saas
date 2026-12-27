@@ -7,6 +7,7 @@ import '../tenancy/tenancy_providers.dart';
 import '../widgets/inventory/stock_ledger_list.dart';
 import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/page_scaffold.dart';
 
@@ -43,6 +44,13 @@ class StockLedgerScreen extends ConsumerStatefulWidget {
 class _StockLedgerScreenState extends ConsumerState<StockLedgerScreen> {
   LedgerDirection _direction = LedgerDirection.both;
   String? _outletId;
+
+  void _clearFilters() {
+    setState(() {
+      _direction = LedgerDirection.both;
+      _outletId = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,10 +135,16 @@ class _StockLedgerScreenState extends ConsumerState<StockLedgerScreen> {
               );
             }
             if (shown.isEmpty) {
-              return const EmptyState(
+              return EmptyState(
                 title: 'No movements match these filters',
                 body: 'Clear the direction or outlet filter to see the rest.',
                 icon: LucideIcons.filterX,
+                action: ShadButton.outline(
+                  height: 48,
+                  leading: const Icon(LucideIcons.x, size: 15),
+                  onPressed: _clearFilters,
+                  child: const ButtonLabel('Clear filters'),
+                ),
               );
             }
             final List<StockLedgerDay> days = groupLedgerByDay(shown);

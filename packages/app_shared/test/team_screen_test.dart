@@ -164,8 +164,14 @@ void main() {
     await tester.pumpWidget(_signedTeam(store: store));
     await tester.pumpAndSettle();
 
-    final Finder employeeButton = find.widgetWithText(ShadButton, 'Employee');
-    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    final Finder employeeButton = find.widgetWithText(
+      ShadButton,
+      'Create employee key',
+    );
+    final Finder ownerButton = find.widgetWithText(
+      ShadButton,
+      'Create co-owner key',
+    );
     expect(employeeButton, findsOneWidget);
     expect(ownerButton, findsOneWidget);
     expect(
@@ -229,7 +235,10 @@ void main() {
     await tester.pumpWidget(_signedTeam(store: store));
     await tester.pumpAndSettle();
 
-    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    final Finder ownerButton = find.widgetWithText(
+      ShadButton,
+      'Create co-owner key',
+    );
     await tester.ensureVisible(ownerButton);
     await tester.pumpAndSettle();
     await tester.tap(ownerButton);
@@ -262,14 +271,20 @@ void main() {
     await tester.pumpWidget(_signedTeam(store: store));
     await tester.pumpAndSettle();
 
-    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    final Finder ownerButton = find.widgetWithText(
+      ShadButton,
+      'Create co-owner key',
+    );
     await tester.ensureVisible(ownerButton);
     await tester.pumpAndSettle();
     await tester.tap(ownerButton);
     await tester.pumpAndSettle();
     final String ownerCode = store.keyList.single.code;
 
-    final Finder employeeButton = find.widgetWithText(ShadButton, 'Employee');
+    final Finder employeeButton = find.widgetWithText(
+      ShadButton,
+      'Create employee key',
+    );
     await tester.ensureVisible(employeeButton);
     await tester.pumpAndSettle();
     await tester.tap(employeeButton);
@@ -320,7 +335,21 @@ void main() {
     await tester.pumpWidget(_signedTeam(store: store));
     await tester.pumpAndSettle();
 
-    final Finder ownerButton = find.widgetWithText(ShadButton, 'Co-owner');
+    expect(tester.takeException(), isNull);
+    for (final Finder finder in <Finder>[
+      find.widgetWithText(ShadButton, 'Create employee key'),
+      find.widgetWithText(ShadButton, 'Create co-owner key'),
+    ]) {
+      final Rect rect = tester.getRect(finder);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+      expect(rect.height, greaterThanOrEqualTo(48));
+    }
+
+    final Finder ownerButton = find.widgetWithText(
+      ShadButton,
+      'Create co-owner key',
+    );
     await tester.ensureVisible(ownerButton);
     await tester.pumpAndSettle();
     await tester.tap(ownerButton);

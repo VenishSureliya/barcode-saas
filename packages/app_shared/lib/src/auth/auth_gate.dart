@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../feedback.dart';
 import '../providers/app_providers.dart';
 import '../screens/developer_console_screen.dart';
 import '../screens/onboarding_screen.dart';
@@ -54,14 +55,14 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     return ref
         .watch(accountProvider)
         .when(
-          loading: () => const SplashScreen(label: 'Checking your session'),
+          loading: () => const SplashScreen(label: 'Checking your session…'),
           error: (Object error, StackTrace stack) => _Broken(
-            message: '$error',
+            message: readFailureMessage(error),
             onRetry: () => ref.invalidate(accountProvider),
           ),
           data: (Account? account) {
             if (ref.watch(switchingAccountProvider)) {
-              return const SplashScreen(label: 'Switching account');
+              return const SplashScreen(label: 'Switching account…');
             }
             if (account == null) return const SignInScreen();
             // A second account is collected over the live one; the form takes
@@ -71,15 +72,15 @@ class _AuthGateState extends ConsumerState<AuthGate> {
                 .watch(sessionProvider)
                 .when(
                   loading: () =>
-                      const SplashScreen(label: 'Loading your businesses'),
+                      const SplashScreen(label: 'Loading your businesses…'),
                   error: (Object error, StackTrace stack) => _Broken(
-                    message: '$error',
+                    message: readFailureMessage(error),
                     onRetry: () => ref.invalidate(sessionProvider),
                   ),
                   data: (Session? session) {
                     if (session == null) {
                       return const SplashScreen(
-                        label: 'Loading your businesses',
+                        label: 'Loading your businesses…',
                       );
                     }
                     return _signedIn(session);
@@ -97,7 +98,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     final bool wantsConsole = requested || (isAdmin && !session.hasBusiness);
     if (wantsConsole) {
       if (admin.isLoading) {
-        return const SplashScreen(label: 'Checking your access');
+        return const SplashScreen(label: 'Checking your access…');
       }
       if (isAdmin) return DeveloperConsoleScreen(session: session);
 

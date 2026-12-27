@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F3EB",
-    "theme_color": "#07366E",
+    "theme_color": "#F7F3EB",
     "description": "Scanning, stock and sales for one shop.",
     "orientation": "any",
     "prefer_related_applications": false,

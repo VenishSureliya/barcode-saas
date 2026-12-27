@@ -365,34 +365,49 @@ class _UnknownCodeNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final Widget message = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(LucideIcons.circlePlus, size: 16, color: theme.link),
+        const SizedBox(width: Space.sm),
+        Expanded(
+          child: Text(
+            '$code is not in the catalogue',
+            maxLines: largeText ? null : 2,
+            overflow: largeText ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: theme.tiny,
+          ),
+        ),
+      ],
+    );
+    final Widget action = Text(
+      'Add it',
+      style: theme.tiny.copyWith(color: theme.link),
+    );
 
     return AppRowButton(
       minHeight: 48,
       label: '$code is not in the catalogue. Add it in Inventory.',
       excludeSemantics: true,
       onPressed: onAdd,
-      child: Row(
-        children: <Widget>[
-          Icon(
-            LucideIcons.circlePlus,
-            size: 16,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: Text(
-              '$code is not in the catalogue',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.tiny,
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                message,
+                const SizedBox(height: Space.xs),
+                action,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(child: message),
+                const SizedBox(width: Space.sm),
+                action,
+              ],
             ),
-          ),
-          Text(
-            'Add it',
-            style: theme.tiny.copyWith(color: theme.colorScheme.primary),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -488,7 +503,7 @@ class _Basket extends StatelessWidget {
             // `onPressed: null` alone leaves it looking ready.
             enabled: canRecord,
             onPressed: canRecord ? onRecord : null,
-            child: ButtonLabel(busy ? 'Recording...' : 'Record sale'),
+            child: ButtonLabel(busy ? 'Recording…' : 'Record sale'),
           ),
         ],
       ],
@@ -534,53 +549,81 @@ class _BasketLine extends StatelessWidget {
         : '${formatQty(available)} at this outlet';
     final bool canIncrement =
         !busy && (!shelfKnown || line.quantity < available);
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+
+    final Widget remove = Semantics(
+      label: 'Remove ${line.product.name}',
+      child: ShadIconButton.ghost(
+        width: 48,
+        height: 48,
+        icon: Icon(
+          LucideIcons.x,
+          size: 16,
+          color: theme.colorScheme.mutedForeground,
+        ),
+        onPressed: busy ? null : onRemove,
+      ),
+    );
+    final Widget stepper = SaleQuantityStepper(
+      product: line.product,
+      quantity: line.quantity,
+      canIncrement: canIncrement,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.md),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  line.product.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.bodyStrong,
-                ),
-                Text(
-                  note == null ? price : '$price · $note',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: over
-                      ? theme.tiny.copyWith(color: theme.dangerText)
-                      : theme.tiny,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: Space.sm),
-          SaleQuantityStepper(
-            product: line.product,
-            quantity: line.quantity,
-            canIncrement: canIncrement,
-          ),
-          const SizedBox(width: Space.xs),
-          Semantics(
-            label: 'Remove ${line.product.name}',
-            child: ShadIconButton.ghost(
-              width: 48,
-              height: 48,
-              icon: Icon(
-                LucideIcons.x,
-                size: 16,
-                color: theme.colorScheme.mutedForeground,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // Below 420 px, or once text reaches 200 %, the stepper and remove
+          // control would leave the name and shelf note only a sliver of the
+          // row. Stack the details full-width above the controls instead and
+          // let both lines wrap naturally.
+          final bool stacked = constraints.maxWidth < 420 || largeText;
+          final Widget details = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                line.product.name,
+                maxLines: stacked ? null : 1,
+                overflow: stacked
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: theme.bodyStrong,
               ),
-              onPressed: busy ? null : onRemove,
-            ),
-          ),
-        ],
+              Text(
+                note == null ? price : '$price · $note',
+                maxLines: stacked ? null : 1,
+                overflow: stacked
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: over
+                    ? theme.tiny.copyWith(color: theme.dangerText)
+                    : theme.tiny,
+              ),
+            ],
+          );
+
+          if (stacked) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                details,
+                const SizedBox(height: Space.sm),
+                Row(children: <Widget>[stepper, const Spacer(), remove]),
+              ],
+            );
+          }
+
+          return Row(
+            children: <Widget>[
+              Expanded(child: details),
+              const SizedBox(width: Space.sm),
+              stepper,
+              const SizedBox(width: Space.xs),
+              remove,
+            ],
+          );
+        },
       ),
     );
   }

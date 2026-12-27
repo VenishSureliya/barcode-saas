@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../feedback.dart';
 import '../../navigation/app_paths.dart';
 import '../../providers/sale_providers.dart';
 import '../../tenancy/tenancy_providers.dart';
@@ -88,23 +89,51 @@ class _ProductSearchState extends ConsumerState<ProductSearch> {
     );
 
     final Widget results;
-    if (products.hasError) {
+    if (products.hasError && !products.isLoading) {
       results = Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: Text(
-          'The catalogue could not be read. Pull down to try again.',
-          style: theme.muted,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                readFailureMessage(
+                  products.error!,
+                  fallback:
+                      'The catalogue could not be read. Check your '
+                      'connection and try again.',
+                ),
+                style: theme.muted,
+              ),
+            ),
+            const SizedBox(height: Space.md),
+            ShadButton.outline(
+              height: AppTheme.controlHeight,
+              onPressed: () {
+                ref.invalidate(productsProvider);
+                ref.invalidate(stockLevelsProvider);
+              },
+              child: const ButtonLabel('Try again'),
+            ),
+          ],
         ),
       );
     } else if (!products.hasValue) {
       results = Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: Text('Reading the catalogue…', style: theme.muted),
+        child: Semantics(
+          liveRegion: true,
+          child: Text('Reading the catalogue…', style: theme.muted),
+        ),
       );
     } else if (matches.isEmpty) {
       results = Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: Text('No products match “$query”.', style: theme.muted),
+        child: Semantics(
+          liveRegion: true,
+          child: Text('No products match “$query”.', style: theme.muted),
+        ),
       );
     } else {
       results = Column(

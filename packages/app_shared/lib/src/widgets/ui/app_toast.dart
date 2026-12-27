@@ -338,8 +338,10 @@ class _ToastSurface extends StatelessWidget {
     final ShadColorScheme scheme = theme.colorScheme;
     final bool error = tone == AppToastTone.error;
 
-    final Color accent = error ? scheme.destructive : scheme.primary;
     final Color foreground = error ? scheme.destructiveForeground : theme.fg;
+    final Color iconColor = error
+        ? scheme.destructiveForeground
+        : scheme.primary;
 
     return Semantics(
       liveRegion: true,
@@ -365,7 +367,7 @@ class _ToastSurface extends StatelessWidget {
                   AppToastTone.info => LucideIcons.circleHelp,
                 },
                 size: 17,
-                color: accent,
+                color: iconColor,
               ),
               const SizedBox(width: Space.sm),
               Expanded(
@@ -382,9 +384,7 @@ class _ToastSurface extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(
                           text,
-                          style: theme.tiny.copyWith(
-                            color: foreground.withValues(alpha: .9),
-                          ),
+                          style: theme.tiny.copyWith(color: foreground),
                         ),
                       ),
                   ],

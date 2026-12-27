@@ -24,10 +24,8 @@ class CountBadge extends StatelessWidget {
     final ShadColorScheme scheme = theme.colorScheme;
 
     return Container(
-      constraints: const BoxConstraints(minWidth: 17),
-      height: 17,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      alignment: Alignment.center,
+      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
       decoration: ShapeDecoration(
         color: scheme.primary,
         shape: AppTheme.squircle(
@@ -36,13 +34,17 @@ class CountBadge extends StatelessWidget {
           width: 1.5,
         ),
       ),
-      child: Text(
-        text,
-        style: theme.tiny.copyWith(
-          fontSize: 9.5,
-          height: 1,
-          fontWeight: FontWeight.w600,
-          color: scheme.primaryForeground,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          text,
+          style: theme.tiny.copyWith(
+            fontSize: 9.5,
+            height: 1,
+            fontWeight: FontWeight.w600,
+            color: scheme.primaryForeground,
+          ),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import 'app_pressable.dart';
+import 'loading_trace.dart';
 
 /// One decision in an approval queue: the facts on the left, the answers on
 /// the right. A narrow card stacks the actions under the facts, right-aligned,
@@ -111,9 +112,21 @@ class ApprovalActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final String workingLabel = subject.isEmpty
+        ? 'Saving decision'
+        : 'Saving decision for $subject';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        if (busy) ...<Widget>[
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label: workingLabel,
+            child: const BusyDots(size: 4),
+          ),
+          const SizedBox(width: Space.sm),
+        ],
         _IconAction(
           icon: LucideIcons.check,
           verb: 'Approve',

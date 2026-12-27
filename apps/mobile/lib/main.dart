@@ -4,9 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final bool dark = await DarkModeStore().read();
   trimIconFonts();
   final bool ready = await startBackend();
-  runApp(ProviderScope(child: MobileApp(backendReady: ready)));
+  runApp(
+    ProviderScope(
+      overrides: [
+        darkModeProvider.overrideWith(() => DarkModeNotifier.seeded(dark)),
+      ],
+      child: MobileApp(backendReady: ready),
+    ),
+  );
 }
 
 class MobileApp extends ConsumerWidget {
@@ -26,6 +35,10 @@ class MobileApp extends ConsumerWidget {
       title: 'GStock',
       theme: theme,
       darkTheme: theme,
+      builder: (BuildContext context, Widget? child) => AppPlatformChrome(
+        brightness: theme.brightness,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: backendReady
           ? const PermissionGate(child: UpdateWatcher(child: AuthGate()))
           : const BackendMissingScreen(),

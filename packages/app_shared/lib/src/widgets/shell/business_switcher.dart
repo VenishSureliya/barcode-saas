@@ -48,6 +48,7 @@ class BusinessNameButton extends ConsumerWidget {
             color: state.hovered ? scheme.accent : null,
             shape: AppTheme.squircle(
               color: state.focused ? scheme.ring : AppTheme.hidden(scheme.ring),
+              width: 2,
             ),
           ),
           child: Row(
@@ -140,7 +141,10 @@ class _BusinessRow extends ConsumerWidget {
                 : state.hovered
                 ? scheme.accent
                 : null,
-            shape: AppTheme.squircle(color: scheme.border),
+            shape: AppTheme.squircle(
+              color: state.focused ? scheme.ring : scheme.border,
+              width: state.focused ? 2 : 1,
+            ),
           ),
           child: Row(
             children: <Widget>[
