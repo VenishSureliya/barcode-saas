@@ -6,6 +6,37 @@
 -- employee's starts pending and an owner decides it. Approved expenses can be
 -- voided; rejected or pending ones cannot.
 
+-- An earlier failed deploy left an unused public.expenses relation/type behind.
+-- It holds no rows from the app (the feature was never live), so clear it before
+-- creating the real table; if real rows ever exist this raises instead of
+-- dropping data.
+do $$
+declare
+  v_kind text;
+  v_rows bigint := 0;
+begin
+  select c.relkind::text into v_kind
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'expenses';
+  if v_kind is not null then
+    if v_kind in ('r', 'p') then
+      execute 'select count(*) from public.expenses' into v_rows;
+      if v_rows > 0 then
+        raise exception 'public.expenses already exists with % rows; resolve it before applying the expenses migration.', v_rows;
+      end if;
+      execute 'drop table public.expenses cascade';
+    elsif v_kind = 'v' then
+      execute 'drop view public.expenses cascade';
+    elsif v_kind = 'm' then
+      execute 'drop materialized view public.expenses cascade';
+    else
+      execute 'drop table if exists public.expenses cascade';
+    end if;
+  end if;
+  execute 'drop type if exists public.expenses cascade';
+end $$;
+
 create table public.expenses (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
@@ -54,7 +85,7 @@ create policy expenses_read on public.expenses
 revoke all on public.expenses from public, anon, authenticated;
 grant select on public.expenses to authenticated;
 
-create function public.create_expense(
+create or replace function public.create_expense(
   p_business uuid,
   p_amount_paise bigint,
   p_category text,
@@ -168,7 +199,7 @@ begin
 end;
 $$;
 
-create function public.decide_expense(
+create or replace function public.decide_expense(
   p_expense uuid,
   p_approve boolean,
   p_note text default null
@@ -229,7 +260,7 @@ begin
 end;
 $$;
 
-create function public.void_expense(
+create or replace function public.void_expense(
   p_expense uuid,
   p_reason text default null
 )
