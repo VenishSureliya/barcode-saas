@@ -85,4 +85,10 @@ void main() {
     expect(_entry(qty: 0.5).isIn, isTrue);
     expect(_entry(qty: -0.5).isIn, isFalse);
   });
+
+  test('purchase void and return kinds have shop words', () {
+    expect(movementLabel('purchase_void'), 'Purchase voided');
+    expect(movementLabel('purchase_return'), 'Returned to supplier');
+    expect(movementLabel('unknown_kind'), 'Moved');
+  });
 }

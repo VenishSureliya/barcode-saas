@@ -12,6 +12,7 @@ export 'src/services/scan_service.dart';
 export 'src/tenancy/barcodes.dart';
 export 'src/tenancy/bills.dart';
 export 'src/tenancy/catalogue.dart';
+export 'src/tenancy/client_request.dart';
 export 'src/tenancy/entities.dart';
 export 'src/tenancy/finance.dart';
 export 'src/tenancy/import.dart';

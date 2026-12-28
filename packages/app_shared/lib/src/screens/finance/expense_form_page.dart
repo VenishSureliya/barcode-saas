@@ -132,6 +132,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
   String? _categoryError;
   String? _outletError;
   String? _error;
+  String? _clientRequestId;
 
   static DateTime _today() {
     final DateTime now = DateTime.now();
@@ -156,6 +157,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
   }
 
   void _markDirty() {
+    _clientRequestId = null;
     if (_dirty) return;
     if (mounted) {
       setState(() => _dirty = true);
@@ -201,6 +203,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
     if (next.isAfter(_today())) return;
     setState(() {
       _dirty = true;
+      _clientRequestId = null;
       _date = next;
     });
   }
@@ -285,6 +288,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
     final String chosenCategory = category!;
     final String payee = _payee.text.trim();
     final String note = _note.text.trim();
+    final String requestId = _clientRequestId ??= newClientRequestId();
     try {
       final TenancyRepository repo = ref.read(tenancyRepositoryProvider);
       await repo.createExpense(
@@ -296,8 +300,10 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
         payee: payee.isEmpty ? null : payee,
         note: note.isEmpty ? null : note,
         incurredOn: _date,
+        clientRequestId: requestId,
       );
       _dirty = false;
+      _clientRequestId = null;
       refreshBusiness(ref);
       if (!mounted) return;
       showAppToast(
@@ -344,6 +350,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
                 if (_busy) return;
                 setState(() {
                   _dirty = true;
+                  _clientRequestId = null;
                   _category = value;
                   _categoryError = null;
                   _error = null;
@@ -378,6 +385,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
                 if (_busy) return;
                 setState(() {
                   _dirty = true;
+                  _clientRequestId = null;
                   _paidFrom = value;
                   _error = null;
                 });
@@ -399,6 +407,7 @@ class ExpenseFormState extends ConsumerState<ExpenseForm> {
       enabled: !_busy,
       onChoose: (String value) => setState(() {
         _dirty = true;
+        _clientRequestId = null;
         _outletChoice = value;
         _outletError = null;
         _error = null;

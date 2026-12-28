@@ -556,7 +556,7 @@ class _BusinessRow extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text('$people Ã‚Â· $outlets', style: theme.tiny),
+                    Text('$people · $outlets', style: theme.tiny),
                     Text(
                       'Owners: ${entry.ownerNames}',
                       maxLines: 2,
@@ -658,7 +658,7 @@ class _LeaveRow extends StatelessWidget {
         children: <Widget>[
           Text(request.memberName, style: theme.bodyStrong),
           Text(
-            'from ${request.businessName} Ã‚Â· asked '
+            'from ${request.businessName} · asked '
             '${DateFormat('d MMM, HH:mm').format(request.requestedAt)}',
             style: theme.tiny,
           ),

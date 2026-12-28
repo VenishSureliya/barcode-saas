@@ -260,10 +260,16 @@ String _billBackLabel(Object? extra) {
   final int query = extra.indexOf('?');
   final String path = query < 0 ? extra : extra.substring(0, query);
   if (path == AppPath.cart) return 'Cart';
-  if (path == AppPath.dashboard) return 'Dashboard';
+  if (path == AppPath.dashboard || path == AppPath.restock) return 'Dashboard';
   if (path == AppPath.reports) return 'Reports';
+  if (path == AppPath.salesHistory) return 'Sales history';
+  if (path.startsWith('${AppPath.finance}/udhaar/')) return 'Khata';
   if (path == AppPath.finance || path.startsWith('${AppPath.finance}/')) {
     return 'Finance';
+  }
+  if (path.startsWith('${AppPath.inventory}/product/')) return 'Product';
+  if (path == AppPath.inventory || path.startsWith('${AppPath.inventory}/')) {
+    return 'Inventory';
   }
   return 'Sales history';
 }

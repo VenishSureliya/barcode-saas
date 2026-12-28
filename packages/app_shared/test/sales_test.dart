@@ -39,6 +39,7 @@ class _FakeRepository extends TenancyRepository {
     String? customerName,
     int? amountPaidPaise,
     String? clientRequestId,
+    String? depositMethod,
   }) async {
     final String? message = refusal;
     if (message != null) throw TenancyFailure(message);

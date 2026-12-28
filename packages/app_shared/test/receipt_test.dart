@@ -167,6 +167,25 @@ void main() {
     },
   );
 
+  test('a credit bill prints Udhaar, never the raw method', () {
+    final ReceiptContent content = ReceiptContent.from(
+      bill: _bill(
+        status: BillPaymentStatus.partiallyPaid,
+        totalPaise: 100000,
+        outstandingPaise: 40000,
+        paymentMethod: 'credit',
+        customerName: 'Ramesh Kumar',
+      ),
+      header: const ReceiptHeader(businessName: 'Kavach Traders'),
+    );
+
+    expect(content.paymentLines, <String>['Paid · Udhaar ₹600', 'Due ₹400']);
+    expect(
+      content.paymentLines.any((String line) => line.contains('credit')),
+      isFalse,
+    );
+  });
+
   test(
     'a pending bill prints due copy and never invents CASH from a null method',
     () {

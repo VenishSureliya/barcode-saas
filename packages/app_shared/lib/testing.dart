@@ -842,58 +842,64 @@ Widget _signedInScope(
   List<PurchaseBalance>? purchases,
   List<Expense>? expenses,
   UpdateStatus? updateStatus,
-}) => ProviderScope(
-  overrides: [
-    if (updateStatus != null)
-      updateStatusProvider.overrideWith(
-        () => _FixedUpdateController(updateStatus),
+}) {
+  store?.role = session.memberships.isEmpty
+      ? BusinessRole.employee
+      : session.memberships.first.role;
+  return ProviderScope(
+    overrides: <Override>[
+      if (updateStatus != null)
+        updateStatusProvider.overrideWith(
+          () => _FixedUpdateController(updateStatus),
+        ),
+      accountProvider.overrideWith(
+        (Ref ref) => Stream<Account?>.value(
+          Account(id: session.account.id, email: email),
+        ),
       ),
-    accountProvider.overrideWith(
-      (Ref ref) =>
-          Stream<Account?>.value(Account(id: session.account.id, email: email)),
-    ),
-    sessionProvider.overrideWith((Ref ref) async => session),
-    dashboardProvider.overrideWith((Ref ref) async {
-      onDashboardRead?.call();
-      return dashboard ?? demoDashboard;
-    }),
-    if (repository != null)
-      tenancyRepositoryProvider.overrideWithValue(repository),
-    ...fakeAccounts(
-      linked: linked ?? demoLinkedAccounts(account: session.account),
-      currentUserId: session.account.id,
-      sessions: sessions,
-    ),
-    amIPlatformAdminProvider.overrideWith((Ref ref) async => developer),
-    if (consoleRequested)
-      developerConsoleProvider.overrideWith(_RequestedConsole.new),
-    ..._noPermissionAsk,
-    ..._emptyReads(
-      joins: joins,
-      changes: changes,
-      products: products,
-      stockedIds: stockedIds,
-      deadStock: deadStock,
-      movements: movements,
-      priceChanges: priceChanges,
-      store: store,
-      outletSnapshots: outletSnapshots,
-      mySales: mySales,
-      customers: customers,
-      suppliers: suppliers,
-      purchases: purchases,
-      expenses: expenses,
-    ),
-    billHistoryProvider.overrideWith(
-      (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
-    ),
-    billProvider.overrideWith((Ref ref, String saleId) async {
-      if (store != null) return store.bill(saleId);
-      return demoBills[saleId]!;
-    }),
-  ],
-  child: body,
-);
+      sessionProvider.overrideWith((Ref ref) async => session),
+      dashboardProvider.overrideWith((Ref ref) async {
+        onDashboardRead?.call();
+        return dashboard ?? demoDashboard;
+      }),
+      if (repository != null)
+        tenancyRepositoryProvider.overrideWithValue(repository),
+      ...fakeAccounts(
+        linked: linked ?? demoLinkedAccounts(account: session.account),
+        currentUserId: session.account.id,
+        sessions: sessions,
+      ),
+      amIPlatformAdminProvider.overrideWith((Ref ref) async => developer),
+      if (consoleRequested)
+        developerConsoleProvider.overrideWith(_RequestedConsole.new),
+      ..._noPermissionAsk,
+      ..._emptyReads(
+        joins: joins,
+        changes: changes,
+        products: products,
+        stockedIds: stockedIds,
+        deadStock: deadStock,
+        movements: movements,
+        priceChanges: priceChanges,
+        store: store,
+        outletSnapshots: outletSnapshots,
+        mySales: mySales,
+        customers: customers,
+        suppliers: suppliers,
+        purchases: purchases,
+        expenses: expenses,
+      ),
+      billHistoryProvider.overrideWith(
+        (Ref ref) async => store?.billList ?? bills ?? demoBillHistory,
+      ),
+      billProvider.overrideWith((Ref ref, String saleId) async {
+        if (store != null) return store.bill(saleId);
+        return demoBills[saleId]!;
+      }),
+    ],
+    child: body,
+  );
+}
 
 /// A console address that was opened before the app started, the way the web
 /// entry point seeds `#console` from the URL.
@@ -1080,11 +1086,16 @@ class DemoStore extends TenancyRepository {
     List<JoinRequest> joins = const <JoinRequest>[],
     List<ChangeRequest> changes = const <ChangeRequest>[],
     DateTime Function()? clock,
+    this.role = BusinessRole.owner,
   }) : _clock = clock ?? DateTime.now,
        super.memory() {
     _joins.addAll(joins);
     _changes.addAll(changes);
   }
+
+  /// The signed-in person's role in the preview. Widget scopes set it from the
+  /// session so owner and employee writes mirror the database rules.
+  BusinessRole role;
 
   /// The preview's time source. Tests can move it to prove a new day resets
   /// the bill sequence.
@@ -1223,7 +1234,7 @@ class DemoStore extends TenancyRepository {
   }
 
   List<CustomerBill> customerBillList(String customerId) {
-    return <CustomerBill>[
+    return sortCustomerBillsNewestFirst(<CustomerBill>[
       for (final Bill bill in _bills.values)
         if (_saleCustomerIds[bill.id] == customerId)
           CustomerBill(
@@ -1238,7 +1249,7 @@ class DemoStore extends TenancyRepository {
                 ? BillPaymentStatus.cancelled
                 : bill.paymentStatus,
           ),
-    ]..sort((CustomerBill a, CustomerBill b) => b.soldAt.compareTo(a.soldAt));
+    ]);
   }
 
   List<SupplierBalance> get supplierBalanceList {
@@ -1764,6 +1775,7 @@ class DemoStore extends TenancyRepository {
     String? customerName,
     int? amountPaidPaise,
     String? clientRequestId,
+    String? depositMethod,
   }) async {
     if (clientRequestId != null) {
       final String? prior = _saleRequests[clientRequestId];
@@ -1809,13 +1821,11 @@ class DemoStore extends TenancyRepository {
       if (deposit < 0) {
         throw const TenancyFailure('The deposit cannot be negative.');
       }
-      if (deposit > total) {
-        throw const TenancyFailure('The deposit cannot be more than the bill.');
+      if (deposit >= total) {
+        throw const TenancyFailure('A credit sale must leave a balance due.');
       }
       outstanding = total - deposit;
-      status = outstanding <= 0
-          ? BillPaymentStatus.paid
-          : deposit > 0
+      status = deposit > 0
           ? BillPaymentStatus.partiallyPaid
           : BillPaymentStatus.pending;
     }
@@ -1861,6 +1871,12 @@ class DemoStore extends TenancyRepository {
     }
     if (bill.cancelled) {
       throw const TenancyFailure('This sale is already cancelled.');
+    }
+    if (bill.hasRecordedPayment) {
+      throw const TenancyFailure(
+        'This bill has a payment recorded. Refund or adjust the payment '
+        'before cancelling.',
+      );
     }
     final DateTime now = _clock();
     final String outletId = bill.outletId ?? demoOutletId;
@@ -2130,6 +2146,18 @@ class DemoStore extends TenancyRepository {
         ? 'partially_paid'
         : 'pending';
     final String id = 'pur-${_next++}';
+    if (paidNowPaise > 0) {
+      _supplierPayments.add(
+        _SupplierPaymentRecord(
+          id: 'sp-${_next++}',
+          purchaseId: id,
+          amountPaise: paidNowPaise,
+          paidAt: at,
+          method: paymentMethod,
+          note: 'Paid at purchase',
+        ),
+      );
+    }
     final String? trimmedInvoice = invoiceNo == null || invoiceNo.trim().isEmpty
         ? null
         : invoiceNo.trim();
@@ -2163,6 +2191,11 @@ class DemoStore extends TenancyRepository {
     String? note,
     String? clientRequestId,
   }) async {
+    if (role != BusinessRole.owner) {
+      throw const TenancyFailure(
+        'Only an owner can record a supplier payment.',
+      );
+    }
     if (clientRequestId != null) {
       final String? prior = _supplierPaymentRequests[clientRequestId];
       if (prior != null) return prior;
@@ -2223,6 +2256,9 @@ class DemoStore extends TenancyRepository {
 
   @override
   Future<void> voidSupplierPayment(String paymentId, {String? reason}) async {
+    if (role != BusinessRole.owner) {
+      throw const TenancyFailure('Only an owner can void a supplier payment.');
+    }
     final int paymentIndex = _supplierPayments.indexWhere(
       (_SupplierPaymentRecord payment) => payment.id == paymentId,
     );
@@ -2260,6 +2296,9 @@ class DemoStore extends TenancyRepository {
 
   @override
   Future<void> voidPurchase(String purchaseId, {String? reason}) async {
+    if (role != BusinessRole.owner) {
+      throw const TenancyFailure('Only an owner can void a purchase.');
+    }
     final int index = _purchases.indexWhere(
       (PurchaseBalance purchase) => purchase.id == purchaseId,
     );
@@ -2270,13 +2309,44 @@ class DemoStore extends TenancyRepository {
     if (purchase.isVoided) {
       throw const TenancyFailure('That purchase is already voided.');
     }
+    if (_supplierPayments.any(
+      (_SupplierPaymentRecord payment) =>
+          payment.purchaseId == purchaseId && !payment.voided,
+    )) {
+      throw const TenancyFailure(
+        'Void the live payments on this purchase before voiding it.',
+      );
+    }
+    final List<PurchaseLineDraft>? lines = _purchaseLines[purchaseId];
+    if (lines != null) {
+      final Map<String, double> needed = <String, double>{};
+      final Map<String, PurchaseLineDraft> sample =
+          <String, PurchaseLineDraft>{};
+      for (final PurchaseLineDraft line in lines) {
+        final String key = '${line.productId}|${line.outletId}';
+        needed[key] = (needed[key] ?? 0) + line.qty;
+        sample.putIfAbsent(key, () => line);
+      }
+      for (final MapEntry<String, double> entry in needed.entries) {
+        final PurchaseLineDraft line = sample[entry.key]!;
+        final double available = _onHand(line.productId, line.outletId);
+        if (available < entry.value) {
+          final Product product = _productById(line.productId);
+          final String outletName = _outletById(line.outletId).name;
+          throw TenancyFailure(
+            '${product.name} has only ${formatQty(available)} '
+            '${product.unit} at $outletName, so this purchase cannot be '
+            'voided until its stock is adjusted.',
+          );
+        }
+      }
+    }
     final DateTime now = _clock();
     _purchases[index] = _copyPurchase(
       purchase,
       status: 'voided',
       voidedAt: now,
     );
-    final List<PurchaseLineDraft>? lines = _purchaseLines[purchaseId];
     if (lines == null) return;
     final String? cleanReason = reason == null || reason.trim().isEmpty
         ? null
@@ -2289,7 +2359,7 @@ class DemoStore extends TenancyRepository {
       _move(
         product: _catalogue[productIndex],
         outletId: line.outletId,
-        kind: 'adjustment',
+        kind: 'purchase_void',
         qty: -line.qty,
         at: now,
         note: cleanReason == null
@@ -2304,7 +2374,6 @@ class DemoStore extends TenancyRepository {
   @override
   Future<List<Expense>> expenses(String businessId) async => expenseList
       .where((Expense expense) => expense.businessId == businessId)
-      .take(200)
       .toList();
 
   @override
@@ -2339,6 +2408,7 @@ class DemoStore extends TenancyRepository {
       outletName = _outletById(outletId).name;
     }
     final DateTime now = _clock();
+    final bool owner = role == BusinessRole.owner;
     final String id = 'exp-${_next++}';
     _expenses.add(
       Expense(
@@ -2351,11 +2421,13 @@ class DemoStore extends TenancyRepository {
         note: note?.trim() ?? '',
         amountPaise: amountPaise,
         paidFrom: trimmedSource,
-        status: ExpenseStatus.pending,
+        status: owner ? ExpenseStatus.approved : ExpenseStatus.pending,
         incurredOn: _day(incurredOn ?? now),
         createdAt: now,
         createdBy: demoAccount.id,
         createdByName: demoSession.fullName,
+        decidedBy: owner ? demoAccount.id : null,
+        decidedAt: owner ? now : null,
       ),
     );
     if (clientRequestId != null) _expenseRequests[clientRequestId] = id;
@@ -2368,6 +2440,9 @@ class DemoStore extends TenancyRepository {
     required bool approve,
     String? note,
   }) async {
+    if (role != BusinessRole.owner) {
+      throw const TenancyFailure('Only an owner can decide an expense.');
+    }
     final int index = _expenses.indexWhere(
       (Expense expense) => expense.id == expenseId,
     );
@@ -2392,6 +2467,9 @@ class DemoStore extends TenancyRepository {
 
   @override
   Future<void> voidExpense(String expenseId, {String? reason}) async {
+    if (role != BusinessRole.owner) {
+      throw const TenancyFailure('Only an owner can void an expense.');
+    }
     final int index = _expenses.indexWhere(
       (Expense expense) => expense.id == expenseId,
     );
@@ -2401,6 +2479,9 @@ class DemoStore extends TenancyRepository {
     final Expense expense = _expenses[index];
     if (expense.isVoided) {
       throw const TenancyFailure('That expense is already voided.');
+    }
+    if (!expense.isApproved) {
+      throw const TenancyFailure('Only an approved expense can be voided.');
     }
     _expenses[index] = _copyExpense(
       expense,

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 Widget _app({
+  Session session = demoSession,
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<OutletSnapshot>? outletSnapshots,
@@ -18,11 +19,24 @@ Widget _app({
   List<SupplierBalance>? suppliers,
 }) => signedInApp(
   ShadApp(theme: AppTheme.light(), home: const ReportsScreen()),
+  session: session,
   deadStock: deadStock,
   movements: movements,
   outletSnapshots: outletSnapshots,
   customers: customers,
   suppliers: suppliers,
+);
+
+const Session _employeeSession = Session(
+  account: demoAccount,
+  fullName: 'Asha Patel',
+  memberships: <Membership>[
+    Membership(
+      businessId: demoBusinessId,
+      businessName: 'Sureliya Traders',
+      role: BusinessRole.employee,
+    ),
+  ],
 );
 
 void _sized(WidgetTester tester, Size size) {
@@ -283,6 +297,10 @@ void main() {
       find.bySemanticsLabel(RegExp(r'^Customers owe you, ₹750, ')),
       findsOneWidget,
     );
+    expect(
+      find.ancestor(of: find.text('₹750'), matching: find.byType(FittedBox)),
+      findsNothing,
+    );
     // The original six-tile comparison is untouched.
     expect(find.text('Revenue'), findsWidgets);
     expect(find.text('Gross margin'), findsWidgets);
@@ -359,5 +377,42 @@ void main() {
     expect(find.text('All khatas are clear'), findsNothing);
     expect(find.text('Open finance'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('employees do not get dead-end Finance links on Reports', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    await tester.pumpWidget(
+      _app(
+        session: _employeeSession,
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ShadButton, 'Finance'), findsNothing);
+    expect(find.text('Money owed'), findsNothing);
+    expect(find.text('Open finance'), findsNothing);
+    expect(find.text('Customers owe you'), findsNothing);
+    expect(find.text('You owe suppliers'), findsNothing);
+    expect(find.text('What the shelves are worth'), findsOneWidget);
+  });
+
+  testWidgets('reports copy has no mojibake separators', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    await tester.pumpWidget(_app(customers: demoCustomers));
+    await tester.pumpAndSettle();
+
+    final Iterable<String> copy = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((Text text) => text.data ?? '')
+        .where((String text) => text.isNotEmpty);
+    expect(copy.any((String text) => text.contains('Â')), isFalse);
+    expect(copy.any((String text) => text.contains('Ã')), isFalse);
+    expect(copy.any((String text) => text.contains(' · ')), isTrue);
   });
 }

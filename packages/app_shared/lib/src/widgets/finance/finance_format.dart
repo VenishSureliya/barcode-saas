@@ -1,5 +1,9 @@
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+/// `Cash`, `UPI`, `Card`, `Bank`, `Other`, `Udhaar` for a stored payment
+/// method, shared with the receipt, bill and history rows through core.
+export 'package:app_core/app_core.dart' show paymentMethodLabel;
+
 /// The plain words a shop uses for the money screens.
 ///
 /// Everything here turns between what a person reads or types and what the
@@ -37,16 +41,7 @@ const List<({String value, String label})> paidFromOptions =
       (value: 'personal', label: 'Personal'),
     ];
 
-/// `Cash`, `UPI`, `Card` for a stored payment method.
-String paymentMethodLabel(String raw) {
-  final String value = raw.trim().toLowerCase();
-  for (final ({String value, String label}) option in paymentMethods) {
-    if (option.value == value) return option.label;
-  }
-  return raw.trim().isEmpty ? 'Cash' : _titleCase(raw);
-}
-
-/// `Cash`, `UPI`, `Bank` or `Personal` for a stored `paid_from` value.
+/// `Cash`, `UPI`, `Card`, `Bank`, `Other`, `Udhaar` for a stored payment method.
 String paidFromLabel(String raw) {
   final String value = raw.trim().toLowerCase();
   for (final ({String value, String label}) option in paidFromOptions) {

@@ -75,6 +75,7 @@ class _FakeRepository extends TenancyRepository {
 
   final List<_Movement> movements = <_Movement>[];
   final List<_PurchaseCall> purchases = <_PurchaseCall>[];
+  final List<String?> purchaseRequestIds = <String?>[];
   final List<_SupplierCall> createdSuppliers = <_SupplierCall>[];
   Object? nextPurchaseError;
   Object? nextSupplierError;
@@ -148,6 +149,7 @@ class _FakeRepository extends TenancyRepository {
   }) async {
     final Completer<void>? gate = purchaseGate;
     if (gate != null) await gate.future;
+    purchaseRequestIds.add(clientRequestId);
     final Object? failure = nextPurchaseError;
     if (failure != null) {
       nextPurchaseError = null;
@@ -349,6 +351,7 @@ void main() {
     expect(call.paidNowPaise, 200000);
     expect(call.paymentMethod, 'cash');
     expect(call.note, 'Restocked from supplier');
+    expect(call.clientRequestId, isNotNull);
     expect(find.text('Purchase recorded'), findsOneWidget);
     expect(find.text('Paid ₹2,000 to Sharma Traders'), findsOneWidget);
   });
@@ -720,9 +723,13 @@ void main() {
       findsOneWidget,
     );
     expect(repo.purchases, isEmpty);
+    expect(repo.purchaseRequestIds, hasLength(1));
+    expect(repo.purchaseRequestIds.single, isNotNull);
 
     await _save(tester);
     expect(repo.purchases, hasLength(1));
+    expect(repo.purchaseRequestIds, hasLength(2));
+    expect(repo.purchaseRequestIds.last, repo.purchaseRequestIds.first);
     expect(find.text('Purchase recorded'), findsOneWidget);
   });
 
@@ -748,8 +755,19 @@ void main() {
     await _enter(tester, const Key('purchase-paid-now'), '500');
 
     expect(tester.takeException(), isNull);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('stock-save')),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+    );
     expect(find.text('Supplier bill'), findsOneWidget);
     expect(find.text('Paying now ₹500 · On credit ₹400'), findsOneWidget);
     expect(find.byKey(const Key('stock-save')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const Key('stock-save'))).height,
+      greaterThanOrEqualTo(48),
+    );
   });
 }

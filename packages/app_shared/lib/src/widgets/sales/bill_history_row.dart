@@ -42,9 +42,10 @@ class BillHistoryRow extends StatelessWidget {
         ? '1 item'
         : '${formatQty(bill.items)} items';
     final String? rawMethod = bill.paymentMethod?.trim();
-    final String activity = rawMethod == null || rawMethod.isEmpty
-        ? items
-        : '$items · $rawMethod';
+    final String method = rawMethod == null || rawMethod.isEmpty
+        ? ''
+        : paymentMethodLabel(rawMethod);
+    final String activity = method.isEmpty ? items : '$items · $method';
 
     final String label =
         'Bill ${bill.reference}'

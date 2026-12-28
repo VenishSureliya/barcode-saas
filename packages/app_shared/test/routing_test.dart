@@ -503,7 +503,10 @@ void main() {
         udhaar.router.routerDelegate.currentConfiguration.uri.path,
         AppPath.finance,
       );
-      expect(find.text('Nothing due — all khatas are clear'), findsOneWidget);
+      expect(
+        find.text('No customers yet — sell on udhaar to add a khata'),
+        findsOneWidget,
+      );
 
       final ({GoRouter router, Widget app}) form = _shell(
         at: AppPath.newExpense,
@@ -580,7 +583,11 @@ void main() {
       (AppPath.reports, 'Reports'),
       (AppPath.financeTab('udhaar'), 'Finance'),
       (AppPath.finance, 'Finance'),
+      (AppPath.customerKhata('c-0001'), 'Khata'),
+      (AppPath.inventory, 'Inventory'),
+      (AppPath.product('p2'), 'Product'),
       (AppPath.salesHistory, 'Sales history'),
+      ('/no-such-page', 'Sales history'),
       (null, 'Sales history'),
     ]) {
       shell.router.go(AppPath.bill('sale-0001'), extra: opener);

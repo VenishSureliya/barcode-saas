@@ -20,6 +20,7 @@ typedef _SaleCall = ({
   String? customerName,
   int? amountPaidPaise,
   String? clientRequestId,
+  String? depositMethod,
 });
 
 class _CheckoutRepository extends TenancyRepository {
@@ -48,6 +49,7 @@ class _CheckoutRepository extends TenancyRepository {
     String? customerName,
     int? amountPaidPaise,
     String? clientRequestId,
+    String? depositMethod,
   }) async {
     calls.add((
       outletId: outletId,
@@ -57,6 +59,7 @@ class _CheckoutRepository extends TenancyRepository {
       customerName: customerName,
       amountPaidPaise: amountPaidPaise,
       clientRequestId: clientRequestId,
+      depositMethod: depositMethod,
     ));
     if (refusal case final String message) throw TenancyFailure(message);
     if (gate case final Completer<String> pending) return pending.future;
@@ -215,6 +218,7 @@ void main() {
     expect(call.customerId, isNull);
     expect(call.customerName, isNull);
     expect(call.amountPaidPaise, isNull);
+    expect(call.depositMethod, isNull);
     expect(call.clientRequestId, isNotNull);
     expect(find.byKey(SaleConfetti.overlayKey), findsNothing);
     expect(find.text('Share receipt'), findsOneWidget);
@@ -279,8 +283,8 @@ void main() {
     await _scanLamp(tester);
     await _openUdhaar(tester);
 
-    expect(find.text('Record udhaar'), findsOneWidget);
-    await tester.tap(find.text('Record udhaar'));
+    expect(find.text('Record sale · ₹1,500 udhaar'), findsOneWidget);
+    await tester.tap(find.text('Record sale · ₹1,500 udhaar'));
     await tester.pumpAndSettle();
 
     expect(repository.calls, isEmpty);
@@ -315,6 +319,100 @@ void main() {
     expect(find.text('9876543210'), findsOneWidget);
     expect(find.text('₹750 due'), findsWidgets);
     expect(find.text('Change'), findsOneWidget);
+  });
+
+  testWidgets(
+    'customer picker caps the initial list, searches and offers Clear search',
+    (WidgetTester tester) async {
+      _sized(tester);
+      final _CheckoutRepository repository = _CheckoutRepository();
+      final List<Customer> many = <Customer>[
+        for (int i = 1; i <= 10; i++)
+          Customer(
+            id: 'c-$i',
+            businessId: demoBusinessId,
+            name: 'Customer ${i.toString().padLeft(2, '0')}',
+            phone: '90000000${i.toString().padLeft(2, '0')}',
+            active: true,
+          ),
+      ];
+      await tester.pumpWidget(_till(repository, customers: many));
+      await tester.pumpAndSettle();
+      await _scanLamp(tester);
+      await _openUdhaar(tester);
+
+      expect(find.text('Customer 01'), findsOneWidget);
+      expect(find.text('Customer 08'), findsOneWidget);
+      expect(find.text('Customer 09'), findsNothing);
+      expect(
+        find.textContaining(
+          'Showing 8 of 10 customers. Type a name or phone number',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(_fieldInput('Customer'), 'Customer 10');
+      await tester.pumpAndSettle();
+      expect(find.text('9000000010'), findsOneWidget);
+      expect(find.text('Customer 01'), findsNothing);
+
+      await tester.enterText(_fieldInput('Customer'), 'zzz');
+      await tester.pumpAndSettle();
+      expect(find.text('No customers match “zzz”.'), findsOneWidget);
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Customer 01'), findsOneWidget);
+      expect(find.text('Customer 09'), findsNothing);
+      expect(
+        tester
+            .widget<AppTextField>(
+              find.byWidgetPredicate(
+                (Widget widget) =>
+                    widget is AppTextField && widget.label == 'Customer',
+              ),
+            )
+            .controller
+            .text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets('Clear sale asks before emptying the basket', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester);
+    final _CheckoutRepository repository = _CheckoutRepository();
+    await tester.pumpWidget(_till(repository));
+    await tester.pumpAndSettle();
+    await _scanLamp(tester);
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.text('Basket')),
+    );
+    container.read(saleBasketProvider.notifier).add(demoProducts[0]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 items'), findsOneWidget);
+    await tester.tap(find.text('Clear sale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear 2 items?'), findsOneWidget);
+    expect(find.text('Keep sale'), findsOneWidget);
+
+    await tester.tap(find.text('Keep sale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Solstice Desk Lamp'), findsOneWidget);
+    expect(find.text('Basalt 65% Keyboard'), findsOneWidget);
+
+    await tester.tap(find.text('Clear sale'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Clear sale'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing in the basket'), findsOneWidget);
   });
 
   testWidgets('quick-add creates a customer and selects it for udhaar', (
@@ -358,9 +456,9 @@ void main() {
     expect(find.byType(AppDialog), findsNothing);
     expect(find.text('Ramesh Kumar'), findsOneWidget);
     expect(find.text('9876501234'), findsOneWidget);
-    expect(find.text('₹0 due'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
 
-    await tester.tap(find.text('Record udhaar'));
+    await tester.tap(find.text('Record sale · ₹1,500 udhaar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.byKey(SaleConfetti.overlayKey), findsNothing);
@@ -371,6 +469,7 @@ void main() {
     expect(call.customerId, 'c-new-1');
     expect(call.customerName, 'Ramesh Kumar');
     expect(call.amountPaidPaise, 0);
+    expect(call.clientRequestId, isNotNull);
     expect(find.text('Udhaar recorded'), findsOneWidget);
   });
 
@@ -385,8 +484,8 @@ void main() {
     await _openUdhaar(tester);
     await _chooseCustomer(tester, 'Priya Shah');
 
-    expect(find.text('Record udhaar'), findsOneWidget);
-    await tester.tap(find.text('Record udhaar'));
+    expect(find.text('Record sale · ₹1,500 udhaar'), findsOneWidget);
+    await tester.tap(find.text('Record sale · ₹1,500 udhaar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.byKey(SaleConfetti.overlayKey), findsNothing);
@@ -398,6 +497,8 @@ void main() {
     expect(call.customerId, 'c-0002');
     expect(call.customerName, 'Priya Shah');
     expect(call.amountPaidPaise, 0);
+    expect(call.clientRequestId, isNotNull);
+    expect(call.depositMethod, 'cash');
     expect(find.text('Udhaar recorded'), findsOneWidget);
     expect(find.textContaining('₹1,500 due from Priya Shah'), findsOneWidget);
   });
@@ -435,6 +536,8 @@ void main() {
     expect(call.customerId, 'c-0001');
     expect(call.customerName, 'Rohan Mehta');
     expect(call.amountPaidPaise, 50000);
+    expect(call.depositMethod, 'upi');
+    expect(call.clientRequestId, isNotNull);
     expect(find.text('Udhaar recorded'), findsOneWidget);
     expect(find.textContaining('₹500 received, ₹1,000 due'), findsOneWidget);
   });
@@ -458,7 +561,7 @@ void main() {
 
     await _enterReceived(tester, '1500');
     expect(find.text('For the full total, choose Paid.'), findsOneWidget);
-    expect(find.text('Record udhaar'), findsOneWidget);
+    expect(find.text('Record sale · ₹1,500 udhaar'), findsOneWidget);
 
     await _enterReceived(tester, '2000');
     expect(
@@ -467,8 +570,8 @@ void main() {
     );
 
     await _enterReceived(tester, '1501');
-    expect(find.text('Record udhaar'), findsOneWidget);
-    await tester.tap(find.text('Record udhaar'));
+    expect(find.text('Record sale · ₹1,500 udhaar'), findsOneWidget);
+    await tester.tap(find.text('Record sale · ₹1,500 udhaar'));
     await tester.pumpAndSettle();
     expect(repository.calls, isEmpty);
   });
@@ -494,6 +597,16 @@ void main() {
     expect(find.text('Rohan Mehta'), findsOneWidget);
     expect(find.text('Record sale · ₹1,300 udhaar'), findsOneWidget);
     expect(find.text('Payment'), findsOneWidget);
+
+    // Retrying the same submission reuses the same idempotency key.
+    expect(repository.calls, hasLength(1));
+    final String? firstId = repository.calls.single.clientRequestId;
+    expect(firstId, isNotNull);
+    repository.refusal = null;
+    await tester.tap(find.text('Record sale · ₹1,300 udhaar'));
+    await tester.pumpAndSettle();
+    expect(repository.calls, hasLength(2));
+    expect(repository.calls.last.clientRequestId, firstId);
   });
 
   testWidgets('a sale scan token is ignored by the cart product flow', (

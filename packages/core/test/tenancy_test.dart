@@ -28,6 +28,10 @@ void main() {
         BusinessAction.recordSale,
         BusinessAction.viewReports,
         BusinessAction.proposeCatalogueChange,
+        BusinessAction.createSupplier,
+        BusinessAction.recordPurchase,
+        BusinessAction.manageCustomers,
+        BusinessAction.recordExpense,
       ];
       const List<BusinessAction> refused = <BusinessAction>[
         BusinessAction.editCatalogueDirectly,
@@ -39,6 +43,8 @@ void main() {
         BusinessAction.viewActivity,
         BusinessAction.deleteBusiness,
         BusinessAction.requestLeave,
+        BusinessAction.manageSuppliers,
+        BusinessAction.decideExpenses,
       ];
 
       for (final BusinessAction action in allowed) {

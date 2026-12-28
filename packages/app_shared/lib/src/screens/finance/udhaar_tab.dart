@@ -70,7 +70,7 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
           builder: (List<Customer> all) {
             if (all.isEmpty) {
               return const EmptyState(
-                title: 'Nothing due — all khatas are clear',
+                title: 'No customers yet — sell on udhaar to add a khata',
                 body:
                     'When you sell on udhaar, the customer and their balance '
                     'appear here.',
@@ -86,7 +86,7 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
                   }).toList();
             if (shown.isEmpty) {
               return EmptyState(
-                title: 'No customers match',
+                title: 'No dues in this search',
                 body: 'Try another name or phone number.',
                 icon: LucideIcons.searchX,
                 action: ShadButton.outline(

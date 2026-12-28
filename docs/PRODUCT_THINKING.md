@@ -301,6 +301,11 @@ after each usability round; dates are not promises.
   `Clear search` / `Add product` recovery; result cap for large catalogues.
 - Finish design-audit fixes already landed (empty states, error copy, 200 %
   text, contrast, focus).
+- Shipped in this track: Finance hub with customer udhaar khatas (credit
+  sales, deposits with method, bill payments), supplier payables and stock
+  purchases (paid now, on credit, voiding), employee expenses with owner
+  approval, and idempotent money writes. Research validation of these flows
+  remains open.
 - Run usability test round 1 (`docs/USER_RESEARCH.md`) with 5–6 counter staff;
   record evidence for pricing, terminology and offline pain.
 - Replace technical sale-path words with the terminology table after testing
@@ -332,11 +337,13 @@ after each usability round; dates are not promises.
 
 ### Later (12+ weeks, or after evidence)
 
-- **Udhar (credit ledger)** as Box 2 with `Owes you` / `You owe`, reminders
-  kept respectful, no loan funnel, no ads.
-- Supplier purchases/purchase orders and three-level reorder policy; variant
-  matrix for garments/sizes; stocktake mode; exports/backups; remembered
-  filters; business settings.
+- **Udhar (credit ledger)** baseline shipped in this track as a Box 2 Finance
+  section with `Owes you` / `You owe`, customer khatas, deposits and bill
+  payments; respectful reminders and deeper credit reporting remain later.
+- **Supplier purchases/payables** baseline shipped (suppliers, purchases,
+  paid-now/on-credit, payments, voids); advanced purchase ordering/returns and
+  three-level reorder policy; variant matrix for garments/sizes; stocktake
+  mode; exports/backups; remembered filters; business settings remain later.
 - Optional human-help onboarding (WhatsApp/phone setup) and counter/tablet
   mode for two-outlet supermarkets.
 - Advanced reporting only when a real owner decision is waiting on it.

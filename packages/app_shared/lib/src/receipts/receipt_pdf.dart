@@ -89,7 +89,7 @@ class ReceiptContent {
     final String? rawMethod = bill.paymentMethod?.trim();
     final String? method = rawMethod == null || rawMethod.isEmpty
         ? null
-        : rawMethod;
+        : paymentMethodLabel(rawMethod);
     final String? rawCustomer = bill.customerName?.trim();
     final String? customer = rawCustomer == null || rawCustomer.isEmpty
         ? null

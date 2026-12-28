@@ -129,6 +129,39 @@ class SupplierBalance {
 /// The same shape under the shorter name a screen or test may reach for.
 typedef Supplier = SupplierBalance;
 
+/// How a stored payment method reads to a person: `Cash`, `UPI`, `Card`,
+/// `Bank`, `Other`, and `Udhaar` for a credit sale. Never returns the raw
+/// lowercase database token.
+String paymentMethodLabel(Object? raw) {
+  final String value = '${raw ?? ''}'.trim().toLowerCase();
+  return switch (value) {
+    'cash' || '' => 'Cash',
+    'upi' => 'UPI',
+    'card' => 'Card',
+    'bank' => 'Bank',
+    'other' => 'Other',
+    'credit' || 'udhaar' || 'khata' || 'credit_sale' => 'Udhaar',
+    _ => _displayTitleCase(value),
+  };
+}
+
+String _displayTitleCase(String raw) {
+  final String text = raw.trim();
+  if (text.isEmpty) return text;
+  return text[0].toUpperCase() + text.substring(1).toLowerCase();
+}
+
+/// A customer's bills newest first, with the sale id breaking ties.
+///
+/// `customer_bills` reads chronologically so FIFO allocation is easy to see in
+/// SQL, while the khata screen reads newest first; the repository applies this
+/// order after mapping so the page never depends on the RPC's ordering.
+List<CustomerBill> sortCustomerBillsNewestFirst(Iterable<CustomerBill> bills) =>
+    bills.toList()..sort((CustomerBill a, CustomerBill b) {
+      final int byDate = b.soldAt.compareTo(a.soldAt);
+      return byDate != 0 ? byDate : b.saleId.compareTo(a.saleId);
+    });
+
 /// One purchase line sent to `record_purchase`.
 class PurchaseLineDraft {
   const PurchaseLineDraft({
@@ -172,11 +205,16 @@ enum PurchaseStatus {
     return switch (value) {
       'pending' || 'unpaid' || 'open' || 'due' => PurchaseStatus.pending,
       'partially_paid' ||
+      'partly_paid' ||
       'partiallypaid' ||
+      'partlypaid' ||
       'partial' ||
       'part_paid' => PurchaseStatus.partiallyPaid,
       'voided' || 'void' || 'cancelled' || 'canceled' => PurchaseStatus.voided,
-      _ => PurchaseStatus.paid,
+      'paid' => PurchaseStatus.paid,
+      // A status this client does not know must not claim the bill is settled;
+      // showing it as pending is the safe side for money still owed.
+      _ => PurchaseStatus.pending,
     };
   }
 
@@ -236,7 +274,22 @@ class PurchaseBalance {
 
   bool isOverdue(DateTime now) {
     final DateTime? due = dueDate;
-    return isOpen && due != null && due.isBefore(now);
+    if (!isOpen || due == null) return false;
+    // A due date is a calendar day, not an instant: a bill due today is not
+    // overdue until tomorrow starts.
+    final DateTime localNow = now.toLocal();
+    final DateTime today = DateTime(
+      localNow.year,
+      localNow.month,
+      localNow.day,
+    );
+    final DateTime localDue = due.toLocal();
+    final DateTime dueDay = DateTime(
+      localDue.year,
+      localDue.month,
+      localDue.day,
+    );
+    return dueDay.isBefore(today);
   }
 }
 
