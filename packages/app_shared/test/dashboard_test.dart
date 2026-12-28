@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/dashboard/sales_activity_feed.dart';
@@ -6,6 +8,7 @@ import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -479,5 +482,93 @@ void main() {
     );
 
     handle.dispose();
+  });
+
+  testWidgets('total sales carries quiet udhaar and supplier links', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      signedInApp(_app(), customers: demoCustomers, suppliers: demoSuppliers),
+    );
+    await tester.pumpAndSettle();
+
+    // Still the four modules; the lines live inside Total sales.
+    expect(find.text('Total sales'), findsOneWidget);
+    expect(find.text('Current stock value'), findsOneWidget);
+    expect(find.text('Revenue'), findsOneWidget);
+    expect(find.text('Sales activity'), findsOneWidget);
+    expect(find.text('₹750 outstanding now'), findsOneWidget);
+    expect(find.text('View udhaar'), findsOneWidget);
+    expect(find.text('You owe suppliers ₹2,500'), findsOneWidget);
+    expect(find.text('View'), findsOneWidget);
+
+    // Neither link is tucked inside a new card.
+    expect(
+      find.ancestor(
+        of: find.text('View udhaar'),
+        matching: find.byType(AppSurface),
+      ),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(
+      routedApp(
+        AppPath.dashboard,
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View udhaar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View udhaar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rohan Mehta'), findsOneWidget);
+    expect(find.text('₹750 due'), findsOneWidget);
+
+    await tester.pumpWidget(
+      routedApp(
+        AppPath.dashboard,
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meridian Wholesale'), findsOneWidget);
+  });
+
+  testWidgets('dashboard hides finance lines while loading or failed', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    final Completer<List<Customer>> pending = Completer<List<Customer>>();
+    await tester.pumpWidget(
+      signedInApp(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            customersProvider.overrideWith((Ref ref) => pending.future),
+            supplierBalancesProvider.overrideWith(
+              (Ref ref) async => throw StateError('internal secret'),
+            ),
+          ],
+          child: _app(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Total sales'), findsOneWidget);
+    expect(find.textContaining('outstanding now'), findsNothing);
+    expect(find.textContaining('You owe suppliers'), findsNothing);
+    expect(find.text('View udhaar'), findsNothing);
+    expect(find.text('View'), findsNothing);
+    expect(find.textContaining('internal secret'), findsNothing);
+    expect(find.text('₹0'), findsNothing);
   });
 }

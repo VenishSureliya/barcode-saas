@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/data_table.dart';
 import '../widgets/ui/metric_figure.dart';
@@ -39,80 +40,293 @@ class ReportsScreen extends ConsumerWidget {
     );
     final int deadDays = ref.watch(deadStockWindowProvider);
 
-    return PageScaffold(
-      onRefresh: () => reloadBusiness(ref, <PageRead>[
-        () => ref.read(outletComparisonProvider.future),
-        () => ref.read(deadStockProvider.future),
-        () => ref.read(movementSummaryProvider.future),
-      ]),
-      actions: <Widget>[
-        PageAction(
-          label: 'Sales history',
-          icon: LucideIcons.receipt,
-          onPressed: () =>
-              context.go(AppPath.salesHistory, extra: AppPath.reports),
-        ),
-        PageAction(
-          label: 'Stock ledger',
-          icon: LucideIcons.clipboardList,
-          onPressed: () =>
-              context.go(AppPath.stockLedger, extra: AppPath.reports),
-        ),
-        PageAction(
-          label: 'Restock plan',
-          icon: LucideIcons.clipboardCopy,
-          onPressed: () => context.go(AppPath.restock, extra: AppPath.reports),
-        ),
-      ],
-      filters: <Widget>[
-        ChoiceChips<ReportPeriod>(
-          values: ReportPeriod.values,
-          selected: period,
-          labelOf: (ReportPeriod value) => value.shortLabel,
-          onChoose: (ReportPeriod value) =>
-              ref.read(reportPeriodProvider.notifier).choose(value),
-        ),
-      ],
-      inlineFilters: true,
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // Four actions and the period strip share one row on a desk. Below a
+        // full monitor width the wider gutter leaves that row a few pixels
+        // short, so the side margins step in until there is room again.
+        final double gutter = constraints.maxWidth >= 1200
+            ? Space.huge
+            : Space.xl;
+        return PageScaffold(
+          gutter: gutter,
+          onRefresh: () => reloadBusiness(ref, <PageRead>[
+            () => ref.read(outletComparisonProvider.future),
+            () => ref.read(deadStockProvider.future),
+            () => ref.read(movementSummaryProvider.future),
+          ]),
+          actions: <Widget>[
+            PageAction(
+              label: 'Sales history',
+              icon: LucideIcons.receipt,
+              onPressed: () =>
+                  context.go(AppPath.salesHistory, extra: AppPath.reports),
+            ),
+            PageAction(
+              label: 'Stock ledger',
+              icon: LucideIcons.clipboardList,
+              onPressed: () =>
+                  context.go(AppPath.stockLedger, extra: AppPath.reports),
+            ),
+            PageAction(
+              label: 'Restock plan',
+              icon: LucideIcons.clipboardCopy,
+              onPressed: () =>
+                  context.go(AppPath.restock, extra: AppPath.reports),
+            ),
+            PageAction(
+              label: 'Finance',
+              icon: LucideIcons.wallet,
+              onPressed: () =>
+                  context.go(AppPath.finance, extra: AppPath.reports),
+            ),
+          ],
+          filters: <Widget>[
+            ChoiceChips<ReportPeriod>(
+              values: ReportPeriod.values,
+              selected: period,
+              labelOf: (ReportPeriod value) => value.shortLabel,
+              onChoose: (ReportPeriod value) =>
+                  ref.read(reportPeriodProvider.notifier).choose(value),
+            ),
+          ],
+          inlineFilters: true,
+          children: <Widget>[
+            AsyncContent<List<OutletSnapshot>>(
+              value: data,
+              height: 320,
+              loading: 'Adding up ${period.label.toLowerCase()}',
+              onRetry: () => ref.invalidate(outletComparisonProvider),
+              builder: (List<OutletSnapshot> outlets) {
+                if (outlets.isEmpty) {
+                  return const EmptyState(
+                    title: 'No outlets to compare',
+                    body: 'Open a second outlet to compare two shops.',
+                    icon: LucideIcons.store,
+                  );
+                }
+                return _Comparison(outlets: outlets, period: period.label);
+              },
+            ),
+            const SizedBox(height: Space.lg),
+            const _MoneyOwedPanel(),
+            const SizedBox(height: Space.xxl),
+            _StockPanel(
+              value: ref.watch(stockValueProvider),
+              categories: ref.watch(categoryValueProvider),
+            ),
+            const SizedBox(height: Space.lg),
+            AsyncContent<List<DeadStockItem>>(
+              value: dead,
+              loading: 'Checking what has not sold',
+              height: 260,
+              onRetry: () => ref.invalidate(deadStockProvider),
+              builder: (List<DeadStockItem> items) =>
+                  _DeadStockPanel(items: items, days: deadDays),
+            ),
+            const SizedBox(height: Space.lg),
+            AsyncContent<List<OutletMovement>>(
+              value: movements,
+              loading: 'Adding up movements',
+              height: 240,
+              onRetry: () => ref.invalidate(movementSummaryProvider),
+              builder: (List<OutletMovement> rows) =>
+                  _MovementPanel(rows: rows, period: period.label),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A small bridge to Finance: who owes the shop and whom the shop still owes,
+/// with a way into either list. Loading shows a sentence and a dash, never a
+/// made-up zero.
+class _MoneyOwedPanel extends ConsumerWidget {
+  const _MoneyOwedPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final AsyncValue<List<Customer>> customers = ref.watch(customersProvider);
+    final AsyncValue<List<SupplierBalance>> suppliers = ref.watch(
+      supplierBalancesProvider,
+    );
+    final int receivables = ref.watch(outstandingReceivablesProvider);
+    final int payables = ref.watch(payablesTotalProvider);
+
+    final Widget udhaar;
+    if (customers.hasValue) {
+      final List<Customer> all = customers.value ?? const <Customer>[];
+      final int open = all.where((Customer c) => c.hasOutstanding).length;
+      udhaar = _OwedBlock(
+        label: 'Customers owe you',
+        paise: receivables,
+        memo: open == 0
+            ? 'All khatas are clear'
+            : open == 1
+            ? '1 customer has a balance'
+            : '$open customers have a balance',
+        actionLabel: 'Open udhaar',
+        onPressed: () =>
+            context.go(AppPath.financeTab('udhaar'), extra: AppPath.reports),
+      );
+    } else if (customers.hasError) {
+      udhaar = AsyncContent<List<Customer>>(
+        value: customers,
+        height: largeText ? 200 : 110,
+        onRetry: () => ref.invalidate(customersProvider),
+        builder: (List<Customer> _) => const SizedBox.shrink(),
+      );
+    } else {
+      udhaar = _OwedBlock(
+        label: 'Customers owe you',
+        paise: 0,
+        amountOverride: '—',
+        memo: 'Reading udhaar…',
+        actionLabel: 'Open udhaar',
+        onPressed: () =>
+            context.go(AppPath.financeTab('udhaar'), extra: AppPath.reports),
+      );
+    }
+
+    final Widget supplierBills;
+    if (suppliers.hasValue) {
+      final List<SupplierBalance> all =
+          suppliers.value ?? const <SupplierBalance>[];
+      final int open = all
+          .where((SupplierBalance s) => s.hasOutstanding)
+          .length;
+      supplierBills = _OwedBlock(
+        label: 'You owe suppliers',
+        paise: payables,
+        memo: open == 0
+            ? 'Nothing to pay right now'
+            : open == 1
+            ? '1 supplier to pay'
+            : '$open suppliers to pay',
+        actionLabel: 'Open payables',
+        onPressed: () =>
+            context.go(AppPath.financeTab('payables'), extra: AppPath.reports),
+      );
+    } else if (suppliers.hasError) {
+      supplierBills = AsyncContent<List<SupplierBalance>>(
+        value: suppliers,
+        height: largeText ? 200 : 110,
+        onRetry: () => ref.invalidate(supplierBalancesProvider),
+        builder: (List<SupplierBalance> _) => const SizedBox.shrink(),
+      );
+    } else {
+      supplierBills = _OwedBlock(
+        label: 'You owe suppliers',
+        paise: 0,
+        amountOverride: '—',
+        memo: 'Reading supplier bills…',
+        actionLabel: 'Open payables',
+        onPressed: () =>
+            context.go(AppPath.financeTab('payables'), extra: AppPath.reports),
+      );
+    }
+
+    return AppPanel(
+      title: 'Money owed',
+      subtitle: 'What customers still owe you, and what you still need to pay suppliers.',
+      stackTrailing: true,
+      trailing: ShadButton.outline(
+        height: 48,
+        leading: const Icon(LucideIcons.wallet, size: 15),
+        onPressed: () => context.go(AppPath.finance, extra: AppPath.reports),
+        child: const ButtonLabel('Open finance'),
+      ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (largeText || constraints.maxWidth < 520) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                udhaar,
+                const SizedBox(height: Space.lg),
+                Container(height: 1, color: theme.colorScheme.border),
+                const SizedBox(height: Space.lg),
+                supplierBills,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: udhaar),
+              const SizedBox(width: Space.xl),
+              Expanded(child: supplierBills),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OwedBlock extends StatelessWidget {
+  const _OwedBlock({
+    required this.label,
+    required this.paise,
+    required this.memo,
+    required this.actionLabel,
+    required this.onPressed,
+    this.amountOverride,
+  });
+
+  final String label;
+  final int paise;
+  final String memo;
+  final String actionLabel;
+  final VoidCallback onPressed;
+  final String? amountOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    final String amount = amountOverride ?? formatPaise(paise);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        AsyncContent<List<OutletSnapshot>>(
-          value: data,
-          height: 320,
-          loading: 'Adding up ${period.label.toLowerCase()}',
-          onRetry: () => ref.invalidate(outletComparisonProvider),
-          builder: (List<OutletSnapshot> outlets) {
-            if (outlets.isEmpty) {
-              return const EmptyState(
-                title: 'No outlets to compare',
-                body: 'Open a second outlet to compare two shops.',
-                icon: LucideIcons.store,
-              );
-            }
-            return _Comparison(outlets: outlets, period: period.label);
-          },
+        Semantics(
+          container: true,
+          label: '$label, $amount, $memo',
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(label, style: theme.eyebrow),
+                const SizedBox(height: Space.xs),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    amount,
+                    maxLines: 1,
+                    style: theme.metric.copyWith(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.9,
+                      height: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                Text(memo, style: theme.tiny),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: Space.xxl),
-        _StockPanel(
-          value: ref.watch(stockValueProvider),
-          categories: ref.watch(categoryValueProvider),
-        ),
-        const SizedBox(height: Space.lg),
-        AsyncContent<List<DeadStockItem>>(
-          value: dead,
-          loading: 'Checking what has not sold',
-          height: 260,
-          onRetry: () => ref.invalidate(deadStockProvider),
-          builder: (List<DeadStockItem> items) =>
-              _DeadStockPanel(items: items, days: deadDays),
-        ),
-        const SizedBox(height: Space.lg),
-        AsyncContent<List<OutletMovement>>(
-          value: movements,
-          loading: 'Adding up movements',
-          height: 240,
-          onRetry: () => ref.invalidate(movementSummaryProvider),
-          builder: (List<OutletMovement> rows) =>
-              _MovementPanel(rows: rows, period: period.label),
+        const SizedBox(height: Space.sm),
+        ShadButton.outline(
+          height: 48,
+          leading: const Icon(LucideIcons.arrowRight, size: 15),
+          onPressed: onPressed,
+          child: ButtonLabel(actionLabel),
         ),
       ],
     );
@@ -535,7 +749,7 @@ class _TopItemsPanel extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${formatQty(outlet.topItems[i].qty)} sold · '
+                                '${formatQty(outlet.topItems[i].qty)} sold Â· '
                                 '${formatPaise(outlet.topItems[i].revenuePaise)}',
                                 style: theme.tiny.copyWith(
                                   fontFeatures: const <FontFeature>[
@@ -659,7 +873,7 @@ class _CategoryRow extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          '${formatQty(row.qty)} units · ${formatPaise(row.costPaise)} at cost',
+          '${formatQty(row.qty)} units Â· ${formatPaise(row.costPaise)} at cost',
           style: theme.tiny.copyWith(
             fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           ),
@@ -817,7 +1031,7 @@ class _DeadStockRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${formatQty(item.qty)} ${item.product.unit} on hand · '
+                    '${formatQty(item.qty)} ${item.product.unit} on hand Â· '
                     '$sold',
                     style: theme.tiny.copyWith(
                       fontFeatures: const <FontFeature>[

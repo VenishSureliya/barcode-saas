@@ -1,8 +1,10 @@
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
@@ -52,6 +54,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         () => ref.read(productsProvider.future),
         () => ref.read(stockLevelsProvider.future),
         () => ref.read(outletsProvider.future),
+        () => ref.read(customersProvider.future),
+        () => ref.read(supplierBalancesProvider.future),
       ]),
       children: <Widget>[
         ProductSearch(
@@ -189,7 +193,12 @@ class _DashboardBody extends StatelessWidget {
 }
 
 /// The giant number the page opens with: total sales for the chosen period.
-class _TotalSalesSection extends StatelessWidget {
+///
+/// When udhaar or supplier balances are known and not zero, a quiet line under
+/// the total links to that list in Finance. It is supporting text inside the
+/// Total sales section, never a fifth dashboard module; while those reads are
+/// loading or failed the line stays hidden rather than showing a fake zero.
+class _TotalSalesSection extends ConsumerWidget {
   const _TotalSalesSection({
     required this.summary,
     required this.period,
@@ -203,8 +212,20 @@ class _TotalSalesSection extends StatelessWidget {
   final bool wide;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final AsyncValue<List<Customer>> customers = ref.watch(customersProvider);
+    final AsyncValue<List<SupplierBalance>> suppliers = ref.watch(
+      supplierBalancesProvider,
+    );
+    final int? receivables = customers.hasValue
+        ? ref.watch(outstandingReceivablesProvider)
+        : null;
+    final int? payables = suppliers.hasValue
+        ? ref.watch(payablesTotalProvider)
+        : null;
+    final bool showUdhaar = receivables != null && receivables > 0;
+    final bool showPayables = payables != null && payables > 0;
     final String periodName = switch (period) {
       ReportPeriod.today => 'today',
       ReportPeriod.week => 'this week',
@@ -319,7 +340,104 @@ class _TotalSalesSection extends StatelessWidget {
             ),
           ),
         ),
+        if (showUdhaar || showPayables) ...<Widget>[
+          const SizedBox(height: Space.md),
+          Wrap(
+            alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.md,
+            runSpacing: 0,
+            children: <Widget>[
+              if (showUdhaar)
+                Wrap(
+                  alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.xs,
+                  runSpacing: 0,
+                  children: <Widget>[
+                    Text(
+                      '${formatPaise(receivables)} outstanding now',
+                      style: theme.tiny,
+                    ),
+                    Text('·', style: theme.tiny),
+                    _QuietFinanceLink(
+                      label: 'View udhaar',
+                      semanticsLabel:
+                          'View udhaar, ${formatPaise(receivables)} outstanding now',
+                      onTap: () => context.go(
+                        AppPath.financeTab('udhaar'),
+                        extra: AppPath.dashboard,
+                      ),
+                    ),
+                  ],
+                ),
+              if (showPayables)
+                Wrap(
+                  alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.xs,
+                  runSpacing: 0,
+                  children: <Widget>[
+                    Text(
+                      'You owe suppliers ${formatPaise(payables)}',
+                      style: theme.tiny,
+                    ),
+                    Text('·', style: theme.tiny),
+                    _QuietFinanceLink(
+                      label: 'View',
+                      semanticsLabel:
+                          'View supplier bills, ${formatPaise(payables)} owed',
+                      onTap: () => context.go(
+                        AppPath.financeTab('payables'),
+                        extra: AppPath.dashboard,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// A quiet blue text link with a full 48 px target and visible focus ring.
+class _QuietFinanceLink extends StatelessWidget {
+  const _QuietFinanceLink({
+    required this.label,
+    required this.semanticsLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semanticsLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShadThemeData theme = ShadTheme.of(context);
+    return AppPressable(
+      onTap: onTap,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      builder: (BuildContext context, PressableState state) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: theme.bodyStrong.copyWith(
+                color: theme.link,
+                decoration: state.hovered
+                    ? TextDecoration.underline
+                    : TextDecoration.none,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

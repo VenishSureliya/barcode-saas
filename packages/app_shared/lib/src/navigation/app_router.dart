@@ -11,6 +11,9 @@ import '../screens/bill_screen.dart';
 import '../screens/bills_screen.dart';
 import '../screens/cart_screen.dart';
 import '../screens/dashboard_screen.dart';
+import '../screens/finance/customer_khata_page.dart';
+import '../screens/finance/expense_form_page.dart';
+import '../screens/finance/finance_screen.dart';
 import '../screens/import_screen.dart';
 import '../screens/inventory_screen.dart';
 import '../screens/labels_screen.dart';
@@ -73,6 +76,12 @@ GoRouter buildAppRouter({
       // Old bookmarks follow the pages that replaced them.
       if (path == '/sales' || path == '/sales/cart') return AppPath.cart;
       if (path == '/team' || path == '/outlets') return AppPath.manage;
+      // Employees record their own expenses; customer khatas and supplier
+      // bills are an owner's view, so a pasted link lands on My expenses.
+      if (path.startsWith('${AppPath.finance}/udhaar/') &&
+          member.role != BusinessRole.owner) {
+        return AppPath.finance;
+      }
       final NavSection? section = AppPath.sectionOf(path);
       if (section != null && !allowed.contains(section)) {
         return AppPath.dashboard;
@@ -111,9 +120,7 @@ GoRouter buildAppRouter({
               state,
               BillScreen(
                 saleId: state.pathParameters['saleId']!,
-                backLabel: state.extra == AppPath.cart
-                    ? 'Cart'
-                    : 'Sales history',
+                backLabel: _billBackLabel(state.extra),
               ),
             ),
           ),
@@ -199,6 +206,33 @@ GoRouter buildAppRouter({
                 _tabPage(state, const ReportsScreen()),
           ),
           GoRoute(
+            path: AppPath.finance,
+            pageBuilder: (BuildContext context, GoRouterState state) => _page(
+              state,
+              FinanceScreen(
+                initialTab: state.uri.queryParameters['tab'],
+                opener: state.extra is String ? state.extra as String : null,
+              ),
+            ),
+            routes: <RouteBase>[
+              GoRoute(
+                path: 'expenses/new',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(state, const ExpenseFormPage()),
+              ),
+              GoRoute(
+                path: 'udhaar/:customerId',
+                pageBuilder: (BuildContext context, GoRouterState state) =>
+                    _page(
+                      state,
+                      CustomerKhataPage(
+                        customerId: state.pathParameters['customerId']!,
+                      ),
+                    ),
+              ),
+            ],
+          ),
+          GoRoute(
             path: AppPath.manage,
             pageBuilder: (BuildContext context, GoRouterState state) =>
                 _tabPage(state, ManageScreen(role: member.role)),
@@ -214,6 +248,25 @@ GoRouter buildAppRouter({
 
 String _toDashboard(BuildContext context, GoRouterState state) =>
     AppPath.dashboard;
+
+/// The name of the page a bill's Back control returns to.
+///
+/// A bill can be opened from the cart, the dashboard, reports, finance or the
+/// sales history. The opener passes its address as `extra`; this turns that
+/// address into the word printed on Back, falling back to Sales history after
+/// a refresh or a shared link.
+String _billBackLabel(Object? extra) {
+  if (extra is! String) return 'Sales history';
+  final int query = extra.indexOf('?');
+  final String path = query < 0 ? extra : extra.substring(0, query);
+  if (path == AppPath.cart) return 'Cart';
+  if (path == AppPath.dashboard) return 'Dashboard';
+  if (path == AppPath.reports) return 'Reports';
+  if (path == AppPath.finance || path.startsWith('${AppPath.finance}/')) {
+    return 'Finance';
+  }
+  return 'Sales history';
+}
 
 /// A tab: the body hands over through the paper, exactly as it did when the
 /// frame swapped the page itself.
