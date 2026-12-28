@@ -238,10 +238,87 @@ void main() {
 
     test('PurchaseStatus parses and labels the purchase states', () {
       expect(PurchaseStatus.parse('pending'), PurchaseStatus.pending);
+      expect(PurchaseStatus.parse('unpaid'), PurchaseStatus.pending);
       expect(PurchaseStatus.parse('partial'), PurchaseStatus.partiallyPaid);
+      expect(PurchaseStatus.parse('partly_paid'), PurchaseStatus.partiallyPaid);
+      expect(PurchaseStatus.parse('partlypaid'), PurchaseStatus.partiallyPaid);
       expect(PurchaseStatus.parse('paid'), PurchaseStatus.paid);
       expect(PurchaseStatus.parse('voided'), PurchaseStatus.voided);
+      expect(PurchaseStatus.parse('something_new'), PurchaseStatus.pending);
       expect(PurchaseStatus.partiallyPaid.label, 'Partially paid');
+    });
+
+    test('isOverdue compares calendar days, so due today is not overdue', () {
+      final PurchaseBalance purchase = PurchaseBalance(
+        id: 'pur-due',
+        businessId: 'b1',
+        supplierId: 'sup1',
+        supplierName: 'Meridian Wholesale',
+        purchasedAt: DateTime(2026, 11, 25),
+        dueDate: DateTime(2026, 12, 10),
+        totalPaise: 400000,
+        paidPaise: 150000,
+        balancePaise: 250000,
+        status: 'partly_paid',
+      );
+      expect(purchase.isOverdue(DateTime(2026, 12, 10, 0, 1)), isFalse);
+      expect(purchase.isOverdue(DateTime(2026, 12, 10, 23, 59)), isFalse);
+      expect(purchase.isOverdue(DateTime(2026, 12, 11, 0, 1)), isTrue);
+    });
+
+    test('payment method labels never expose raw lower-case tokens', () {
+      expect(paymentMethodLabel('cash'), 'Cash');
+      expect(paymentMethodLabel('upi'), 'UPI');
+      expect(paymentMethodLabel('card'), 'Card');
+      expect(paymentMethodLabel('bank'), 'Bank');
+      expect(paymentMethodLabel('other'), 'Other');
+      expect(paymentMethodLabel('credit'), 'Udhaar');
+      expect(paymentMethodLabel('Cash'), 'Cash');
+      expect(paymentMethodLabel(null), 'Cash');
+    });
+
+    test('customer bills sort newest first in the repository order', () {
+      CustomerBill bill(String id, DateTime at) => CustomerBill(
+        saleId: id,
+        billNo: id,
+        soldAt: at,
+        outletName: 'Main Road',
+        totalPaise: 1000,
+        paidPaise: 0,
+        outstandingPaise: 1000,
+      );
+      final List<CustomerBill> sorted = sortCustomerBillsNewestFirst(
+        <CustomerBill>[
+          bill('old', DateTime(2026, 12, 1)),
+          bill('new', DateTime(2026, 12, 3)),
+          bill('mid', DateTime(2026, 12, 2)),
+        ],
+      );
+      expect(sorted.map((CustomerBill b) => b.saleId), <String>[
+        'new',
+        'mid',
+        'old',
+      ]);
+    });
+
+    test('a credit bill with a payment is marked as having one', () {
+      Bill bill({
+        String? method = 'credit',
+        int total = 100000,
+        int outstanding = 40000,
+      }) => Bill(
+        id: 'sale-1',
+        outletName: 'Main Road',
+        soldAt: DateTime(2026, 12, 1),
+        totalPaise: total,
+        paymentMethod: method,
+        outstandingPaise: outstanding,
+        lines: const <BillLine>[],
+      );
+      expect(bill().hasRecordedPayment, isTrue);
+      expect(bill(outstanding: 100000).hasRecordedPayment, isFalse);
+      expect(bill(method: 'cash').hasRecordedPayment, isFalse);
+      expect(bill(method: null).hasRecordedPayment, isFalse);
     });
 
     test('PurchaseBalance reads status, balance and overdue', () {
@@ -337,28 +414,26 @@ void main() {
   });
 
   group('finance permissions', () {
-    test(
-      'employees take customer payments and record expenses, owners decide',
-      () {
-        expect(
-          can(BusinessRole.employee, BusinessAction.manageCustomers),
-          isTrue,
-        );
-        expect(
-          can(BusinessRole.employee, BusinessAction.recordExpense),
-          isTrue,
-        );
-        expect(
-          can(BusinessRole.employee, BusinessAction.manageSuppliers),
-          isFalse,
-        );
-        expect(
-          can(BusinessRole.employee, BusinessAction.decideExpenses),
-          isFalse,
-        );
-        expect(can(BusinessRole.owner, BusinessAction.manageSuppliers), isTrue);
-        expect(can(BusinessRole.owner, BusinessAction.decideExpenses), isTrue);
-      },
-    );
+    test('employees take customer payments, add suppliers, record purchases and expenses; owners decide', () {
+      expect(
+        can(BusinessRole.employee, BusinessAction.manageCustomers),
+        isTrue,
+      );
+      expect(can(BusinessRole.employee, BusinessAction.createSupplier), isTrue);
+      expect(can(BusinessRole.employee, BusinessAction.recordPurchase), isTrue);
+      expect(can(BusinessRole.employee, BusinessAction.recordExpense), isTrue);
+      expect(
+        can(BusinessRole.employee, BusinessAction.manageSuppliers),
+        isFalse,
+      );
+      expect(
+        can(BusinessRole.employee, BusinessAction.decideExpenses),
+        isFalse,
+      );
+      expect(can(BusinessRole.owner, BusinessAction.createSupplier), isTrue);
+      expect(can(BusinessRole.owner, BusinessAction.recordPurchase), isTrue);
+      expect(can(BusinessRole.owner, BusinessAction.manageSuppliers), isTrue);
+      expect(can(BusinessRole.owner, BusinessAction.decideExpenses), isTrue);
+    });
   });
 }

@@ -53,19 +53,15 @@ class StatTile extends StatelessWidget {
           children: <Widget>[
             Text(label, style: labelStyle, maxLines: 2),
             const SizedBox(height: Space.sm),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: theme.metric.copyWith(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -1.1,
-                  height: 1,
-                  color: alert ? theme.dangerText : null,
-                ),
+            Text(
+              value,
+              softWrap: true,
+              style: theme.metric.copyWith(
+                fontSize: 30,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -1.1,
+                height: 1,
+                color: alert ? theme.dangerText : null,
               ),
             ),
             if (memo case final String text) ...<Widget>[

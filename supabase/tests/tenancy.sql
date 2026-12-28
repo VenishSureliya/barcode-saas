@@ -1316,10 +1316,26 @@ begin
   if n <> 0 then raise exception 'an employee read the customer ledger directly'; end if;
   if not exists (
     select 1 from public.customer_payments
-     where business_id = biz and customer_id = c1 and amount_paise = 5000 and kind = 'payment'
+     where business_id = biz and customer_id = c1 and amount_paise = 5000
+       and kind = 'payment' and method = 'cash'
   ) then
-    raise exception 'deposit payment was not recorded';
+    raise exception 'deposit payment was not recorded with its default method';
   end if;
+  refused := false;
+  begin
+    perform public.record_sale(
+      biz, outlet,
+      jsonb_build_array(jsonb_build_object('product_id', gadget, 'qty', 1)),
+      'credit', c1, null, 1000, '10000000-0000-0000-0000-000000000011'::uuid,
+      'cheque'
+    );
+  exception when raise_exception then
+    if sqlerrm not like '%cash, UPI, card, bank or other%' then
+      raise exception 'invalid deposit method message was unclear: %', sqlerrm;
+    end if;
+    refused := true;
+  end;
+  if not refused then raise exception 'an invalid deposit method was accepted'; end if;
   if public.record_sale(
     biz, outlet,
     jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 2)),
@@ -1524,16 +1540,22 @@ begin
   end;
   if not refused then raise exception 'a sale was cancelled twice'; end if;
 
-  -- With a customer payment recorded, only an owner can cancel.
+  -- With a customer payment recorded, a bill cannot be cancelled until the
+  -- payment is refunded or adjusted; an unpaid credit bill still cancels.
   s4 := public.record_sale(
     biz, outlet,
     jsonb_build_array(jsonb_build_object('product_id', widget, 'qty', 1)),
-    'credit', cust, null, 1000, '10000000-0000-0000-0000-000000000004'::uuid
+    'credit', cust, null, 1000, '10000000-0000-0000-0000-000000000004'::uuid,
+    'upi'
   );
   refused := false;
   begin
     perform public.cancel_sale(s4);
-  exception when raise_exception then refused := true;
+  exception when raise_exception then
+    if sqlerrm <> 'This bill has a payment recorded. Refund or adjust the payment before cancelling.' then
+      raise exception 'partial bill cancel message was unclear: %', sqlerrm;
+    end if;
+    refused := true;
   end;
   if not refused then raise exception 'a seller cancelled a sale with customer payments'; end if;
   if not exists (select 1 from public.sales where id = s4 and cancelled_at is null) then
@@ -1553,6 +1575,7 @@ declare
   s2 uuid;
   s4 uuid;
   n integer;
+  refused boolean := false;
 begin
   select id into s1 from public.sales
    where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000001';
@@ -1560,6 +1583,14 @@ begin
    where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000002';
   select id into s4 from public.sales
    where business_id = biz and client_request_id = '10000000-0000-0000-0000-000000000004';
+
+  if not exists (
+    select 1 from public.customer_payments
+     where business_id = biz and customer_id = cust and amount_paise = 1000
+       and method = 'upi'
+  ) then
+    raise exception 'deposit method was not stored';
+  end if;
 
   if not exists (
     select 1 from public.sale_balances
@@ -1585,24 +1616,33 @@ begin
     raise exception 's2 should have two payment ledger rows';
   end if;
 
-  perform public.cancel_sale(s4);
+  -- Even an owner cannot cancel a credit bill that already took a payment.
+  refused := false;
+  begin
+    perform public.cancel_sale(s4);
+  exception when raise_exception then
+    if sqlerrm <> 'This bill has a payment recorded. Refund or adjust the payment before cancelling.' then
+      raise exception 'paid bill cancel message was unclear: %', sqlerrm;
+    end if;
+    refused := true;
+  end;
+  if not refused then raise exception 'an owner cancelled a paid credit sale'; end if;
   if not exists (
-    select 1 from public.sales where id = s4 and cancelled_at is not null and cancelled_by = auth.uid()
+    select 1 from public.sales where id = s4 and cancelled_at is null
   ) then
-    raise exception 'owner could not cancel a paid credit sale';
+    raise exception 'the refused owner cancellation changed the sale';
   end if;
   if not exists (
     select 1 from public.sale_balances
-     where sale_id = s4 and payment_status = 'cancelled'
-       and outstanding_paise = 0 and paid_paise = 1000
+     where sale_id = s4 and payment_status = 'partially_paid'
+       and outstanding_paise = 8000 and paid_paise = 1000
   ) then
-    raise exception 'cancelled paid sale balance is wrong';
+    raise exception 'refused cancellation changed the paid sale balance';
   end if;
   select count(*) into n from public.customer_ledger
-   where sale_id = s4 and kind = 'reversal' and amount_paise = -9000
-     and reverses_entry_id is not null;
-  if n <> 1 then raise exception 'owner cancellation wrote % reversals', n; end if;
-  if (select outstanding_paise from public.customer_balances where customer_id = cust) <> 2000 then
+   where sale_id = s4 and kind = 'reversal';
+  if n <> 0 then raise exception 'refused cancellation wrote % reversals', n; end if;
+  if (select outstanding_paise from public.customer_balances where customer_id = cust) <> 10000 then
     raise exception 'cancelled paid bill distorted customer balance (got %)',
       (select outstanding_paise from public.customer_balances where customer_id = cust);
   end if;
@@ -1612,21 +1652,22 @@ begin
   ) then
     raise exception 'customer_bills is wrong for the remaining bill';
   end if;
-  if exists (select 1 from public.customer_bills(cust) where sale_id = s4) then
-    raise exception 'a cancelled sale appeared in customer_bills';
-  end if;
   if not exists (
-    select 1 from public.audit_events
-     where business_id = biz and action = 'sale.cancelled' and subject = s4::text
-       and detail ->> 'customer_id' = cust::text
-       and (detail ->> 'paid_paise')::bigint = 1000
+    select 1 from public.customer_bills(cust)
+     where sale_id = s4 and outstanding_paise = 8000 and payment_status = 'partially_paid'
   ) then
-    raise exception 'cancellation audit is missing customer/paid amount';
+    raise exception 'customer_bills is wrong for the paid bill after refusal';
   end if;
   if not exists (select 1 from public.audit_events where business_id = biz and action = 'payment.received')
      or not exists (select 1 from public.audit_events where business_id = biz and action = 'sale.credit')
      or not exists (select 1 from public.audit_events where business_id = biz and action = 'customer.created') then
     raise exception 'customer/payment audit rows missing';
+  end if;
+  if exists (
+    select 1 from public.audit_events
+     where business_id = biz and action = 'sale.cancelled' and subject = s4::text
+  ) then
+    raise exception 'refused cancellation wrote an audit row';
   end if;
   update public.businesses set timezone = 'Asia/Kolkata' where id = biz;
   get diagnostics n = row_count;
@@ -1909,6 +1950,79 @@ begin
   update public.suppliers set address = 'New Road' where id = sup;
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'owner could not update a supplier'; end if;
+end $$;
+reset role;
+
+-- Purchase quantity rounding and void_purchase stock availability.
+set role authenticated;
+set "request.jwt.claim.sub" = '00000000-0000-0000-0000-0000000000f1';
+do $$
+declare
+  biz uuid := (select v::uuid from public._fixture where k = 'fin_business');
+  outlet uuid := (select v::uuid from public._fixture where k = 'fin_outlet');
+  sup uuid;
+  prod uuid;
+  pur_round uuid;
+  refused boolean := false;
+begin
+  select id into sup from public.suppliers
+   where business_id = biz and name = 'Acme Traders';
+  insert into public.products (business_id, sku, name, category, cost_paise, price_paise)
+  values (biz, 'FIN-R', 'Finance Round Item', 'Tools', 1000, 2000)
+  returning id into prod;
+
+  pur_round := public.record_purchase(
+    p_business => biz,
+    p_supplier => sup,
+    p_lines => jsonb_build_array(
+      jsonb_build_object(
+        'product_id', prod, 'outlet_id', outlet,
+        'qty', 1.2345, 'unit_cost_paise', 1000
+      )
+    ),
+    p_invoice_no => 'ROUND-1',
+    p_client_request_id => '40000000-0000-0000-0000-000000000010'::uuid
+  );
+  if not exists (
+    select 1 from public.purchase_items
+     where purchase_id = pur_round and qty = 1.235 and line_total_paise = 1235
+  ) then
+    raise exception 'purchase qty was not rounded before the line total';
+  end if;
+  if not exists (
+    select 1 from public.purchase_balances
+     where purchase_id = pur_round and total_paise = 1235
+       and balance_paise = 1235 and status = 'unpaid'
+  ) then
+    raise exception 'rounded purchase total is wrong';
+  end if;
+
+  -- Sell some of the received goods: voiding the purchase would now take the
+  -- shelf negative, so it must be refused with a clear message.
+  perform public.record_sale(
+    biz, outlet,
+    jsonb_build_array(jsonb_build_object('product_id', prod, 'qty', 1)),
+    'cash'
+  );
+  refused := false;
+  begin
+    perform public.void_purchase(pur_round, 'test');
+  exception when raise_exception then
+    if sqlerrm not like '%stock is adjusted%' then
+      raise exception 'void stock refusal message was unclear: %', sqlerrm;
+    end if;
+    refused := true;
+  end;
+  if not refused then raise exception 'a purchase whose stock was sold was voided'; end if;
+  if not exists (select 1 from public.purchases where id = pur_round and voided_at is null) then
+    raise exception 'refused void changed the purchase';
+  end if;
+  if (select coalesce(sum(qty), 0) from public.stock_movements
+       where product_id = prod and outlet_id = outlet) <> 0.235 then
+    raise exception 'refused void changed stock to %',
+      (select coalesce(sum(qty), 0) from public.stock_movements
+        where product_id = prod and outlet_id = outlet);
+  end if;
 end $$;
 reset role;
 

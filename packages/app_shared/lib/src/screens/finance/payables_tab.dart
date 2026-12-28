@@ -54,24 +54,26 @@ class _PayablesTabState extends ConsumerState<PayablesTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (owner)
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: <Widget>[
-              ShadButton.outline(
-                height: AppTheme.controlHeight,
-                leading: const Icon(LucideIcons.plus, size: 15),
-                onPressed: _addSupplier,
-                child: const ButtonLabel('Add supplier'),
-              ),
-            ],
-          )
-        else
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: <Widget>[
+            ShadButton.outline(
+              height: AppTheme.controlHeight,
+              leading: const Icon(LucideIcons.plus, size: 15),
+              onPressed: _addSupplier,
+              child: const ButtonLabel('Add supplier'),
+            ),
+          ],
+        ),
+        if (!owner) ...<Widget>[
+          const SizedBox(height: Space.sm),
           Text(
-            'Only an owner can record supplier payments.',
+            'You can add suppliers and record purchases. Only an owner can '
+            'settle supplier bills or void payments and purchases.',
             style: theme.body,
           ),
+        ],
         const SizedBox(height: Space.lg),
         AsyncContent<List<SupplierBalance>>(
           value: suppliers,
@@ -321,6 +323,7 @@ class _PurchaseRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: summary,
+      excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: Space.md),
         child: Column(
@@ -410,6 +413,7 @@ class _SupplierPaymentDialogState
   bool _busy = false;
   String? _amountError;
   String? _error;
+  String? _clientRequestId;
 
   @override
   void dispose() {
@@ -451,6 +455,7 @@ class _SupplierPaymentDialogState
     final int paid = paise!;
     final String reference = _reference.text.trim();
     final String note = _note.text.trim();
+    final String requestId = _clientRequestId ??= newClientRequestId();
     try {
       final TenancyRepository repo = ref.read(tenancyRepositoryProvider);
       await repo.recordSupplierPayment(
@@ -459,6 +464,7 @@ class _SupplierPaymentDialogState
         method: _method,
         reference: reference.isEmpty ? null : reference,
         note: note.isEmpty ? null : note,
+        clientRequestId: requestId,
       );
       refreshBusiness(ref);
       if (!mounted) return;
@@ -466,9 +472,12 @@ class _SupplierPaymentDialogState
       showAppToast(
         context,
         title: 'Payment recorded',
-        description:
-            '${formatPaise(paid)} paid to ${widget.purchase.supplierName}. '
-            'Balance ${formatPaise(balance < 0 ? 0 : balance)}.',
+        description: balance > 0
+            ? 'You paid ${widget.purchase.supplierName} ${formatPaise(paid)}. '
+                  'You still owe ${widget.purchase.supplierName} '
+                  '${formatPaise(balance)}.'
+            : 'You paid ${widget.purchase.supplierName} ${formatPaise(paid)}. '
+                  'Bill fully paid.',
         tone: AppToastTone.success,
       );
       Navigator.of(context).pop();
@@ -521,6 +530,7 @@ class _SupplierPaymentDialogState
             ],
             textInputAction: TextInputAction.next,
             onChanged: (_) {
+              _clientRequestId = null;
               if (_amountError != null || _error != null) {
                 setState(() {
                   _amountError = null;
@@ -551,6 +561,7 @@ class _SupplierPaymentDialogState
                     onChoose: (String value) {
                       if (_busy) return;
                       setState(() {
+                        _clientRequestId = null;
                         _method = value;
                         _error = null;
                       });
@@ -567,6 +578,7 @@ class _SupplierPaymentDialogState
             placeholder: 'e.g. UTR or cheque number',
             enabled: !_busy,
             textInputAction: TextInputAction.next,
+            onChanged: (_) => _clientRequestId = null,
           ),
           const SizedBox(height: Space.md),
           AppTextField(
@@ -576,6 +588,7 @@ class _SupplierPaymentDialogState
             enabled: !_busy,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
+            onChanged: (_) => _clientRequestId = null,
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: Space.md),

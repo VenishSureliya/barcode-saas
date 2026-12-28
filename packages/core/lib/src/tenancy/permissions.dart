@@ -49,7 +49,15 @@ enum BusinessAction {
   /// Add a customer and take payment against their bills.
   manageCustomers,
 
-  /// Create and pay suppliers and record purchases.
+  /// Add a supplier at the counter while recording a purchase.
+  createSupplier,
+
+  /// Receive stock from a supplier and record its bill, including what was
+  /// paid at delivery.
+  recordPurchase,
+
+  /// Edit or archive a supplier, record a payment on an existing credit bill,
+  /// and void supplier payments or purchases.
   manageSuppliers,
 
   /// Record a shop expense for an owner to decide.
@@ -72,6 +80,8 @@ bool can(BusinessRole role, BusinessAction action) => switch (role) {
     BusinessAction.viewReports ||
     BusinessAction.proposeCatalogueChange ||
     BusinessAction.manageCustomers ||
+    BusinessAction.createSupplier ||
+    BusinessAction.recordPurchase ||
     BusinessAction.recordExpense => true,
     BusinessAction.editCatalogueDirectly ||
     BusinessAction.transferStock ||

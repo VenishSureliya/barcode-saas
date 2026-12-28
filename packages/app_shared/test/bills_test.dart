@@ -284,7 +284,50 @@ void main() {
       expect(find.text('Due'), findsOneWidget);
       expect(find.text('₹1,500'), findsWidgets);
       expect(find.text('Method'), findsOneWidget);
-      expect(find.text('credit'), findsOneWidget);
+      expect(find.text('Udhaar'), findsOneWidget);
+      expect(find.text('credit'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a credit bill with a payment hides Cancel sale and explains why',
+    (WidgetTester tester) async {
+      _sized(tester, const Size(1100, 1400));
+      final DemoStore store = DemoStore(
+        clock: () => DateTime(2026, 12, 28, 10),
+      );
+      final String customerId = await store.createCustomer(
+        businessId: demoBusinessId,
+        name: 'Ramesh Kumar',
+      );
+      final String saleId = await store.recordSale(
+        businessId: demoBusinessId,
+        outletId: demoOutletId,
+        lines: const <SaleLineDraft>[
+          SaleLineDraft(productId: 'p2', qty: 1, unitPricePaise: 150000),
+        ],
+        paymentMethod: 'credit',
+        customerId: customerId,
+        amountPaidPaise: 50000,
+      );
+
+      await tester.pumpWidget(
+        _app(
+          BillScreen(saleId: saleId),
+          repository: store,
+          store: store,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancel sale'), findsNothing);
+      expect(
+        find.text(
+          'This bill has a payment recorded. Refund or adjust the payment '
+          'before cancelling.',
+        ),
+        findsOneWidget,
+      );
     },
   );
 

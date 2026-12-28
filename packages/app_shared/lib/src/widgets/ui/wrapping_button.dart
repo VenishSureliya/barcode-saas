@@ -36,10 +36,9 @@ class WrappingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
-    // A zero height lets ShadButton take its child's height instead of
-    // clipping a two- or three-line label into the fixed single-line box.
-    final double height = largeText ? 0 : AppTheme.controlHeight;
+    // A zero height lets ShadButton grow with a wrapped two- or three-line
+    // label at any text size; the ConstrainedBox below keeps the 48 px minimum
+    // target when the label fits on one line.
     final Widget child = Flexible(
       fit: FlexFit.loose,
       child: Text(label, textAlign: TextAlign.center, softWrap: true),
@@ -47,7 +46,7 @@ class WrappingButton extends StatelessWidget {
     final VoidCallback? action = enabled ? onPressed : null;
     final Widget button = switch (variant) {
       AppButtonVariant.primary => ShadButton(
-        height: height,
+        height: 0,
         enabled: enabled,
         onPressed: action,
         padding: padding,
@@ -55,7 +54,7 @@ class WrappingButton extends StatelessWidget {
         child: child,
       ),
       AppButtonVariant.outline => ShadButton.outline(
-        height: height,
+        height: 0,
         enabled: enabled,
         onPressed: action,
         padding: padding,
@@ -63,7 +62,7 @@ class WrappingButton extends StatelessWidget {
         child: child,
       ),
       AppButtonVariant.ghost => ShadButton.ghost(
-        height: height,
+        height: 0,
         enabled: enabled,
         onPressed: action,
         padding: padding,

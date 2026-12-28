@@ -82,7 +82,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
           enabled: bill != null && !_printing && !_cancelling,
           onPressed: bill == null ? null : () => _printReceipt(bill),
         ),
-        if (bill != null && !bill.cancelled)
+        if (bill != null && !bill.cancelled && !bill.hasRecordedPayment)
           PageAction(
             label: _cancelling ? 'Cancelling…' : 'Cancel sale',
             icon: LucideIcons.ban,
@@ -224,7 +224,7 @@ class _BillBody extends ConsumerWidget {
     final String? rawMethod = bill.paymentMethod?.trim();
     final String? method = rawMethod == null || rawMethod.isEmpty
         ? null
-        : rawMethod;
+        : paymentMethodLabel(rawMethod);
     final int due = status == BillPaymentStatus.cancelled
         ? 0
         : bill.outstandingPaise > 0
@@ -353,6 +353,17 @@ class _BillBody extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),
                   child: Text('No payment method recorded.', style: theme.tiny),
+                ),
+              if (bill.hasRecordedPayment &&
+                  status != BillPaymentStatus.cancelled)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.sm),
+                  child: Text(
+                    'This bill has a payment recorded. Refund or adjust the '
+                    'payment before cancelling.',
+                    style: theme.tiny,
+                    softWrap: true,
+                  ),
                 ),
             ],
           ),

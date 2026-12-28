@@ -49,6 +49,11 @@ class _CustomerPickerState extends ConsumerState<CustomerPicker> {
     super.dispose();
   }
 
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
+
   Future<void> _addCustomer() async {
     if (!widget.enabled) return;
     final QuickAddedCustomer? added = await showQuickAddCustomerDialog(
@@ -145,6 +150,7 @@ class _CustomerPickerState extends ConsumerState<CustomerPicker> {
             query: _query,
             enabled: widget.enabled,
             onSelected: widget.onChanged,
+            onClearSearch: _clearSearch,
           ),
           _ => SizedBox(
             height: 48,
@@ -198,18 +204,25 @@ class _CustomerResults extends StatelessWidget {
     required this.query,
     required this.enabled,
     required this.onSelected,
+    required this.onClearSearch,
   });
 
   final List<Customer> customers;
   final String query;
   final bool enabled;
   final ValueChanged<Customer?> onSelected;
+  final VoidCallback onClearSearch;
+
+  static const int _initialLimit = 8;
 
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
     final String needle = query.trim().toLowerCase();
     final String needleDigits = needle.replaceAll(RegExp(r'[^0-9]'), '');
+    final bool hasActive = customers.any(
+      (Customer customer) => customer.active,
+    );
     final List<Customer> matches = <Customer>[
       for (final Customer customer in customers)
         if (customer.active &&
@@ -223,31 +236,62 @@ class _CustomerResults extends StatelessWidget {
           customer,
     ];
     if (matches.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.sm),
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            customers.where((Customer customer) => customer.active).isEmpty
-                ? 'No customers yet. Add the first one.'
-                : 'No customers match “${query.trim()}”.',
-            style: theme.muted,
+      final bool filtered = query.trim().isNotEmpty;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                hasActive
+                    ? 'No customers match “${query.trim()}”.'
+                    : 'No customers yet. Add the first one.',
+                style: theme.muted,
+              ),
+            ),
           ),
-        ),
+          if (filtered)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: WrappingButton(
+                label: 'Clear search',
+                variant: AppButtonVariant.outline,
+                enabled: enabled,
+                onPressed: onClearSearch,
+              ),
+            ),
+        ],
       );
     }
+
+    final bool showAll = needle.isNotEmpty || matches.length <= _initialLimit;
+    final List<Customer> shown = showAll
+        ? matches
+        : matches.take(_initialLimit).toList();
+    final int hidden = matches.length - shown.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (int i = 0; i < matches.length; i++) ...<Widget>[
+        for (int i = 0; i < shown.length; i++) ...<Widget>[
           if (i > 0) const ShadSeparator.horizontal(margin: EdgeInsets.zero),
           _CustomerRow(
-            customer: matches[i],
+            customer: shown[i],
             enabled: enabled,
-            onTap: () => onSelected(matches[i]),
+            onTap: () => onSelected(shown[i]),
           ),
         ],
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Text(
+              'Showing $_initialLimit of ${matches.length} customers. Type a '
+              'name or phone number to find someone else.',
+              style: theme.tiny,
+            ),
+          ),
       ],
     );
   }
@@ -272,7 +316,9 @@ class _CustomerRow extends StatelessWidget {
     final String phone = customer.phone?.trim().isNotEmpty == true
         ? customer.phone!.trim()
         : 'No phone added';
-    final String due = '${formatPaise(customer.outstandingPaise)} due';
+    final String due = customer.hasOutstanding
+        ? '${formatPaise(customer.outstandingPaise)} due'
+        : 'Clear';
     final Widget info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -341,7 +387,9 @@ class _SelectedCustomer extends StatelessWidget {
     final String phone = customer.phone?.trim().isNotEmpty == true
         ? customer.phone!.trim()
         : 'No phone added';
-    final String due = '${formatPaise(customer.outstandingPaise)} due';
+    final String due = customer.hasOutstanding
+        ? '${formatPaise(customer.outstandingPaise)} due'
+        : 'Clear';
     final Widget details = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

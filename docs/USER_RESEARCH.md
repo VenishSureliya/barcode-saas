@@ -228,9 +228,12 @@ Status reflects the current worktree (this track) vs open work.
 ### P2 — valuable later, evidence-gated
 
 13. **Udhar (credit ledger)** with plain `Owes you` / `You owe`, respectful
-    reminders, no loan ads. *Status: Box 2 upcoming; later.*
+    reminders, no loan ads. *Status: baseline shipped in this track (Finance
+    udhaar, khatas, customer payments, credit deposits); reminders remain open.*
 14. **Supplier purchases, reorder levels (item/series/shop), variants/size
-    matrix, stocktake mode, exports.** *Status: later backlog.*
+    matrix, stocktake mode, exports.** *Status: supplier purchases and
+    payables baseline shipped; reorder levels, variants, stocktake and exports
+    remain later.*
 15. **Counter/tablet mode and human-help onboarding** (WhatsApp/phone setup).
     *Status: later.*
 
@@ -405,7 +408,9 @@ Track these explicitly so this research guide does not imply they shipped:
    product aliases/SKU matching, outlet quick-switch in search (P1, Next).
 7. **Terminology migration** — roll out the shop-word table across screens
    with tests after usability validation (P1).
-8. **Udhar / credit ledger** — Box 2, plain `Owes you`/`You owe`, respectful
-   reminders, no loan/ads (P2, Later).
+8. **Udhar / credit ledger** — baseline shipped in this track (Finance
+   udhaar, customer khatas, deposits, bill payments); respectful reminders and
+   deeper credit reporting remain open.
 9. **Supplier purchases, reorder levels, variants/size matrix, stocktake,
-   exports/backups, counter/tablet mode** (P2, Later).
+   exports/backups, counter/tablet mode** — supplier purchases/payables
+   baseline shipped; the rest remains later.

@@ -401,6 +401,9 @@ begin
     if v_product_id is null or v_outlet_id is null or v_qty is null or v_cost is null then
       raise exception 'Every purchase line needs a product, an outlet, a quantity and a unit cost.';
     end if;
+    -- purchase_items stores qty as numeric(12, 3); round here so the line
+    -- total checked on insert matches the rounded quantity that is stored.
+    v_qty := round(v_qty, 3);
     if v_qty <= 0 then
       raise exception 'Every purchase line needs a positive quantity.';
     end if;
@@ -471,7 +474,7 @@ begin
   loop
     v_product_id := (v_line ->> 'product_id')::uuid;
     v_outlet_id := (v_line ->> 'outlet_id')::uuid;
-    v_qty := (v_line ->> 'qty')::numeric;
+    v_qty := round((v_line ->> 'qty')::numeric, 3);
     v_cost := (v_line ->> 'unit_cost_paise')::bigint;
     v_line_total := round(v_qty * v_cost)::bigint;
 
@@ -702,6 +705,8 @@ as $$
 declare
   v_purchase public.purchases;
   v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_line record;
+  v_available numeric;
 begin
   if auth.uid() is null then
     raise exception 'Sign in first.';
@@ -727,6 +732,35 @@ begin
   ) then
     raise exception 'Void the live payments on this purchase before voiding it.';
   end if;
+
+  -- Reversing a purchase must not take a shelf negative: if any of the goods
+  -- were already sold, damaged or transferred, the owner has to adjust stock
+  -- first instead of silently inventing a shortage.
+  for v_line in
+    select pi.product_id,
+           pi.outlet_id,
+           sum(pi.qty) as qty,
+           max(p.name) as product_name,
+           max(o.name) as outlet_name
+      from public.purchase_items pi
+      join public.products p on p.id = pi.product_id
+      join public.outlets o on o.id = pi.outlet_id
+     where pi.purchase_id = p_purchase
+     group by pi.product_id, pi.outlet_id
+  loop
+    select coalesce(sum(m.qty), 0)
+      into v_available
+      from public.stock_movements m
+     where m.product_id = v_line.product_id
+       and m.outlet_id = v_line.outlet_id;
+    if v_available < v_line.qty then
+      raise exception
+        '% has only % % at %, so this purchase cannot be voided until its stock is adjusted.',
+        v_line.product_name, v_available,
+        coalesce((select p.unit from public.products p where p.id = v_line.product_id), 'pc'),
+        v_line.outlet_name;
+    end if;
+  end loop;
 
   insert into public.stock_movements (
     business_id, outlet_id, product_id, kind, qty, unit_cost_paise, note, created_by

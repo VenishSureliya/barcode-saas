@@ -315,6 +315,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
   String? _amountError;
   String? _outletError;
   String? _error;
+  String? _clientRequestId;
 
   @override
   void dispose() {
@@ -371,6 +372,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
 
     final int paid = paise!;
     final String note = _note.text.trim();
+    final String requestId = _clientRequestId ??= newClientRequestId();
     try {
       final TenancyRepository repo = ref.read(tenancyRepositoryProvider);
       await repo.recordCustomerPayment(
@@ -380,6 +382,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
         method: _method,
         outletId: outletId!,
         note: note.isEmpty ? null : note,
+        clientRequestId: requestId,
       );
       refreshBusiness(ref);
       if (!mounted) return;
@@ -387,9 +390,12 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
       showAppToast(
         context,
         title: 'Payment recorded',
-        description:
-            '${formatPaise(paid)} from ${widget.customer.name}. '
-            'Balance ${formatPaise(balance < 0 ? 0 : balance)}.',
+        description: balance > 0
+            ? '${widget.customer.name} paid ${formatPaise(paid)}. '
+                  '${widget.customer.name} still owes you '
+                  '${formatPaise(balance)}.'
+            : '${widget.customer.name} paid ${formatPaise(paid)}. '
+                  'Bill fully paid.',
         tone: AppToastTone.success,
       );
       Navigator.of(context).pop();
@@ -454,6 +460,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
             onChanged: (_) {
+              _clientRequestId = null;
               if (_amountError != null || _error != null) {
                 setState(() {
                   _amountError = null;
@@ -484,6 +491,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
                     onChoose: (String value) {
                       if (_busy) return;
                       setState(() {
+                        _clientRequestId = null;
                         _method = value;
                         _error = null;
                       });
@@ -549,6 +557,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
                   }
                 }
                 setState(() {
+                  _clientRequestId = null;
                   _outletId = id;
                   _outletError = null;
                   _error = null;
@@ -563,6 +572,7 @@ class _CollectPaymentDialogState extends ConsumerState<_CollectPaymentDialog> {
             enabled: !_busy,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
+            onChanged: (_) => _clientRequestId = null,
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: Space.md),

@@ -39,6 +39,7 @@ class ReportsScreen extends ConsumerWidget {
       movementSummaryProvider,
     );
     final int deadDays = ref.watch(deadStockWindowProvider);
+    final bool owner = ref.watch(roleProvider) == BusinessRole.owner;
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -74,12 +75,13 @@ class ReportsScreen extends ConsumerWidget {
               onPressed: () =>
                   context.go(AppPath.restock, extra: AppPath.reports),
             ),
-            PageAction(
-              label: 'Finance',
-              icon: LucideIcons.wallet,
-              onPressed: () =>
-                  context.go(AppPath.finance, extra: AppPath.reports),
-            ),
+            if (owner)
+              PageAction(
+                label: 'Finance',
+                icon: LucideIcons.wallet,
+                onPressed: () =>
+                    context.go(AppPath.finance, extra: AppPath.reports),
+              ),
           ],
           filters: <Widget>[
             ChoiceChips<ReportPeriod>(
@@ -109,8 +111,11 @@ class ReportsScreen extends ConsumerWidget {
               },
             ),
             const SizedBox(height: Space.lg),
-            const _MoneyOwedPanel(),
-            const SizedBox(height: Space.xxl),
+            if (owner) ...<Widget>[
+              const _MoneyOwedPanel(),
+              const SizedBox(height: Space.xxl),
+            ] else
+              const SizedBox(height: Space.lg),
             _StockPanel(
               value: ref.watch(stockValueProvider),
               categories: ref.watch(categoryValueProvider),
@@ -301,18 +306,14 @@ class _OwedBlock extends StatelessWidget {
               children: <Widget>[
                 Text(label, style: theme.eyebrow),
                 const SizedBox(height: Space.xs),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    amount,
-                    maxLines: 1,
-                    style: theme.metric.copyWith(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.9,
-                      height: 1,
-                    ),
+                Text(
+                  amount,
+                  softWrap: true,
+                  style: theme.metric.copyWith(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.9,
+                    height: 1,
                   ),
                 ),
                 const SizedBox(height: Space.xs),
@@ -600,14 +601,10 @@ class _OutletScorecard extends StatelessWidget {
                 const SizedBox(height: Space.md),
                 Text('Revenue', style: theme.eyebrow),
                 const SizedBox(height: Space.xs),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    formatPaise(revenue),
-                    maxLines: 1,
-                    style: theme.metric.copyWith(fontSize: 28),
-                  ),
+                Text(
+                  formatPaise(revenue),
+                  softWrap: true,
+                  style: theme.metric.copyWith(fontSize: 28),
                 ),
                 if (compareShares) ...<Widget>[
                   const SizedBox(height: Space.sm),
@@ -749,7 +746,7 @@ class _TopItemsPanel extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${formatQty(outlet.topItems[i].qty)} sold Â· '
+                                '${formatQty(outlet.topItems[i].qty)} sold · '
                                 '${formatPaise(outlet.topItems[i].revenuePaise)}',
                                 style: theme.tiny.copyWith(
                                   fontFeatures: const <FontFeature>[
@@ -873,7 +870,7 @@ class _CategoryRow extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          '${formatQty(row.qty)} units Â· ${formatPaise(row.costPaise)} at cost',
+          '${formatQty(row.qty)} units · ${formatPaise(row.costPaise)} at cost',
           style: theme.tiny.copyWith(
             fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
           ),
@@ -1031,7 +1028,7 @@ class _DeadStockRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${formatQty(item.qty)} ${item.product.unit} on hand Â· '
+                    '${formatQty(item.qty)} ${item.product.unit} on hand · '
                     '$sold',
                     style: theme.tiny.copyWith(
                       fontFeatures: const <FontFeature>[

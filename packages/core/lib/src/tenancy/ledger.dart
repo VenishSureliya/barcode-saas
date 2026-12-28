@@ -19,6 +19,8 @@ String movementLabel(String kind) => switch (kind) {
   'sale' => 'Sold',
   'transfer_in' => 'Received from another outlet',
   'transfer_out' => 'Sent to another outlet',
+  'purchase_void' => 'Purchase voided',
+  'purchase_return' => 'Returned to supplier',
   _ => 'Moved',
 };
 

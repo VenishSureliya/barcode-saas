@@ -31,6 +31,8 @@ class _GatedStore extends DemoStore {
   Completer<void>? expenseGate;
   int customerPaymentCalls = 0;
   int expenseCalls = 0;
+  String? lastCustomerPaymentRequestId;
+  String? lastExpenseRequestId;
 
   @override
   Future<String> recordCustomerPayment({
@@ -44,6 +46,7 @@ class _GatedStore extends DemoStore {
     String? clientRequestId,
   }) async {
     customerPaymentCalls++;
+    lastCustomerPaymentRequestId = clientRequestId;
     final Completer<void> gate = Completer<void>();
     customerPaymentGate = gate;
     await gate.future;
@@ -72,9 +75,103 @@ class _GatedStore extends DemoStore {
     String? clientRequestId,
   }) async {
     expenseCalls++;
+    lastExpenseRequestId = clientRequestId;
     final Completer<void> gate = Completer<void>();
     expenseGate = gate;
     await gate.future;
+    return super.createExpense(
+      businessId: businessId,
+      amountPaise: amountPaise,
+      category: category,
+      paidFrom: paidFrom,
+      outletId: outletId,
+      payee: payee,
+      note: note,
+      incurredOn: incurredOn,
+      clientRequestId: clientRequestId,
+    );
+  }
+}
+
+class _RetryStore extends DemoStore {
+  final List<String?> paymentRequestIds = <String?>[];
+  final List<String?> supplierPaymentRequestIds = <String?>[];
+  final List<String?> expenseRequestIds = <String?>[];
+  bool failNextPayment = true;
+  bool failNextSupplierPayment = true;
+  bool failNextExpense = true;
+
+  @override
+  Future<String> recordCustomerPayment({
+    required String businessId,
+    required String customerId,
+    required int amountPaise,
+    required String method,
+    required String outletId,
+    String? saleId,
+    String? note,
+    String? clientRequestId,
+  }) async {
+    paymentRequestIds.add(clientRequestId);
+    if (failNextPayment) {
+      failNextPayment = false;
+      throw const TenancyFailure('The connection dropped. Try again.');
+    }
+    return super.recordCustomerPayment(
+      businessId: businessId,
+      customerId: customerId,
+      amountPaise: amountPaise,
+      method: method,
+      outletId: outletId,
+      saleId: saleId,
+      note: note,
+      clientRequestId: clientRequestId,
+    );
+  }
+
+  @override
+  Future<String> recordSupplierPayment({
+    required String purchaseId,
+    required int amountPaise,
+    required String method,
+    DateTime? paidAt,
+    String? reference,
+    String? note,
+    String? clientRequestId,
+  }) async {
+    supplierPaymentRequestIds.add(clientRequestId);
+    if (failNextSupplierPayment) {
+      failNextSupplierPayment = false;
+      throw const TenancyFailure('The connection dropped. Try again.');
+    }
+    return super.recordSupplierPayment(
+      purchaseId: purchaseId,
+      amountPaise: amountPaise,
+      method: method,
+      paidAt: paidAt,
+      reference: reference,
+      note: note,
+      clientRequestId: clientRequestId,
+    );
+  }
+
+  @override
+  Future<String> createExpense({
+    required String businessId,
+    required int amountPaise,
+    required String category,
+    required String paidFrom,
+    String? outletId,
+    String? payee,
+    String? note,
+    DateTime? incurredOn,
+    String? clientRequestId,
+  }) async {
+    expenseRequestIds.add(clientRequestId);
+    if (failNextExpense) {
+      failNextExpense = false;
+      throw const TenancyFailure('The connection dropped. Try again.');
+    }
     return super.createExpense(
       businessId: businessId,
       amountPaise: amountPaise,
@@ -387,7 +484,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nothing due — all khatas are clear'), findsOneWidget);
+    expect(
+      find.text('No customers yet — sell on udhaar to add a khata'),
+      findsOneWidget,
+    );
 
     await _tap(tester, find.text('To pay'));
     await tester.pumpAndSettle();
@@ -396,6 +496,29 @@ void main() {
       find.text('Supplier bills you add from stock purchases appear here.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('udhaar says all clear when customers exist and nothing is due', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1400));
+    await tester.pumpWidget(
+      _finance(
+        at: AppPath.financeTab('udhaar'),
+        customers: const <Customer>[
+          Customer(
+            id: 'c-clear',
+            businessId: demoBusinessId,
+            name: 'Clear Customer',
+            active: true,
+          ),
+        ],
+        suppliers: const <SupplierBalance>[],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing due — all khatas are clear'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
   });
 
   testWidgets('udhaar lists customers, searches, opens a khata and collects', (
@@ -422,7 +545,7 @@ void main() {
 
     await _enter(tester, 'Search customers', 'nothing-like-this');
     await tester.pump();
-    expect(find.text('No customers match'), findsOneWidget);
+    expect(find.text('No dues in this search'), findsOneWidget);
     await tester.tap(find.text('Clear search'));
     await tester.pumpAndSettle();
     expect(find.text('Rohan Mehta'), findsOneWidget);
@@ -478,7 +601,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Payment recorded'), findsOneWidget);
-    expect(find.text('₹500 from Rohan Mehta. Balance ₹250.'), findsOneWidget);
+    expect(
+      find.text('Rohan Mehta paid ₹500. Rohan Mehta still owes you ₹250.'),
+      findsOneWidget,
+    );
     expect(find.text('₹250 due'), findsOneWidget);
     expect(find.text('₹250'), findsWidgets);
     expect(find.text('₹2,500'), findsOneWidget);
@@ -495,7 +621,10 @@ void main() {
     await tester.tap(find.widgetWithText(ShadButton, 'Record payment'));
     await tester.pumpAndSettle();
     expect(find.text('All clear'), findsOneWidget);
-    expect(find.text('₹250 from Rohan Mehta. Balance ₹0.'), findsOneWidget);
+    expect(
+      find.text('Rohan Mehta paid ₹250. Bill fully paid.'),
+      findsOneWidget,
+    );
     expect(
       store.customerList
           .singleWhere((Customer c) => c.id == 'c-0001')
@@ -526,11 +655,12 @@ void main() {
     expect(find.text('Recording payment…'), findsOneWidget);
     expect(store.customerPaymentCalls, 1);
     expect(store.customerPaymentGate, isNotNull);
+    expect(store.lastCustomerPaymentRequestId, isNotNull);
 
     store.customerPaymentGate!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Payment recorded'), findsOneWidget);
-    expect(find.textContaining('Balance ₹0.'), findsOneWidget);
+    expect(find.textContaining('Bill fully paid.'), findsOneWidget);
   });
 
   testWidgets('payables expand bills and record a supplier payment for owner', (
@@ -592,7 +722,10 @@ void main() {
 
     expect(find.text('Payment recorded'), findsOneWidget);
     expect(
-      find.text('₹1,000 paid to Meridian Wholesale. Balance ₹1,500.'),
+      find.text(
+        'You paid Meridian Wholesale ₹1,000. '
+        'You still owe Meridian Wholesale ₹1,500.',
+      ),
       findsOneWidget,
     );
     expect(find.text('You owe Meridian Wholesale ₹1,500'), findsOneWidget);
@@ -637,10 +770,10 @@ void main() {
     );
   });
 
-  testWidgets('payables stay read-only for an employee', (
+  testWidgets('employees can add suppliers but not settle bills', (
     WidgetTester tester,
   ) async {
-    _size(tester, const Size(1400, 1400));
+    _size(tester, const Size(1400, 1600));
     final DemoStore store = DemoStore();
     await tester.pumpWidget(
       signedInApp(
@@ -651,17 +784,126 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Add supplier'), findsOneWidget);
     expect(
-      find.text('Only an owner can record supplier payments.'),
+      find.text(
+        'You can add suppliers and record purchases. Only an owner can '
+        'settle supplier bills or void payments and purchases.',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Add supplier'), findsNothing);
+    expect(
+      find.text('Only an owner can record supplier payments.'),
+      findsNothing,
+    );
 
     await _tap(tester, find.text('Meridian Wholesale'));
     await tester.pumpAndSettle();
     expect(find.text('MW-2041'), findsOneWidget);
     expect(find.text('Record payment'), findsNothing);
+
+    // Adding a supplier is allowed at the counter.
+    await _tap(tester, find.text('Add supplier'));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'Supplier name', 'Counter Supplier');
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.widgetWithText(ShadButton, 'Add supplier'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Counter Supplier'), findsOneWidget);
   });
+
+  testWidgets('payables purchase rows announce once and use clear directions', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1800));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(
+      _finance(at: AppPath.financeTab('payables'), store: store),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Meridian Wholesale'));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel(RegExp(r'^Bill MW-2041, ')), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'customer payment and expense retries reuse the same request id',
+    (WidgetTester tester) async {
+      _size(tester, const Size(1400, 1600));
+      final _RetryStore store = _RetryStore();
+      await tester.pumpWidget(
+        _finance(at: AppPath.customerKhata('c-0001'), store: store),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Collect payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ShadButton, 'Record payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('The connection dropped. Try again.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ShadButton, 'Record payment'));
+      await tester.pumpAndSettle();
+      expect(store.paymentRequestIds, hasLength(2));
+      expect(store.paymentRequestIds.first, isNotNull);
+      expect(store.paymentRequestIds.last, store.paymentRequestIds.first);
+      expect(find.text('Payment recorded'), findsOneWidget);
+
+      await tester.pumpWidget(_finance(at: AppPath.newExpense, store: store));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'Amount', '50');
+      await _tap(tester, find.text('Refreshments'));
+      await _tap(tester, find.text('Main Road'));
+      await _tap(tester, find.text('Save expense'));
+      await tester.pumpAndSettle();
+      expect(find.text('The connection dropped. Try again.'), findsOneWidget);
+      await _tap(tester, find.text('Save expense'));
+      await tester.pumpAndSettle();
+      expect(store.expenseRequestIds, hasLength(2));
+      expect(store.expenseRequestIds.first, isNotNull);
+      expect(store.expenseRequestIds.last, store.expenseRequestIds.first);
+      expect(find.text('Expense saved'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'supplier payment retry reuses the same request id and clears wording',
+    (WidgetTester tester) async {
+      _size(tester, const Size(1400, 1800));
+      final _RetryStore store = _RetryStore()..failNextSupplierPayment = true;
+      await tester.pumpWidget(
+        _finance(at: AppPath.financeTab('payables'), store: store),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Meridian Wholesale'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Record payment'));
+      await tester.pumpAndSettle();
+      final Finder payButton = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.widgetWithText(ShadButton, 'Record payment'),
+      );
+      await _enter(tester, 'Amount', '1000');
+      await tester.tap(payButton);
+      await tester.pumpAndSettle();
+      expect(find.text('The connection dropped. Try again.'), findsOneWidget);
+      await tester.tap(payButton);
+      await tester.pumpAndSettle();
+      expect(store.supplierPaymentRequestIds, hasLength(2));
+      expect(store.supplierPaymentRequestIds.first, isNotNull);
+      expect(
+        store.supplierPaymentRequestIds.last,
+        store.supplierPaymentRequestIds.first,
+      );
+      expect(find.text('Payment recorded'), findsOneWidget);
+    },
+  );
 
   testWidgets('owner approves, voids and searches expenses', (
     WidgetTester tester,

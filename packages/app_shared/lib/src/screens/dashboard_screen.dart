@@ -214,18 +214,19 @@ class _TotalSalesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ShadThemeData theme = ShadTheme.of(context);
+    final bool owner = ref.watch(roleProvider) == BusinessRole.owner;
     final AsyncValue<List<Customer>> customers = ref.watch(customersProvider);
     final AsyncValue<List<SupplierBalance>> suppliers = ref.watch(
       supplierBalancesProvider,
     );
-    final int? receivables = customers.hasValue
+    final int? receivables = owner && customers.hasValue
         ? ref.watch(outstandingReceivablesProvider)
         : null;
-    final int? payables = suppliers.hasValue
+    final int? payables = owner && suppliers.hasValue
         ? ref.watch(payablesTotalProvider)
         : null;
-    final bool showUdhaar = receivables != null && receivables > 0;
-    final bool showPayables = payables != null && payables > 0;
+    final bool showUdhaar = owner && receivables != null && receivables > 0;
+    final bool showPayables = owner && payables != null && payables > 0;
     final String periodName = switch (period) {
       ReportPeriod.today => 'today',
       ReportPeriod.week => 'this week',

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
@@ -18,9 +17,11 @@ import '../widgets/dashboard/product_search.dart';
 import '../widgets/sales/checkout_payment_section.dart';
 import '../widgets/sales/customer_picker.dart';
 import '../widgets/sales/sale_quantity_stepper.dart';
+import '../widgets/ui/app_dialog.dart';
 import '../widgets/ui/app_row_button.dart';
 import '../widgets/ui/app_toast.dart';
 import '../widgets/ui/async_content.dart';
+import '../widgets/ui/button_label.dart';
 import '../widgets/ui/choice_chips.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/sale_confetti.dart';
@@ -97,20 +98,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     _scans?.cancel();
     _received.dispose();
     super.dispose();
-  }
-
-  /// A fresh id for one checkout attempt, so a retried tap after a lost
-  /// response returns the same sale instead of ringing it twice.
-  String _newRequestId() {
-    final int time = DateTime.now().microsecondsSinceEpoch;
-    final int random = math.Random().nextInt(1 << 32);
-    String hex(int value, int width) =>
-        value.toRadixString(16).padLeft(width, '0').substring(0, width);
-    return '${hex(time & 0xffffffff, 8)}-'
-        '${hex((time >> 32) & 0xffff, 4)}-'
-        '4${hex((random >> 20) & 0xfff, 3)}-'
-        'a${hex((random >> 8) & 0xfff, 3)}-'
-        '${hex(random & 0xffffffff, 8)}${hex((time >> 16) & 0xffff, 4)}';
   }
 
   void _setCheckout(VoidCallback update) {
@@ -285,7 +272,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       deposit = received.paise;
     }
 
-    final String requestId = _clientRequestId ??= _newRequestId();
+    final String requestId = _clientRequestId ??= newClientRequestId();
 
     setState(() => _busy = true);
     final String saleId;
@@ -313,6 +300,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             customerName: mode == CheckoutMode.udhaar ? customer!.name : null,
             amountPaidPaise: mode == CheckoutMode.udhaar ? deposit : null,
             clientRequestId: requestId,
+            depositMethod: mode == CheckoutMode.udhaar
+                ? _receivedMethod.value
+                : null,
           );
     } on Object catch (error) {
       if (mounted) {
@@ -357,6 +347,36 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     context.go(AppPath.bill(saleId), extra: AppPath.cart);
   }
 
+  Future<void> _confirmClear(int count) async {
+    if (_busy || count == 0) return;
+    final bool confirmed =
+        await showAppDialog<bool>(
+          context: context,
+          builder: (BuildContext context) => AppDialog(
+            title: Semantics(
+              header: true,
+              child: Text(count == 1 ? 'Clear 1 item?' : 'Clear $count items?'),
+            ),
+            description: const Text('This removes every item from the basket.'),
+            actions: <Widget>[
+              ShadButton.outline(
+                height: 48,
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const ButtonLabel('Keep sale'),
+              ),
+              ShadButton.destructive(
+                height: 48,
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const ButtonLabel('Clear sale'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+    ref.read(saleBasketProvider.notifier).clear();
+  }
+
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<Outlet>> outlets = ref.watch(outletsProvider);
@@ -388,10 +408,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         received.paise > 0 &&
         received.paise < totalPaise;
     final String recordLabel = _mode == CheckoutMode.udhaar
-        ? partialDeposit
-              ? 'Record sale · '
-                    '${formatPaise(totalPaise - received.paise)} udhaar'
-              : 'Record udhaar'
+        ? 'Record sale · '
+              '${formatPaise(totalPaise - (partialDeposit ? received.paise : 0))} '
+              'udhaar'
         : 'Record sale';
 
     return PageScaffold(
@@ -501,8 +520,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     shelfKnown: shelfKnown,
                     payment: payment,
                     recordLabel: recordLabel,
-                    onClear: () =>
-                        ref.read(saleBasketProvider.notifier).clear(),
+                    onClear: () => _confirmClear(basketLines.length),
                     onRemove: (SaleBasketLine line) => ref
                         .read(saleBasketProvider.notifier)
                         .remove(line.product.id),

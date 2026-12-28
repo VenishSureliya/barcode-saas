@@ -542,6 +542,37 @@ void main() {
     expect(find.text('Meridian Wholesale'), findsOneWidget);
   });
 
+  testWidgets('employees see no dead-end udhaar or supplier links', (
+    WidgetTester tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      signedInApp(
+        _app(),
+        dashboard: demoEmployeeDashboard,
+        session: const Session(
+          account: demoAccount,
+          fullName: 'Asha Patel',
+          memberships: <Membership>[
+            Membership(
+              businessId: demoBusinessId,
+              businessName: 'Sureliya Traders',
+              role: BusinessRole.employee,
+            ),
+          ],
+        ),
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('View udhaar'), findsNothing);
+    expect(find.text('View'), findsNothing);
+    expect(find.textContaining('outstanding now'), findsNothing);
+    expect(find.textContaining('You owe suppliers'), findsNothing);
+  });
+
   testWidgets('dashboard hides finance lines while loading or failed', (
     WidgetTester tester,
   ) async {

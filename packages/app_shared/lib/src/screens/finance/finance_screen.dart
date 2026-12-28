@@ -481,18 +481,14 @@ class _OwedFigure extends StatelessWidget {
               children: <Widget>[
                 Text(label, style: theme.eyebrow),
                 const SizedBox(height: Space.sm),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    amount,
-                    maxLines: 1,
-                    style: theme.metric.copyWith(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -1.1,
-                      height: 1,
-                    ),
+                Text(
+                  amount,
+                  softWrap: true,
+                  style: theme.metric.copyWith(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -1.1,
+                    height: 1,
                   ),
                 ),
                 const SizedBox(height: Space.sm),

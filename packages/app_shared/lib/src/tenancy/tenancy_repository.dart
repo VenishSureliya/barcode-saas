@@ -991,6 +991,7 @@ class TenancyRepository {
     String? customerName,
     int? amountPaidPaise,
     String? clientRequestId,
+    String? depositMethod,
   }) => _guard(() async {
     final Object? raw = await _client.rpc<dynamic>(
       'record_sale',
@@ -1003,6 +1004,7 @@ class TenancyRepository {
         'p_customer_name': customerName,
         'p_amount_paid_paise': amountPaidPaise,
         'p_client_request_id': clientRequestId,
+        'p_deposit_method': depositMethod,
       },
     );
     return raw as String;
@@ -1023,7 +1025,8 @@ class TenancyRepository {
     final List<Map<String, dynamic>> rows = await _client
         .from('customer_balances')
         .select(
-          'customer_id, business_id, name, phone, active, outstanding_paise',
+          'customer_id, business_id, name, phone, active, outstanding_paise, '
+          'open_bill_count, oldest_due_at',
         )
         .eq('business_id', businessId)
         .order('name');
@@ -1054,7 +1057,7 @@ class TenancyRepository {
           'customer_bills',
           params: <String, Object?>{'p_customer': customerId},
         );
-        return _rows(raw).map(_customerBill).toList();
+        return sortCustomerBillsNewestFirst(_rows(raw).map(_customerBill));
       });
 
   Future<String> recordCustomerPayment({
@@ -1221,7 +1224,11 @@ class TenancyRepository {
 
   // --- expenses --------------------------------------------------------------
 
-  /// The business's expenses, newest first, capped at 200 rows.
+  /// The business's expenses, newest first.
+  ///
+  /// Deliberately uncapped: Finance Overview totals approved expenses for a
+  /// period from this list, so a row limit would silently undercount the
+  /// period's net profit.
   Future<List<Expense>> expenses(String businessId) => _guard(() async {
     final List<Map<String, dynamic>> rows = await _client
         .from('expenses')
@@ -1231,8 +1238,7 @@ class TenancyRepository {
           'decision_note, voided_at, void_reason, incurred_on, payer_user_id',
         )
         .eq('business_id', businessId)
-        .order('incurred_on', ascending: false)
-        .limit(200);
+        .order('incurred_on', ascending: false);
     final List<Expense> list = rows.map(_expense).toList();
     list.sort((Expense a, Expense b) {
       final int byDate = b.incurredOn.compareTo(a.incurredOn);

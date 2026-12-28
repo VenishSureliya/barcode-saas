@@ -161,6 +161,12 @@ class Bill {
 
   bool get cancelled => cancelledAt != null;
 
+  /// Whether a customer has already paid part or all of a credit bill. A
+  /// credit sale cancelled after money changed hands would lose track of that
+  /// payment, so the till refuses to cancel it.
+  bool get hasRecordedPayment =>
+      (paymentMethod ?? '').trim().toLowerCase() == 'credit' && paidPaise > 0;
+
   String get reference => billReference(id, billNo);
 
   /// What has been paid against the bill. Cancelled sales have no balance.

@@ -233,6 +233,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
   bool _busy = false;
   bool _dirty = false;
   String? _error;
+  String? _clientRequestId;
 
   /// Bought stock is the one movement that can carry a supplier bill.
   bool get _isPurchase =>
@@ -268,6 +269,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
   }
 
   void _markDirty() {
+    _clientRequestId = null;
     if (_dirty) return;
     if (mounted) {
       setState(() => _dirty = true);
@@ -299,6 +301,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     final List<_Reason> reasons = _Reason.of(intent);
     setState(() {
       _dirty = true;
+      _clientRequestId = null;
       _intent = intent;
       // A transfer has no reason, so the last one is kept rather than cleared:
       // going back to Add should not silently pick "Damaged or lost".
@@ -323,6 +326,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     if (picked == null || !mounted) return;
     setState(() {
       _dirty = true;
+      _clientRequestId = null;
       _supplier = picked;
       _error = null;
       _unitCostError = null;
@@ -335,6 +339,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
     if (_busy) return;
     setState(() {
       _dirty = true;
+      _clientRequestId = null;
       _supplier = null;
       _error = null;
       _unitCostError = null;
@@ -525,6 +530,9 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
 
     final String? businessId = ref.read(businessIdProvider);
     if (businessId == null) return;
+    final String? requestId = withSupplier
+        ? (_clientRequestId ??= newClientRequestId())
+        : null;
 
     setState(() {
       _busy = true;
@@ -572,6 +580,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
           paidNowPaise: paidNowPaise,
           paymentMethod: paymentMethod,
           note: note.isEmpty ? null : note,
+          clientRequestId: requestId,
         );
         final int total = (qty * unitCostPaise).round();
         final int credit = total - paidNowPaise;
@@ -596,6 +605,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
       refreshBusiness(ref);
       if (!mounted) return;
       _dirty = false;
+      _clientRequestId = null;
       showAppToast(
         context,
         title: title,
@@ -772,6 +782,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                     label: _intent == StockIntent.transfer ? 'From' : 'At',
                     onSelected: (String id) => setState(() {
                       _dirty = true;
+                      _clientRequestId = null;
                       _outletId = id;
                       if (_toOutletId == id) _toOutletId = null;
                       _error = null;
@@ -796,6 +807,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                           : null,
                       onSelected: (String id) => setState(() {
                         _dirty = true;
+                        _clientRequestId = null;
                         _toOutletId = id;
                       }),
                     ),
@@ -824,6 +836,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                             ? (_Reason _) {}
                             : (_Reason reason) => setState(() {
                                 _dirty = true;
+                                _clientRequestId = null;
                                 _reason = reason;
                                 _error = null;
                                 _unitCostError = null;
@@ -869,15 +882,18 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
                       onPressed: _busy ? null : _cancel,
                       child: const ButtonLabel('Cancel'),
                     ),
-                    ShadButton(
-                      key: const Key('stock-save'),
-                      height: 48,
-                      enabled: !_busy && outlets.isNotEmpty,
-                      onPressed: _busy || outlets.isEmpty ? null : _submit,
-                      child: _BusyButtonLabel(
-                        busy: _busy,
-                        label: _submitLabel(outlets),
-                        color: theme.colorScheme.primaryForeground,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: ShadButton(
+                        key: const Key('stock-save'),
+                        height: 0,
+                        enabled: !_busy && outlets.isNotEmpty,
+                        onPressed: _busy || outlets.isEmpty ? null : _submit,
+                        child: _BusyButtonLabel(
+                          busy: _busy,
+                          label: _submitLabel(outlets),
+                          color: theme.colorScheme.primaryForeground,
+                        ),
                       ),
                     ),
                   ],
@@ -1035,6 +1051,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
               ? (_BillPayment _) {}
               : (_BillPayment value) => setState(() {
                   _dirty = true;
+                  _clientRequestId = null;
                   _payment = value;
                   _paidNowError = null;
                   _error = null;
@@ -1057,6 +1074,7 @@ class _StockMovementFormState extends ConsumerState<StockMovementForm> {
               ? (_PaymentMethod _) {}
               : (_PaymentMethod value) => setState(() {
                   _dirty = true;
+                  _clientRequestId = null;
                   _method = value;
                   _error = null;
                 }),
@@ -1316,19 +1334,17 @@ class _BusyButtonLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Flexible(
       fit: FlexFit.loose,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (busy) ...<Widget>[
-              BusyDots(size: 4, color: color),
-              const SizedBox(width: Space.sm),
-            ],
-            Text(label, maxLines: 1, softWrap: false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (busy) ...<Widget>[
+            BusyDots(size: 4, color: color),
+            const SizedBox(width: Space.sm),
           ],
-        ),
+          Flexible(
+            child: Text(label, textAlign: TextAlign.center, softWrap: true),
+          ),
+        ],
       ),
     );
   }

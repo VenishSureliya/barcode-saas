@@ -577,7 +577,8 @@ create function public.record_sale(
   p_customer_id uuid default null,
   p_customer_name text default null,
   p_amount_paid_paise bigint default null,
-  p_client_request_id uuid default null
+  p_client_request_id uuid default null,
+  p_deposit_method text default null
 )
 returns uuid
 language plpgsql
@@ -603,6 +604,7 @@ declare
   v_customer_name text;
   v_customer_name_input text;
   v_deposit bigint := 0;
+  v_deposit_method text;
   v_payment_id uuid;
   v_payment_request uuid;
 begin
@@ -635,6 +637,13 @@ begin
   end if;
   if v_method = 'credit' and p_customer_id is null then
     raise exception 'Choose a customer for a credit sale.';
+  end if;
+  v_deposit_method := lower(btrim(coalesce(p_deposit_method, '')));
+  if length(v_deposit_method) = 0 then
+    v_deposit_method := 'cash';
+  end if;
+  if v_deposit_method not in ('cash', 'upi', 'card', 'bank', 'other') then
+    raise exception 'Choose cash, UPI, card, bank or other.';
   end if;
 
   select o.name into outlet_name
@@ -740,14 +749,12 @@ begin
     );
 
     if v_deposit > 0 then
-      -- The deposit's tendering method is not part of this call; record it as
-      -- 'other' rather than claiming it was cash.
       v_payment_request := coalesce(p_client_request_id, gen_random_uuid());
       insert into public.customer_payments (
         business_id, customer_id, outlet_id, amount_paise, method, kind,
         note, client_request_id, created_by
       ) values (
-        p_business, v_customer_id, p_outlet, v_deposit, 'other', 'payment',
+        p_business, v_customer_id, p_outlet, v_deposit, v_deposit_method, 'payment',
         'Deposit on credit sale', v_payment_request, auth.uid()
       )
       returning id into v_payment_id;
@@ -794,6 +801,7 @@ as $$
 declare
   sale_row public.sales;
   charge_row public.customer_ledger;
+  v_has_charge boolean := false;
   v_has_payment boolean := false;
   v_paid bigint := 0;
 begin
@@ -834,10 +842,18 @@ begin
 
   select exists (
     select 1 from public.customer_ledger cl
+     where cl.sale_id = p_sale and cl.kind = 'charge'
+  ) into v_has_charge;
+  select exists (
+    select 1 from public.customer_ledger cl
      where cl.sale_id = p_sale and cl.kind = 'payment'
   ) into v_has_payment;
-  if v_has_payment and not public.is_owner(sale_row.business_id) then
-    raise exception 'Only an owner can cancel a sale with customer payments.';
+  -- A payment recorded against a credit bill is a separate fact (a deposit or
+  -- a collection) that cancelling would strand. Refuse for everyone, owners
+  -- included, until the money is refunded or adjusted; unpaid credit bills
+  -- still cancel normally.
+  if v_has_charge and v_has_payment then
+    raise exception 'This bill has a payment recorded. Refund or adjust the payment before cancelling.';
   end if;
 
   insert into public.stock_movements (
@@ -1090,8 +1106,8 @@ grant execute on function public.create_customer(uuid, text, text) to authentica
 revoke execute on function public.record_customer_payment(uuid, uuid, bigint, text, uuid, uuid, text, uuid) from public, anon;
 grant execute on function public.record_customer_payment(uuid, uuid, bigint, text, uuid, uuid, text, uuid) to authenticated;
 
-revoke execute on function public.record_sale(uuid, uuid, jsonb, text, uuid, text, bigint, uuid) from public, anon;
-grant execute on function public.record_sale(uuid, uuid, jsonb, text, uuid, text, bigint, uuid) to authenticated;
+revoke execute on function public.record_sale(uuid, uuid, jsonb, text, uuid, text, bigint, uuid, text) from public, anon;
+grant execute on function public.record_sale(uuid, uuid, jsonb, text, uuid, text, bigint, uuid, text) to authenticated;
 
 revoke execute on function public.cancel_sale(uuid) from public, anon;
 grant execute on function public.cancel_sale(uuid) to authenticated;
