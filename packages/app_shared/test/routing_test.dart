@@ -433,7 +433,163 @@ void main() {
     expect(AppPath.titleOf(AppPath.salesHistory), 'Sales history');
     expect(AppPath.titleOf(AppPath.newProduct), 'Add a product');
 
+    // Finance is a page under Reports, with its own nested pages.
+    expect(AppPath.titleOf(AppPath.finance), 'Finance');
+    expect(AppPath.titleOf(AppPath.financeTab('udhaar')), 'Finance');
+    expect(AppPath.titleOf(AppPath.newExpense), 'Add expense');
+    expect(AppPath.titleOf(AppPath.customerKhata('c1')), 'Khata');
+
     // An address nobody planned for still says something true.
     expect(AppPath.titleOf('/no-such-page'), 'GStock');
+  });
+
+  test('Finance and its pages stay under Reports', () {
+    expect(AppPath.sectionOf(AppPath.finance), NavSection.reports);
+    expect(AppPath.sectionOf(AppPath.financeTab('udhaar')), NavSection.reports);
+    expect(AppPath.sectionOf(AppPath.newExpense), NavSection.reports);
+    expect(AppPath.sectionOf(AppPath.customerKhata('c1')), NavSection.reports);
+
+    expect(AppPath.parentOf(AppPath.finance), AppPath.reports);
+    expect(
+      AppPath.parentOf(AppPath.newExpense),
+      AppPath.financeTab('expenses'),
+    );
+    expect(
+      AppPath.parentOf(AppPath.customerKhata('c1')),
+      AppPath.financeTab('udhaar'),
+    );
+    expect(
+      AppPath.backTarget(AppPath.newExpense, AppPath.financeTab('expenses')),
+      AppPath.financeTab('expenses'),
+    );
+  });
+
+  testWidgets('Reports opens Finance and Back returns to Reports', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.reports);
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ShadButton, 'Finance'));
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.finance,
+    );
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Total sales'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ShadButton, 'Reports'));
+    await tester.pumpAndSettle();
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.reports,
+    );
+  });
+
+  testWidgets(
+    'a finance deep link selects its section and back goes to the list',
+    (WidgetTester tester) async {
+      _wide(tester);
+      final ({GoRouter router, Widget app}) udhaar = _shell(
+        at: AppPath.financeTab('udhaar'),
+      );
+      await tester.pumpWidget(udhaar.app);
+      await tester.pumpAndSettle();
+      expect(
+        udhaar.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.finance,
+      );
+      expect(find.text('Nothing due — all khatas are clear'), findsOneWidget);
+
+      final ({GoRouter router, Widget app}) form = _shell(
+        at: AppPath.newExpense,
+      );
+      await tester.pumpWidget(form.app);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Bought stock to sell? Use Add stock instead.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(ShadButton, 'Expenses'));
+      await tester.pumpAndSettle();
+      expect(
+        form.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.finance,
+      );
+      expect(
+        form
+            .router
+            .routerDelegate
+            .currentConfiguration
+            .uri
+            .queryParameters['tab'],
+        'expenses',
+      );
+      expect(find.text('Add expense'), findsOneWidget);
+    },
+  );
+
+  testWidgets('an employee finance deep link lands on My expenses only', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell(
+      at: AppPath.financeTab('udhaar'),
+      session: _employee,
+    );
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.finance,
+    );
+    expect(find.text('My expenses'), findsWidgets);
+    expect(find.text('Overview'), findsNothing);
+    expect(find.text('Udhaar'), findsNothing);
+
+    final ({GoRouter router, Widget app}) khata = _shell(
+      at: AppPath.customerKhata('c-0001'),
+      session: _employee,
+    );
+    await tester.pumpWidget(khata.app);
+    await tester.pumpAndSettle();
+    expect(
+      khata.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.finance,
+    );
+    expect(find.text('Udhaar khata'), findsNothing);
+  });
+
+  testWidgets('a bill Back label follows the page that opened it', (
+    WidgetTester tester,
+  ) async {
+    _wide(tester);
+    final ({GoRouter router, Widget app}) shell = _shell();
+    await tester.pumpWidget(shell.app);
+    await tester.pumpAndSettle();
+
+    for (final (Object? opener, String label) in <(Object?, String)>[
+      (AppPath.cart, 'Cart'),
+      (AppPath.dashboard, 'Dashboard'),
+      (AppPath.reports, 'Reports'),
+      (AppPath.financeTab('udhaar'), 'Finance'),
+      (AppPath.finance, 'Finance'),
+      (AppPath.salesHistory, 'Sales history'),
+      (null, 'Sales history'),
+    ]) {
+      shell.router.go(AppPath.bill('sale-0001'), extra: opener);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(ShadButton, label),
+        findsOneWidget,
+        reason: 'opener $opener',
+      );
+    }
   });
 }

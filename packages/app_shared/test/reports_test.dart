@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/reports_screen.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -11,11 +14,15 @@ Widget _app({
   List<DeadStockItem>? deadStock,
   List<OutletMovement>? movements,
   List<OutletSnapshot>? outletSnapshots,
+  List<Customer>? customers,
+  List<SupplierBalance>? suppliers,
 }) => signedInApp(
   ShadApp(theme: AppTheme.light(), home: const ReportsScreen()),
   deadStock: deadStock,
   movements: movements,
   outletSnapshots: outletSnapshots,
+  customers: customers,
+  suppliers: suppliers,
 );
 
 void _sized(WidgetTester tester, Size size) {
@@ -251,5 +258,106 @@ void main() {
     expect(find.textContaining('Damaged'), findsWidgets);
     expect(find.text('What the shelves are worth'), findsOneWidget);
     expect(find.text('Dead stock'), findsOneWidget);
+  });
+
+  testWidgets('reports offers Finance and a money owed bridge', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(customers: demoCustomers, suppliers: demoSuppliers),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ShadButton, 'Finance'), findsOneWidget);
+    expect(find.text('Money owed'), findsOneWidget);
+    expect(find.text('Customers owe you'), findsOneWidget);
+    expect(find.text('₹750'), findsOneWidget);
+    expect(find.text('You owe suppliers'), findsOneWidget);
+    expect(find.text('₹2,500'), findsOneWidget);
+    expect(find.text('Open finance'), findsOneWidget);
+    expect(find.text('Open udhaar'), findsOneWidget);
+    expect(find.text('Open payables'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Customers owe you, ₹750, ')),
+      findsOneWidget,
+    );
+    // The original six-tile comparison is untouched.
+    expect(find.text('Revenue'), findsWidgets);
+    expect(find.text('Gross margin'), findsWidgets);
+    expect(find.text('Items sold'), findsWidgets);
+    expect(find.text('Stock value'), findsWidgets);
+    expect(find.text('Outlet comparison'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('money owed links open the matching Finance section', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    await tester.pumpWidget(
+      routedApp(
+        AppPath.reports,
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Open udhaar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open udhaar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rohan Mehta'), findsOneWidget);
+    expect(find.text('₹750 due'), findsOneWidget);
+
+    await tester.pumpWidget(
+      routedApp(
+        AppPath.reports,
+        customers: demoCustomers,
+        suppliers: demoSuppliers,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Open payables'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open payables'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meridian Wholesale'), findsOneWidget);
+    expect(find.text('You owe Meridian Wholesale ₹2,500'), findsOneWidget);
+  });
+
+  testWidgets('money owed shows dashes while loading, never zero', (
+    WidgetTester tester,
+  ) async {
+    _sized(tester, const Size(1400, 2400));
+    final Completer<List<Customer>> customers = Completer<List<Customer>>();
+    final Completer<List<SupplierBalance>> suppliers =
+        Completer<List<SupplierBalance>>();
+    await tester.pumpWidget(
+      signedInApp(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            customersProvider.overrideWith((Ref ref) => customers.future),
+            supplierBalancesProvider.overrideWith(
+              (Ref ref) => suppliers.future,
+            ),
+          ],
+          child: ShadApp(theme: AppTheme.light(), home: const ReportsScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Money owed'), findsOneWidget);
+    expect(find.text('Customers owe you'), findsOneWidget);
+    expect(find.text('You owe suppliers'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text('₹0'), findsNothing);
+    expect(find.text('All khatas are clear'), findsNothing);
+    expect(find.text('Open finance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

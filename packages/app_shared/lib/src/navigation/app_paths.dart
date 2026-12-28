@@ -35,6 +35,21 @@ abstract final class AppPath {
   static const String restock = '/restock';
   static const String reports = '/reports';
 
+  /// Finance: customer udhaar, supplier bills and shop expenses. It sits under
+  /// Reports in the rail, so opening it keeps that tab lit and Back returns
+  /// there after a refresh or shared link.
+  static const String finance = '/finance';
+
+  /// The full-page form for a new shop expense.
+  static const String newExpense = '/finance/expenses/new';
+
+  /// A Finance section opened directly, e.g. `/finance?tab=udhaar`.
+  static String financeTab(String tab) => '$finance?tab=$tab';
+
+  /// One customer's khata: their bills and what they still owe.
+  static String customerKhata(String customerId) =>
+      '$finance/udhaar/$customerId';
+
   /// People, outlets, keys and approval queues, owned by the owner.
   static const String manage = '/manage';
 
@@ -57,25 +72,30 @@ abstract final class AppPath {
   /// when there is no such hint - after a refresh, a shared link, or a browser
   /// Back.
   static String parentOf(String path) {
-    if (path == dashboard) return dashboard;
-    if (path == cart || path == account || path == manage) return dashboard;
-    if (path == salesHistory) return reports;
-    if (path.startsWith('/sales/bill/')) return salesHistory;
-    if (path == newProduct ||
-        path == catalogueImport ||
-        path == labels ||
-        path == prices ||
-        path == stockLedger) {
+    final String clean = _withoutQuery(path);
+    if (clean == dashboard) return dashboard;
+    if (clean == cart || clean == account || clean == manage) return dashboard;
+    if (clean == salesHistory) return reports;
+    if (clean.startsWith('/sales/bill/')) return salesHistory;
+    if (clean == finance) return reports;
+    if (clean == newExpense) return financeTab('expenses');
+    if (clean.startsWith('$finance/udhaar/')) return financeTab('udhaar');
+    if (clean.startsWith('$finance/')) return finance;
+    if (clean == newProduct ||
+        clean == catalogueImport ||
+        clean == labels ||
+        clean == prices ||
+        clean == stockLedger) {
       return inventory;
     }
-    if (path.startsWith('$inventory/product/')) {
-      final String rest = path.substring('$inventory/product/'.length);
+    if (clean.startsWith('$inventory/product/')) {
+      final String rest = clean.substring('$inventory/product/'.length);
       final int slash = rest.indexOf('/');
       if (slash < 0) return inventory;
       return product(rest.substring(0, slash));
     }
-    if (path == restock) return dashboard;
-    if (roots.containsValue(path)) return dashboard;
+    if (clean == restock) return dashboard;
+    if (roots.containsValue(clean)) return dashboard;
     return dashboard;
   }
 
@@ -91,44 +111,60 @@ abstract final class AppPath {
   /// detail page names itself with its kind ("Product", "Bill") rather than its
   /// record, because the record is on the page.
   static String titleOf(String path) {
-    if (path == dashboard) return 'Dashboard';
-    if (path == restock) return 'Restock plan';
-    if (path == cart) return 'Cart';
-    if (path == account) return 'Account';
-    if (path == salesHistory) return 'Sales history';
-    if (path.startsWith('/sales/bill/')) return 'Bill';
-    if (path == inventory) return 'Inventory';
-    if (path == newProduct) return 'Add a product';
-    if (path == catalogueImport) return 'Import catalogue';
-    if (path == labels) return 'Barcode labels';
-    if (path == prices) return 'Price changes';
-    if (path == stockLedger) return 'Stock ledger';
-    if (path.startsWith('$inventory/product/')) {
-      if (path.endsWith('/edit')) return 'Edit product';
-      if (path.endsWith('/stock')) return 'Stock';
+    final String clean = _withoutQuery(path);
+    if (clean == dashboard) return 'Dashboard';
+    if (clean == restock) return 'Restock plan';
+    if (clean == cart) return 'Cart';
+    if (clean == account) return 'Account';
+    if (clean == salesHistory) return 'Sales history';
+    if (clean.startsWith('/sales/bill/')) return 'Bill';
+    if (clean == inventory) return 'Inventory';
+    if (clean == newProduct) return 'Add a product';
+    if (clean == catalogueImport) return 'Import catalogue';
+    if (clean == labels) return 'Barcode labels';
+    if (clean == prices) return 'Price changes';
+    if (clean == stockLedger) return 'Stock ledger';
+    if (clean.startsWith('$inventory/product/')) {
+      if (clean.endsWith('/edit')) return 'Edit product';
+      if (clean.endsWith('/stock')) return 'Stock';
       return 'Product';
     }
-    if (path == reports) return 'Reports';
-    if (path == manage) return 'Manage';
+    if (clean == reports) return 'Reports';
+    if (clean == finance) return 'Finance';
+    if (clean == newExpense) return 'Add expense';
+    if (clean.startsWith('$finance/udhaar/')) return 'Khata';
+    if (clean.startsWith('$finance/')) return 'Finance';
+    if (clean == manage) return 'Manage';
     return 'GStock';
   }
 
   /// The tab a page belongs to, so the rail stays lit while a detail page is
-  /// open: a product is still Inventory, a stock ledger is still Reports.
+  /// open: a product is still Inventory, a stock ledger is still Reports, and
+  /// Finance and its pages stay under Reports.
   ///
   /// Pages reached from the frame controls rather than a tab - Cart, Account,
   /// Sales history and a Bill - return null so no wrong tab is highlighted.
   static NavSection? sectionOf(String path) {
-    if (_under(path, dashboard) || _under(path, restock)) {
+    final String clean = _withoutQuery(path);
+    if (_under(clean, dashboard) || _under(clean, restock)) {
       return NavSection.dashboard;
     }
-    if (_under(path, inventory)) return NavSection.inventory;
-    if (_under(path, reports)) return NavSection.reports;
-    if (_under(path, manage)) return NavSection.manage;
+    if (_under(clean, inventory)) return NavSection.inventory;
+    if (_under(clean, reports) || _under(clean, finance)) {
+      return NavSection.reports;
+    }
+    if (_under(clean, manage)) return NavSection.manage;
     return null;
   }
 
   /// `/inventory` and `/inventory/anything`, but not `/inventory-x`.
   static bool _under(String path, String root) =>
       path == root || path.startsWith('$root/');
+
+  /// A path without its `?tab=...` query, so an address and its query name the
+  /// same page.
+  static String _withoutQuery(String path) {
+    final int query = path.indexOf('?');
+    return query < 0 ? path : path.substring(0, query);
+  }
 }

@@ -217,7 +217,7 @@ void main() {
     expect(call.amountPaidPaise, isNull);
     expect(call.clientRequestId, isNotNull);
     expect(find.byKey(SaleConfetti.overlayKey), findsNothing);
-    expect(find.text('Receipt'), findsOneWidget);
+    expect(find.text('Share receipt'), findsOneWidget);
   });
 
   for (final String method in <String>['UPI', 'Card']) {
@@ -239,7 +239,7 @@ void main() {
       expect(find.byKey(SaleConfetti.overlayKey), findsNothing);
       await tester.pumpAndSettle();
       expect(repository.calls.single.paymentMethod, method.toLowerCase());
-      expect(find.text('Receipt'), findsOneWidget);
+      expect(find.text('Share receipt'), findsOneWidget);
     });
   }
 
@@ -266,7 +266,7 @@ void main() {
 
     repository.gate!.complete('sale-0001');
     await tester.pumpAndSettle();
-    expect(find.text('Receipt'), findsOneWidget);
+    expect(find.text('Share receipt'), findsOneWidget);
   });
 
   testWidgets('udhaar requires a customer before it can be recorded', (
