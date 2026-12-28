@@ -1181,3 +1181,111 @@ thing an owner scans for (for example a team accountability view), which would
 justify showing it in the visible row; or activity kinds that need an inline
 action instead of opening a record, which would bring a trailing affordance
 back.
+
+---
+
+## 45. Bills get daily numbers, status, customer and a scan target
+
+Every sale now gets an immutable human bill number: `DDMMYY` plus a per-business
+daily sequence padded to three or more digits (`261226001`), generated in the
+business timezone by a trigger so direct inserts, old clients and new RPCs all
+receive one. Existing sales are backfilled deterministically from `sold_at` and
+`id`; cancelled sales keep their numbers. The printed Code 128 barcode encodes
+`GSB<bill_no>` so it cannot collide with product barcodes; scanning it in the app
+central scan, a shell listener or Sales history lookup opens `/sales/bill/:saleId`
+under existing RLS visibility, while old short-id receipts remain display/lookup
+fallbacks. Receipts and the Bill page now separate merchant/outlet identity,
+bill number, status (Paid / Pending / Partially paid / Cancelled), customer,
+items with quantity × price, adding-up totals, payment/due summary, barcode block
+and owner-only profit. `Title`-free receipt PDFs no longer print a false CASH
+title when payment is unknown, and no cost/margin ever reaches the PDF.
+
+**What would change our mind:** more than 999 sales in a day would widen the
+sequence naturally (it already allows 4+ digits); a future external-customer QR
+or printable thermal layout would add a separate format without changing the
+stored number.
+
+---
+
+## 46. Customer udhaar is a derived ledger, not a stored balance
+
+Checkout keeps Paid/Vdhaar in the Cart: Paid requires a Cash/UPI/Card method,
+while Udhaar requires a customer (search/quick-add) and allows an optional
+deposit. `record_sale` writes the sale, stock deduction, a signed
+`customer_ledger` charge and optional deposit payment in one transaction;
+`record_customer_payment` locks the customer, accepts bill-specific or FIFO
+allocation, rejects overpayment and records a payment header plus ledger rows.
+Balances are derived by `sale_balances` / `customer_balances` views: cancelled
+overrides everything, legacy/unlinked paid sales count as paid, and credit sales
+are Pending, Partially paid or Paid from their ledger. Employees can collect
+payments and see scoped khata data without direct access to ledger rows; owner
+controls cancel/reversal edge cases. A partly paid credit bill cannot be
+cancelled until its payment is adjusted, preventing the customer's money from
+silently disappearing. Sales activity, Bill and history show customer, bill no.,
+status and due amount; Finance has an Udhaar ledger with collect-payment dialog.
+
+**What would change our mind:** customer advances/overpayment credit, payment
+reversals, waivers or refund-and-cancel flows need an explicit owner workflow and
+ledger allocation UX before they can be enabled beyond the current blocking rule.
+
+---
+
+## 47. Supplier credit is a purchase bill with owner-settled payments
+
+Stock added via Add stock -> Bought can name a supplier (search or inline
+create) and record a supplier bill: invoice no., unit cost, paid now /
+partly paid / on credit, method and optional due date. The backend creates one
+purchase header, outlet-aware purchase lines linked to the purchase stock
+movements, and optional initial supplier payment; catalogue cost is not silently
+overwritten. `purchase_balances` / `supplier_balances` derive status
+(`Pending`, `Partially paid`, `Paid`, `Voided`), balance and aging. Owners can
+record full/partial supplier payments and void payments/purchases (with stock
+availability checks) from Finance -> To pay; employees may receive stock and
+create suppliers but cannot settle existing bills or void. Purchases are
+liabilities/inventory, never operating expenses; COGS still hits on sale. Multi-
+line supplier delivery entry remains a follow-up; the single-product Add stock
+flow covers the first vendor-credit slice.
+
+**What would change our mind:** shops regularly receiving large invoices need a
+multi-line Receive delivery document and purchase returns/credit notes; those
+should be added as their own documents rather than overloading stock movements.
+
+---
+
+## 48. Expenses live in Finance and reduce net profit after gross margin
+
+Finance is the money workspace under Reports: owner Overview shows Sales, Profit
+on sales, Expenses, Net profit, Customers owe you and You owe suppliers; tabs
+provide Udhaar, To pay and Expenses. Shop-paid expenses are recorded immediately;
+employee-submitted expenses wait as Pending until an owner approves or rejects.
+Owner can void approved expenses; drafts/validation/leave guard/busy copy follow
+the shared form patterns. Expense categories use plain shop words; stock
+purchases are explicitly excluded and link back to Add stock. Reports keeps its
+six-tile summary and outlet comparison but gains a Finance action and money-owed
+summary; Dashboard keeps its four modules with only quiet supporting money links.
+Net profit = gross profit minus approved expenses in the period; rejected,
+pending and voided rows are excluded, and supplier payments/stock purchases are
+never counted as expenses.
+
+**What would change our mind:** receipt photo attachments, recurring expenses,
+reimbursement pay-out tracking, expense categories administration and multi-line
+supplier invoices are natural Phase 2 additions once the ledger is trusted.
+
+---
+
+## 49. Cash sales celebrate once; product language stays adult
+
+A completed Paid + Cash sale triggers the shared `showSaleConfetti` overlay once
+after success: brand blue/neutral pieces, no red or amber, pointer-transparent,
+semantics-excluded, auto-removed, and skipped under reduced motion. UPI/Card/
+Udhaar never trigger it. Product research warns against childish gamification
+for 45+ shopkeepers, so this stays a brief one-off celebration requested for
+cash sales rather than a broader badge/streak system. Product decisions now
+follow `docs/PRODUCT_THINKING.md` and `docs/USER_RESEARCH.md`: evidence before
+spec, explicit Won't-haves, low-literacy/plain-label rules, price/unit/stock in
+search results, multi-word search, visible text labels at 200% text and adult,
+calm copy.
+
+**What would change our mind:** if user testing finds the confetti distracting
+or undermines trust, make it a setting or remove it without affecting the
+celebratory toast.
