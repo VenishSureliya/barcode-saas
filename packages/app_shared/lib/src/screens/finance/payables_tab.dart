@@ -2,9 +2,11 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../feedback.dart';
+import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
@@ -20,6 +22,18 @@ import '../../widgets/ui/async_content.dart';
 import '../../widgets/ui/button_label.dart';
 import '../../widgets/ui/choice_chips.dart';
 import '../../widgets/ui/initials_avatar.dart';
+import '../../widgets/ui/wrapping_button.dart';
+
+/// Opens the shared add-supplier dialog. Used by the Suppliers tab and the
+/// Money overview quick actions so adding a supplier is one step from either.
+Future<void> showAddSupplierDialog(BuildContext context) {
+  return showAppDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (BuildContext dialogContext) =>
+        PopScope(canPop: false, child: const _AddSupplierDialog()),
+  );
+}
 
 /// Suppliers the shop still needs to pay, with their purchase bills tucked
 /// underneath. An owner can add a supplier and record a payment; an employee
@@ -35,12 +49,12 @@ class _PayablesTabState extends ConsumerState<PayablesTab> {
   String? _selectedSupplierId;
 
   Future<void> _addSupplier() {
-    return showAppDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext dialogContext) =>
-          PopScope(canPop: false, child: const _AddSupplierDialog()),
-    );
+    return showAddSupplierDialog(context);
+  }
+
+  void _openInventory() {
+    final GoRouter? router = GoRouter.maybeOf(context);
+    router?.go(AppPath.inventory, extra: AppPath.financeTab('payables'));
   }
 
   @override
@@ -54,17 +68,42 @@ class _PayablesTabState extends ConsumerState<PayablesTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Suppliers', style: theme.cardTitle),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          'You owe suppliers for stock bought on credit. Add a supplier, then '
+          'record their bill from a stock purchase.',
+          style: theme.tiny,
+        ),
+        const SizedBox(height: Space.md),
         Wrap(
           spacing: Space.sm,
           runSpacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            ShadButton.outline(
-              height: AppTheme.controlHeight,
-              leading: const Icon(LucideIcons.plus, size: 15),
+            WrappingButton(
+              label: 'Add supplier',
+              variant: AppButtonVariant.primary,
+              leading: const Icon(LucideIcons.plus, size: 16),
               onPressed: _addSupplier,
-              child: const ButtonLabel('Add supplier'),
+            ),
+            WrappingButton(
+              label: 'Add stock on credit',
+              variant: AppButtonVariant.outline,
+              leading: const Icon(LucideIcons.packagePlus, size: 16),
+              onPressed: _openInventory,
             ),
           ],
+        ),
+        const SizedBox(height: Space.sm),
+        Text(
+          'To record a supplier bill: open a product in Inventory → Stock → '
+          'Add stock → Bought. Enter what you paid now and what stays on '
+          'credit.',
+          style: theme.tiny,
         ),
         if (!owner) ...<Widget>[
           const SizedBox(height: Space.sm),
@@ -82,11 +121,18 @@ class _PayablesTabState extends ConsumerState<PayablesTab> {
           onRetry: () => ref.invalidate(supplierBalancesProvider),
           builder: (List<SupplierBalance> all) {
             if (all.isEmpty) {
-              return const EmptyState(
+              return EmptyState(
                 title: 'No supplier bills yet',
                 body:
-                    'Supplier bills you add from stock purchases appear here.',
+                    'Add stock bought on credit to create a supplier bill: '
+                    'open a product in Inventory → Stock → Add stock → Bought.',
                 icon: LucideIcons.receiptText,
+                action: WrappingButton(
+                  label: 'Add stock on credit',
+                  variant: AppButtonVariant.outline,
+                  leading: const Icon(LucideIcons.packagePlus, size: 16),
+                  onPressed: _openInventory,
+                ),
               );
             }
             final int due = all.fold<int>(
@@ -665,7 +711,8 @@ class _AddSupplierDialogState extends ConsumerState<_AddSupplierDialog> {
         context,
         title: 'Supplier added',
         description:
-            '$name is saved. Their bills appear after a stock purchase.',
+            '$name is saved. Record a bill from a stock purchase: open a '
+            'product in Inventory → Stock → Add stock → Bought.',
         tone: AppToastTone.success,
       );
       Navigator.of(context).pop();
@@ -682,7 +729,8 @@ class _AddSupplierDialogState extends ConsumerState<_AddSupplierDialog> {
     return AppDialog(
       title: Semantics(header: true, child: const Text('Add a supplier')),
       description: const Text(
-        'Save the supplier now. Their bills appear after you record a purchase.',
+        'Save the supplier now. Add their bill from a stock purchase: '
+        'open a product in Inventory → Stock → Add stock → Bought.',
       ),
       maxWidth: 420,
       actions: <Widget>[

@@ -1289,3 +1289,39 @@ calm copy.
 **What would change our mind:** if user testing finds the confetti distracting
 or undermines trust, make it a setting or remove it without affecting the
 celebratory toast.
+
+---
+
+## 50. Money is the top-level shop money destination
+
+The old Reports tab is now **Money** at `/finance`, with its own rail/bottom-bar
+slot and wallet icon. Reports remains its own page at `/reports`, opened from
+Money's `Reports` tab and carrying a `Money` Back control; it is no longer a
+tab root, and old `/reports` links still resolve there under Money. Owners see
+`Overview`, `Customers`, `Suppliers`, `Expenses` and `Reports` inside Money.
+Employees keep `My expenses` and `Reports` only, so owner-only khatas and
+supplier bills cannot become dead links; owner finance links on Dashboard and
+Reports stay hidden from employees.
+
+The Money overview is explicitly the money home: a labelled `Quick actions`
+panel adds an expense, customer or supplier directly and links to
+`Customers & udhaar`, `Suppliers to pay` and `Reports`. Customers (`UdhaarTab`)
+has a visible `Add customer` action at the top and in its empty state using the
+shared quick-add dialog; Suppliers (`PayablesTab`) keeps `Add supplier` and
+adds `Add stock on credit`, which opens Inventory and explains the
+`Open a product -> Stock -> Add stock -> Bought` path for recording a supplier
+bill. Expenses keeps `Add expense` as a filled primary action with an icon and
+visible label at every width. Dashboard's quiet money lines now read
+`Customers owe you ₹X · Open` and `You owe suppliers ₹Y · Open`; Manage adds an
+owner-only helper row to the two Money lists.
+
+On phones, page actions no longer collapse to icon-only controls: every
+`PageAction` keeps an icon plus its visible word in a wrapping `Wrap` row of
+48 px-minimum buttons that grow with 200 % text. This applies to Reports'
+actions, Inventory (`Import`, `Labels`, `Prices`, `Stock ledger`,
+`Add product`), product detail actions and every other shared page action.
+
+**What would change our mind:** if counter testing shows shopkeepers still look
+for customers/suppliers under Manage or a separate People destination, promote
+those lists or add a direct Manage shortcut; if a multi-line supplier delivery
+form ships, `Add stock on credit` can open that form instead of Inventory.

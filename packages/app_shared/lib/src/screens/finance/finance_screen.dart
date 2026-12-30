@@ -9,23 +9,25 @@ import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
 import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/ui/app_back_button.dart';
 import '../../widgets/ui/app_panel.dart';
 import '../../widgets/ui/button_label.dart';
 import '../../widgets/ui/choice_chips.dart';
 import '../../widgets/ui/page_scaffold.dart';
 import '../../widgets/ui/stat_tile.dart';
+import '../../widgets/ui/wrapping_button.dart';
 import 'expenses_tab.dart';
 import 'payables_tab.dart';
 import 'udhaar_tab.dart';
 
-/// The sections of Finance. An owner sees all four; an employee only sees
-/// their own expenses, under the label "My expenses".
+/// The sections of Money. An owner sees all five; an employee sees only their
+/// own expenses and Reports, so owner-only khatas and supplier bills never
+/// become dead links.
 enum FinanceTab {
   overview('Overview'),
-  udhaar('Udhaar'),
-  payables('To pay'),
-  expenses('Expenses');
+  udhaar('Customers'),
+  payables('Suppliers'),
+  expenses('Expenses'),
+  reports('Reports');
 
   const FinanceTab(this.label);
 
@@ -46,7 +48,8 @@ enum FinanceTab {
 }
 
 /// The shop's money page: what was earned, who owes you, whom you owe and what
-/// was spent. It lives under Reports so the rail stays on Reports.
+/// was spent. It is the top-level Money destination; Reports is one of its
+/// tabs and opens its own full page at `/reports`.
 class FinanceScreen extends ConsumerStatefulWidget {
   const FinanceScreen({this.initialTab, this.opener, super.key});
 
@@ -54,9 +57,9 @@ class FinanceScreen extends ConsumerStatefulWidget {
   /// prompt. Null opens Overview for an owner and My expenses for an employee.
   final String? initialTab;
 
-  /// The address of the page that opened Finance, used to name the Back
-  /// control: Reports normally, or Dashboard when a dashboard link brought the
-  /// person here.
+  /// The address of the page that opened Money, kept for callers that pass a
+  /// return hint. Money is a top-level destination, so it no longer draws a
+  /// Back control of its own.
   final String? opener;
 
   @override
@@ -81,27 +84,27 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
   }
 
   void _choose(FinanceTab tab) {
+    if (tab == FinanceTab.reports) {
+      final GoRouter? router = GoRouter.maybeOf(context);
+      router?.go(AppPath.reports, extra: AppPath.finance);
+      return;
+    }
     if (_chosen == tab) return;
     setState(() => _chosen = tab);
   }
-
-  /// The page Back returns to: Reports normally, or the dashboard when a
-  /// finance link on the dashboard opened it. After a refresh there is no
-  /// opener and the address alone says Reports, where Finance lives.
-  String _backLabel() =>
-      widget.opener == AppPath.dashboard ? 'Dashboard' : 'Reports';
 
   @override
   Widget build(BuildContext context) {
     final bool owner = ref.watch(roleProvider) == BusinessRole.owner;
     final List<FinanceTab> tabs = owner
         ? FinanceTab.values
-        : const <FinanceTab>[FinanceTab.expenses];
+        : const <FinanceTab>[FinanceTab.expenses, FinanceTab.reports];
     FinanceTab active = owner ? (_chosen ?? FinanceTab.overview) : tabs.first;
-    if (!tabs.contains(active)) active = tabs.first;
+    if (!tabs.contains(active) || active == FinanceTab.reports) {
+      active = tabs.first;
+    }
 
     return PageScaffold(
-      leading: AppBackButton(label: _backLabel()),
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(expensesProvider.future),
         if (owner) ...<PageRead>[
@@ -125,13 +128,14 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
           FinanceTab.udhaar => const UdhaarTab(),
           FinanceTab.payables => const PayablesTab(),
           FinanceTab.expenses => const ExpensesTab(),
+          FinanceTab.reports => const SizedBox.shrink(),
         },
       ],
     );
   }
 }
 
-/// The section tabs. ChoiceChips sits inside a loose Wrap so four words wrap
+/// The section tabs. ChoiceChips sits inside a loose Wrap so five words wrap
 /// onto a second line on a small phone or at 200 % text instead of squeezing
 /// each pill into a single word.
 class _FinanceTabStrip extends StatelessWidget {
@@ -151,7 +155,7 @@ class _FinanceTabStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      label: 'Finance sections',
+      label: 'Money sections',
       explicitChildNodes: true,
       child: Wrap(
         alignment: WrapAlignment.start,
@@ -274,6 +278,19 @@ class _OverviewTab extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Money home', style: theme.cardTitle),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          'Sales, expenses, customer udhaar and supplier bills all live in '
+          'Money. Start with a quick action below.',
+          style: theme.tiny,
+        ),
+        const SizedBox(height: Space.lg),
+        _QuickActionsPanel(onOpenTab: onOpenTab),
+        const SizedBox(height: Space.lg),
         FilterGroup(
           label: 'Period',
           child: Wrap(
@@ -323,6 +340,73 @@ class _OverviewTab extends ConsumerWidget {
   }
 }
 
+/// The owner's shortest path to every money action: add an expense, customer
+/// or supplier, or jump straight to a Money section. Every control is a
+/// labelled 48 px button; no icon-only shortcuts.
+class _QuickActionsPanel extends ConsumerWidget {
+  const _QuickActionsPanel({required this.onOpenTab});
+
+  final ValueChanged<FinanceTab> onOpenTab;
+
+  void _openExpense(BuildContext context) {
+    final GoRouter? router = GoRouter.maybeOf(context);
+    router?.go(AppPath.newExpense, extra: AppPath.financeTab('expenses'));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AppPanel(
+      title: 'Quick actions',
+      subtitle: 'Add a money record or open a Money section.',
+      child: Wrap(
+        spacing: Space.sm,
+        runSpacing: Space.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          WrappingButton(
+            label: 'Add expense',
+            variant: AppButtonVariant.primary,
+            leading: const Icon(LucideIcons.plus, size: 16),
+            onPressed: () => _openExpense(context),
+          ),
+          WrappingButton(
+            label: 'Add customer',
+            variant: AppButtonVariant.outline,
+            leading: const Icon(LucideIcons.userPlus, size: 16),
+            onPressed: () async {
+              await showAddCustomerDialog(context, ref);
+            },
+          ),
+          WrappingButton(
+            label: 'Add supplier',
+            variant: AppButtonVariant.outline,
+            leading: const Icon(LucideIcons.plus, size: 16),
+            onPressed: () => showAddSupplierDialog(context),
+          ),
+          WrappingButton(
+            label: 'Customers & udhaar',
+            variant: AppButtonVariant.outline,
+            leading: const Icon(LucideIcons.handCoins, size: 16),
+            onPressed: () => onOpenTab(FinanceTab.udhaar),
+          ),
+          WrappingButton(
+            label: 'Suppliers to pay',
+            variant: AppButtonVariant.outline,
+            leading: const Icon(LucideIcons.receiptText, size: 16),
+            onPressed: () => onOpenTab(FinanceTab.payables),
+          ),
+          WrappingButton(
+            label: 'Reports',
+            variant: AppButtonVariant.outline,
+            leading: const Icon(LucideIcons.chartColumn, size: 16),
+            onPressed: () => onOpenTab(FinanceTab.reports),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// What customers owe and what the shop owes suppliers, each with its own
 /// loading and retry state so one slow read never hides the other.
 class _MoneyOwedPanel extends ConsumerWidget {
@@ -349,7 +433,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
             : open == 1
             ? '1 customer has a balance'
             : '$open customers have a balance',
-        actionLabel: 'Open udhaar',
+        actionLabel: 'Open customers',
         icon: LucideIcons.handCoins,
         onPressed: () => onOpenTab(FinanceTab.udhaar),
       );
@@ -365,7 +449,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
         paise: 0,
         amountOverride: '—',
         memo: 'Reading udhaar…',
-        actionLabel: 'Open udhaar',
+        actionLabel: 'Open customers',
         icon: LucideIcons.handCoins,
         onPressed: () => onOpenTab(FinanceTab.udhaar),
       );
@@ -386,7 +470,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
             : open == 1
             ? '1 supplier to pay'
             : '$open suppliers to pay',
-        actionLabel: 'Open to pay',
+        actionLabel: 'Open suppliers',
         icon: LucideIcons.receiptText,
         onPressed: () => onOpenTab(FinanceTab.payables),
       );
@@ -402,7 +486,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
         paise: 0,
         amountOverride: '—',
         memo: 'Reading supplier bills…',
-        actionLabel: 'Open to pay',
+        actionLabel: 'Open suppliers',
         icon: LucideIcons.receiptText,
         onPressed: () => onOpenTab(FinanceTab.payables),
       );
@@ -577,8 +661,10 @@ class _LoadErrorNotice extends StatelessWidget {
   }
 }
 
-/// Opens Finance from Reports, preserving the opener so Back returns there.
+/// Opens Money from a link, preserving the opener hint for callers that still
+/// pass one. Money is a top-level destination, so the default opener is the
+/// dashboard.
 void openFinance(BuildContext context, {String? tab, String? from}) {
   final String target = tab == null ? AppPath.finance : AppPath.financeTab(tab);
-  context.go(target, extra: from ?? AppPath.reports);
+  context.go(target, extra: from ?? AppPath.dashboard);
 }

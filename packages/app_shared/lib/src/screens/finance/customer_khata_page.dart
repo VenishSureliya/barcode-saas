@@ -38,7 +38,7 @@ class CustomerKhataPage extends ConsumerWidget {
     final AsyncValue<List<Customer>> customers = ref.watch(customersProvider);
 
     return PageScaffold(
-      leading: const AppBackButton(label: 'Finance'),
+      leading: const AppBackButton(label: 'Customers'),
       onRefresh: () => reloadBusiness(ref, <PageRead>[
         () => ref.read(customersProvider.future),
         () => ref.read(customerBillsProvider(customerId).future),
@@ -61,13 +61,13 @@ class CustomerKhataPage extends ConsumerWidget {
               return EmptyState(
                 title: 'That customer is not in this list',
                 body:
-                    'Their khata may have been cleared or removed. Open Udhaar '
-                    'to see everyone who owes you.',
+                    'Their khata may have been cleared or removed. Open '
+                    'Customers to see everyone who owes you.',
                 icon: LucideIcons.searchX,
                 action: ShadButton.outline(
                   height: AppTheme.controlHeight,
                   onPressed: () => _goToUdhaar(context),
-                  child: const ButtonLabel('Back to udhaar'),
+                  child: const ButtonLabel('Back to customers'),
                 ),
               );
             }

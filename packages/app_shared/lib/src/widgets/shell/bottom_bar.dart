@@ -67,7 +67,7 @@ class BottomBar extends ConsumerWidget {
       for (final String label in const <String>[
         'Dashboard',
         'Inventory',
-        'Reports',
+        'Money',
         'Manage',
         'More',
       ]) {

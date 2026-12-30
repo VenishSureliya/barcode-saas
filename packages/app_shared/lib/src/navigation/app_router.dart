@@ -76,10 +76,34 @@ GoRouter buildAppRouter({
       // Old bookmarks follow the pages that replaced them.
       if (path == '/sales' || path == '/sales/cart') return AppPath.cart;
       if (path == '/team' || path == '/outlets') return AppPath.manage;
+      // Reports is a Money section now; a bookmarked tab query still lands on
+      // the same Reports page.
+      if (path == AppPath.finance &&
+          state.uri.queryParameters['tab'] == 'reports') {
+        return AppPath.reports;
+      }
       // Employees record their own expenses; customer khatas and supplier
       // bills are an owner's view, so a pasted link lands on My expenses.
       if (path.startsWith('${AppPath.finance}/udhaar/') &&
           member.role != BusinessRole.owner) {
+        return AppPath.finance;
+      }
+      // Owner-only Money tabs are not a dead end for an employee: a pasted
+      // link lands on the employee's Money root (My expenses and Reports).
+      final String? tab = state.uri.queryParameters['tab'];
+      if (path == AppPath.finance &&
+          member.role != BusinessRole.owner &&
+          tab != null &&
+          const <String>{
+            'overview',
+            'udhaar',
+            'customers',
+            'khata',
+            'payables',
+            'to-pay',
+            'to_pay',
+            'suppliers',
+          }.contains(tab.toLowerCase())) {
         return AppPath.finance;
       }
       final NavSection? section = AppPath.sectionOf(path);
@@ -251,7 +275,7 @@ String _toDashboard(BuildContext context, GoRouterState state) =>
 
 /// The name of the page a bill's Back control returns to.
 ///
-/// A bill can be opened from the cart, the dashboard, reports, finance or the
+/// A bill can be opened from the cart, the dashboard, reports, Money or the
 /// sales history. The opener passes its address as `extra`; this turns that
 /// address into the word printed on Back, falling back to Sales history after
 /// a refresh or a shared link.
@@ -265,7 +289,7 @@ String _billBackLabel(Object? extra) {
   if (path == AppPath.salesHistory) return 'Sales history';
   if (path.startsWith('${AppPath.finance}/udhaar/')) return 'Khata';
   if (path == AppPath.finance || path.startsWith('${AppPath.finance}/')) {
-    return 'Finance';
+    return 'Money';
   }
   if (path.startsWith('${AppPath.inventory}/product/')) return 'Product';
   if (path == AppPath.inventory || path.startsWith('${AppPath.inventory}/')) {

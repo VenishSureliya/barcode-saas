@@ -478,4 +478,23 @@ void main() {
     expect(find.text('The key was not copied'), findsOneWidget);
     expect(find.byIcon(LucideIcons.circleAlert), findsOneWidget);
   });
+
+  testWidgets('Manage points owners to the Money customer and supplier lists', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1600));
+    await tester.pumpWidget(routedApp(AppPath.manage, store: DemoStore()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Customers & suppliers are in Money:'), findsOneWidget);
+    expect(find.text('Customers & udhaar'), findsOneWidget);
+    expect(find.text('Suppliers & bills'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Customers & udhaar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customers & udhaar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rohan Mehta'), findsOneWidget);
+    expect(find.text('₹750 due'), findsOneWidget);
+  });
 }

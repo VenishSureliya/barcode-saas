@@ -1,8 +1,11 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/dashboard_screen.dart';
+import 'package:app_shared/src/screens/finance/finance_screen.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
 import 'package:app_shared/src/widgets/inventory/product_form.dart';
+import 'package:app_shared/src/widgets/shell/sidebar.dart';
+import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -364,6 +367,7 @@ void main() {
       ('/sales/cart', AppPath.cart),
       ('/team', AppPath.manage),
       ('/outlets', AppPath.manage),
+      ('/finance?tab=reports', AppPath.reports),
     ]) {
       final ({GoRouter router, Widget app}) shell = _shell(at: from);
       await tester.pumpWidget(shell.app);
@@ -376,12 +380,38 @@ void main() {
     }
   });
 
+  testWidgets(
+    'the Money tab opens the Money root and stays active on Reports',
+    (WidgetTester tester) async {
+      _wide(tester);
+      final ({GoRouter router, Widget app}) shell = _shell();
+      await tester.pumpWidget(shell.app);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(of: find.byType(Sidebar), matching: find.text('Money')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        shell.router.routerDelegate.currentConfiguration.uri.path,
+        AppPath.finance,
+      );
+      expect(find.text('Money home'), findsOneWidget);
+
+      shell.router.go(AppPath.reports);
+      await tester.pumpAndSettle();
+      expect(AppPath.sectionOf(AppPath.reports), NavSection.reports);
+      expect(find.text('Outlet comparison'), findsOneWidget);
+    },
+  );
+
   test('a page belongs to the tab it was opened from', () {
     expect(AppPath.sectionOf(AppPath.inventory), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.product('p2')), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.editProduct('p2')), NavSection.inventory);
     expect(AppPath.sectionOf(AppPath.manage), NavSection.manage);
     expect(AppPath.sectionOf(AppPath.reports), NavSection.reports);
+    expect(AppPath.sectionOf(AppPath.finance), NavSection.reports);
     expect(AppPath.sectionOf(AppPath.restock), NavSection.dashboard);
     // Cart, Account, history and bills are frame-control pages, not tabs.
     expect(AppPath.sectionOf(AppPath.cart), isNull);
@@ -433,9 +463,11 @@ void main() {
     expect(AppPath.titleOf(AppPath.salesHistory), 'Sales history');
     expect(AppPath.titleOf(AppPath.newProduct), 'Add a product');
 
-    // Finance is a page under Reports, with its own nested pages.
-    expect(AppPath.titleOf(AppPath.finance), 'Finance');
-    expect(AppPath.titleOf(AppPath.financeTab('udhaar')), 'Finance');
+    // Money is the top-level destination, with its own nested pages and
+    // Reports as a sibling page under it.
+    expect(AppPath.titleOf(AppPath.finance), 'Money');
+    expect(AppPath.titleOf(AppPath.financeTab('udhaar')), 'Money');
+    expect(AppPath.titleOf(AppPath.reports), 'Reports');
     expect(AppPath.titleOf(AppPath.newExpense), 'Add expense');
     expect(AppPath.titleOf(AppPath.customerKhata('c1')), 'Khata');
 
@@ -443,13 +475,15 @@ void main() {
     expect(AppPath.titleOf('/no-such-page'), 'GStock');
   });
 
-  test('Finance and its pages stay under Reports', () {
+  test('Money and its pages stay under the Money tab', () {
     expect(AppPath.sectionOf(AppPath.finance), NavSection.reports);
     expect(AppPath.sectionOf(AppPath.financeTab('udhaar')), NavSection.reports);
     expect(AppPath.sectionOf(AppPath.newExpense), NavSection.reports);
     expect(AppPath.sectionOf(AppPath.customerKhata('c1')), NavSection.reports);
+    expect(AppPath.roots[NavSection.reports], AppPath.finance);
 
-    expect(AppPath.parentOf(AppPath.finance), AppPath.reports);
+    expect(AppPath.parentOf(AppPath.finance), AppPath.dashboard);
+    expect(AppPath.parentOf(AppPath.reports), AppPath.finance);
     expect(
       AppPath.parentOf(AppPath.newExpense),
       AppPath.financeTab('expenses'),
@@ -464,30 +498,36 @@ void main() {
     );
   });
 
-  testWidgets('Reports opens Finance and Back returns to Reports', (
+  testWidgets('Money opens Reports and Back returns to Money', (
     WidgetTester tester,
   ) async {
     _wide(tester);
-    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.reports);
+    final ({GoRouter router, Widget app}) shell = _shell(at: AppPath.finance);
     await tester.pumpWidget(shell.app);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ShadButton, 'Finance'));
-    await tester.pumpAndSettle();
-
-    expect(
-      shell.router.routerDelegate.currentConfiguration.uri.path,
-      AppPath.finance,
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceChips<FinanceTab>),
+        matching: find.text('Reports'),
+      ),
     );
-    expect(find.text('Overview'), findsOneWidget);
-    expect(find.text('Total sales'), findsNothing);
-
-    await tester.tap(find.widgetWithText(ShadButton, 'Reports'));
     await tester.pumpAndSettle();
+
     expect(
       shell.router.routerDelegate.currentConfiguration.uri.path,
       AppPath.reports,
     );
+    expect(find.text('Outlet comparison'), findsOneWidget);
+    expect(find.text('Money home'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ShadButton, 'Money'));
+    await tester.pumpAndSettle();
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.finance,
+    );
+    expect(find.text('Money home'), findsOneWidget);
   });
 
   testWidgets(
@@ -504,7 +544,7 @@ void main() {
         AppPath.finance,
       );
       expect(
-        find.text('No customers yet — sell on udhaar to add a khata'),
+        find.text('No customers yet — add your first customer'),
         findsOneWidget,
       );
 
@@ -554,7 +594,25 @@ void main() {
     );
     expect(find.text('My expenses'), findsWidgets);
     expect(find.text('Overview'), findsNothing);
+    expect(find.text('Customers'), findsNothing);
+    expect(find.text('Suppliers'), findsNothing);
     expect(find.text('Udhaar'), findsNothing);
+    expect(find.text('Reports'), findsOneWidget);
+
+    // Reports is still reachable for an employee from their Money tabs.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceChips<FinanceTab>),
+        matching: find.text('Reports'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.reports,
+    );
+    expect(find.text('Outlet comparison'), findsOneWidget);
+    expect(find.text('Money owed'), findsNothing);
 
     final ({GoRouter router, Widget app}) khata = _shell(
       at: AppPath.customerKhata('c-0001'),
@@ -581,8 +639,9 @@ void main() {
       (AppPath.cart, 'Cart'),
       (AppPath.dashboard, 'Dashboard'),
       (AppPath.reports, 'Reports'),
-      (AppPath.financeTab('udhaar'), 'Finance'),
-      (AppPath.finance, 'Finance'),
+      (AppPath.financeTab('udhaar'), 'Money'),
+      (AppPath.financeTab('payables'), 'Money'),
+      (AppPath.finance, 'Money'),
       (AppPath.customerKhata('c-0001'), 'Khata'),
       (AppPath.inventory, 'Inventory'),
       (AppPath.product('p2'), 'Product'),

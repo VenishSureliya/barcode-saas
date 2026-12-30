@@ -6,13 +6,17 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../navigation/app_paths.dart';
 import '../../tenancy/tenancy_providers.dart';
+import '../../tenancy/tenancy_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/sales/customer_quick_add_dialog.dart';
 import '../../widgets/ui/app_panel.dart';
 import '../../widgets/ui/app_row_button.dart';
 import '../../widgets/ui/app_text_field.dart';
+import '../../widgets/ui/app_toast.dart';
 import '../../widgets/ui/async_content.dart';
 import '../../widgets/ui/button_label.dart';
 import '../../widgets/ui/initials_avatar.dart';
+import '../../widgets/ui/wrapping_button.dart';
 
 /// Customers who owe the shop money, in plain shop words: "₹750 due" or
 /// "Clear". Tapping a row opens that customer's khata.
@@ -46,6 +50,10 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
     );
   }
 
+  Future<void> _addCustomer() async {
+    await showAddCustomerDialog(context, ref);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ShadThemeData theme = ShadTheme.of(context);
@@ -55,6 +63,31 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text('Customers', style: theme.cardTitle),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          'Customers who buy on udhaar (khata). Add a customer to keep their '
+          'bills and payments together.',
+          style: theme.tiny,
+        ),
+        const SizedBox(height: Space.md),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            WrappingButton(
+              label: 'Add customer',
+              variant: AppButtonVariant.primary,
+              leading: const Icon(LucideIcons.userPlus, size: 16),
+              onPressed: _addCustomer,
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.lg),
         AppTextField(
           label: 'Search customers',
           controller: _search,
@@ -69,12 +102,18 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
           onRetry: () => ref.invalidate(customersProvider),
           builder: (List<Customer> all) {
             if (all.isEmpty) {
-              return const EmptyState(
-                title: 'No customers yet — sell on udhaar to add a khata',
+              return EmptyState(
+                title: 'No customers yet — add your first customer',
                 body:
-                    'When you sell on udhaar, the customer and their balance '
-                    'appear here.',
+                    'Add a customer to keep their udhaar (khata), bills and '
+                    'payments in one place.',
                 icon: LucideIcons.handCoins,
+                action: WrappingButton(
+                  label: 'Add customer',
+                  variant: AppButtonVariant.outline,
+                  leading: const Icon(LucideIcons.userPlus, size: 16),
+                  onPressed: _addCustomer,
+                ),
               );
             }
             final List<Customer> shown = query.isEmpty
@@ -173,6 +212,39 @@ class _UdhaarTabState extends ConsumerState<UdhaarTab> {
       ],
     );
   }
+}
+
+/// Opens the shared quick-add customer dialog, then refreshes the customer
+/// lists and confirms the save. Used by the Customers tab and the Money
+/// overview quick actions, so adding a customer is never hidden in checkout.
+Future<QuickAddedCustomer?> showAddCustomerDialog(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final QuickAddedCustomer? added = await showQuickAddCustomerDialog(
+    context,
+    create: (String name, String? phone) async {
+      final String? businessId = ref.read(businessIdProvider);
+      if (businessId == null) {
+        throw const TenancyFailure('Could not find this shop. Try again.');
+      }
+      return ref
+          .read(tenancyRepositoryProvider)
+          .createCustomer(businessId: businessId, name: name, phone: phone);
+    },
+  );
+  if (added == null) return null;
+  refreshBusiness(ref);
+  if (context.mounted) {
+    showAppToast(
+      context,
+      title: 'Customer added',
+      description:
+          '${added.name} is saved. Open their row to see or collect udhaar.',
+      tone: AppToastTone.success,
+    );
+  }
+  return added;
 }
 
 class _CustomerRow extends StatelessWidget {

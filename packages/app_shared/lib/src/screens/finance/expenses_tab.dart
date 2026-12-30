@@ -19,6 +19,7 @@ import '../../widgets/ui/approval_row.dart';
 import '../../widgets/ui/async_content.dart';
 import '../../widgets/ui/button_label.dart';
 import '../../widgets/ui/loading_trace.dart';
+import '../../widgets/ui/wrapping_button.dart';
 
 /// Shop expenses: recent rows everyone can read, and the owner's approval
 /// queue. Employees add an expense and see where it stands; owners approve,
@@ -162,11 +163,11 @@ class _ExpensesTabState extends ConsumerState<ExpensesTab> {
           runSpacing: Space.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
-            ShadButton(
-              height: AppTheme.controlHeight,
-              leading: const Icon(LucideIcons.plus, size: 15),
+            WrappingButton(
+              label: 'Add expense',
+              variant: AppButtonVariant.primary,
+              leading: const Icon(LucideIcons.plus, size: 16),
               onPressed: _openForm,
-              child: const ButtonLabel('Add expense'),
             ),
             Text(
               owner

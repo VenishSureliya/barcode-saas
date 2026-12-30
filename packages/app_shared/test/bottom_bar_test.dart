@@ -101,13 +101,18 @@ void main() {
     for (final String label in <String>[
       'Dashboard',
       'Inventory',
-      'Reports',
+      'Money',
       'Manage',
       'Scan',
     ]) {
       expect(_inBar(label), findsOneWidget, reason: label);
     }
-    for (final String label in <String>['Sales', 'Team', 'Outlets']) {
+    for (final String label in <String>[
+      'Reports',
+      'Sales',
+      'Team',
+      'Outlets',
+    ]) {
       expect(_inBar(label), findsNothing, reason: label);
     }
 
@@ -118,9 +123,9 @@ void main() {
     expect(scan.height, greaterThanOrEqualTo(48));
 
     // The destinations keep their order around the middle action: Dashboard
-    // and Inventory lead it; Reports and Manage follow it.
+    // and Inventory lead it; Money and Manage follow it.
     expect(tester.getCenter(_inBar('Inventory')).dx, lessThan(scan.center.dx));
-    expect(tester.getCenter(_inBar('Reports')).dx, greaterThan(scan.center.dx));
+    expect(tester.getCenter(_inBar('Money')).dx, greaterThan(scan.center.dx));
     expect(tester.getCenter(_inBar('Manage')).dx, greaterThan(scan.center.dx));
 
     // The centre action is the filled brand control, not another muted tab.
@@ -153,7 +158,7 @@ void main() {
     expect(_inBar('Sales'), findsNothing);
     expect(_inBar('Dashboard'), findsOneWidget);
     expect(_inBar('Inventory'), findsOneWidget);
-    expect(_inBar('Reports'), findsOneWidget);
+    expect(_inBar('Money'), findsOneWidget);
     expect(_inBar('Scan'), findsOneWidget);
   });
 
@@ -193,10 +198,19 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_inBar('Dashboard'), findsOneWidget);
     expect(_inBar('Inventory'), findsOneWidget);
-    expect(_inBar('Reports'), findsOneWidget);
+    expect(_inBar('Money'), findsOneWidget);
     expect(_inBar('Manage'), findsOneWidget);
     expect(_inBar('Scan'), findsOneWidget);
     expect(_inBar('More'), findsNothing);
+
+    await tester.tap(_inBar('Money'));
+    await tester.pumpAndSettle();
+
+    expect(
+      shell.router.routerDelegate.currentConfiguration.uri.path,
+      AppPath.finance,
+    );
+    expect(find.text('Money home'), findsOneWidget);
 
     await tester.tap(_inBar('Manage'));
     await tester.pumpAndSettle();

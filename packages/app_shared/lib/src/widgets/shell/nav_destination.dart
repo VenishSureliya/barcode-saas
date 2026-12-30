@@ -28,10 +28,10 @@ const NavDestination inventoryDestination = NavDestination(
   'Inventory',
   LucideIcons.boxes,
 );
-const NavDestination reportsDestination = NavDestination(
+const NavDestination moneyDestination = NavDestination(
   NavSection.reports,
-  'Reports',
-  LucideIcons.chartColumn,
+  'Money',
+  LucideIcons.wallet,
 );
 const NavDestination manageDestination = NavDestination(
   NavSection.manage,
@@ -42,18 +42,19 @@ const NavDestination manageDestination = NavDestination(
 /// The navigation for one role.
 ///
 /// An employee sells and reads the catalogue; running the business - people,
-/// outlets, transfers - is the owner's. Both see the same reports, because money
-/// visibility is the same for everyone in this tranche.
+/// outlets, transfers - is the owner's. Both see Money, because employees can
+/// read reports and record their own expenses, while customer khatas and
+/// supplier bills stay inside the owner's Money tabs.
 List<NavDestination> destinationsFor(BusinessRole role) => switch (role) {
   BusinessRole.owner => const <NavDestination>[
     dashboardDestination,
     inventoryDestination,
-    reportsDestination,
+    moneyDestination,
     manageDestination,
   ],
   BusinessRole.employee => const <NavDestination>[
     dashboardDestination,
     inventoryDestination,
-    reportsDestination,
+    moneyDestination,
   ],
 };

@@ -1,7 +1,6 @@
 import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/inventory_screen.dart';
 import 'package:app_shared/src/widgets/ui/app_back_button.dart';
-import 'package:app_shared/src/widgets/ui/app_icon_action.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
 import 'package:app_shared/src/widgets/ui/page_action.dart';
 import 'package:app_shared/src/widgets/ui/page_scaffold.dart';
@@ -9,6 +8,7 @@ import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 PageAction _action(String label, {bool primary = false}) => PageAction(
   label: label,
@@ -18,10 +18,10 @@ PageAction _action(String label, {bool primary = false}) => PageAction(
 );
 
 void main() {
-  testWidgets('on a phone the page actions are compact icons in one row', (
+  testWidgets('on a phone page actions keep their words and wrap cleanly', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 700);
+    tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final SemanticsHandle semantics = tester.ensureSemantics();
@@ -41,7 +41,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final List<Rect> rects = <Rect>[];
+    expect(tester.takeException(), isNull);
+    final Set<double> rows = <double>{};
     for (final String label in <String>[
       'Import',
       'Stock ledger',
@@ -49,27 +50,79 @@ void main() {
     ]) {
       final Finder button = find.bySemanticsLabel(label);
       expect(button, findsOneWidget, reason: label);
+      // The visible word stays on screen; it is not an icon-only control.
+      expect(
+        find.descendant(of: button, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+      expect(
+        find.descendant(of: button, matching: find.byType(FittedBox)),
+        findsNothing,
+        reason: label,
+      );
       final Rect rect = tester.getRect(button);
-      expect(rect.width, AppTheme.controlHeight);
-      expect(rect.height, AppTheme.controlHeight);
-      expect(rect.right, lessThanOrEqualTo(370.5));
-      rects.add(rect);
+      expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+      expect(rect.left, greaterThanOrEqualTo(19.5), reason: label);
+      expect(rect.right, lessThanOrEqualTo(300.5), reason: label);
+      rows.add(rect.top);
     }
-    // One line, not three full-width rows.
-    expect(rects[1].top, closeTo(rects[0].top, 0.5));
-    expect(rects[2].top, closeTo(rects[0].top, 0.5));
-    expect(rects[1].left - rects[0].right, closeTo(Space.sm, 0.5));
-    expect(rects[2].right, closeTo(370, 0.5));
+    // Multiple labelled actions wrap onto rows instead of overflowing.
+    expect(rows.length, greaterThan(1));
 
-    final ShadButton add = tester.widget<ShadButton>(
-      find
-          .descendant(
-            of: find.byType(AppIconAction),
-            matching: find.byType(ShadButton),
-          )
-          .last,
+    ShadButton buttonFor(String label) => tester.widget<ShadButton>(
+      find.descendant(
+        of: find.bySemanticsLabel(label),
+        matching: find.byType(ShadButton),
+      ),
     );
-    expect(add.variant, ShadButtonVariant.primary);
+    expect(buttonFor('Add product').variant, ShadButtonVariant.primary);
+    expect(buttonFor('Import').variant, ShadButtonVariant.outline);
+    semantics.dispose();
+  });
+
+  testWidgets('labelled phone actions survive 320 px at 200 % text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final SemanticsHandle semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      ShadApp(
+        theme: AppTheme.light(),
+        home: PageScaffold(
+          actions: <Widget>[
+            _action('Import'),
+            _action('Stock ledger'),
+            _action('Add product', primary: true),
+          ],
+          children: const <Widget>[Text('body')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final String label in <String>[
+      'Import',
+      'Stock ledger',
+      'Add product',
+    ]) {
+      final Finder button = find.bySemanticsLabel(label);
+      expect(button, findsOneWidget, reason: label);
+      expect(
+        find.descendant(of: button, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+      final Rect rect = tester.getRect(button);
+      expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+      expect(rect.right, lessThanOrEqualTo(300.5), reason: label);
+    }
     semantics.dispose();
   });
 
@@ -181,7 +234,7 @@ void main() {
     expect(second.right, closeTo(1100 - Space.huge, 0.5));
   });
 
-  testWidgets('inventory actions are compact icons on one line on a phone', (
+  testWidgets('inventory actions show every label and wrap on a phone', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 1600);
@@ -196,6 +249,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.takeException(), isNull);
     const List<String> labels = <String>[
       'Import',
       'Labels',
@@ -203,51 +257,37 @@ void main() {
       'Stock ledger',
       'Add product',
     ];
-    double? previousRight;
-    double? rowTop;
+    final Set<double> rows = <double>{};
     for (final String label in labels) {
       final Finder button = find.bySemanticsLabel(label);
       expect(button, findsOneWidget, reason: label);
-      final Rect rect = tester.getRect(button);
-      expect(rect.width, AppTheme.controlHeight, reason: label);
-      expect(rect.height, AppTheme.controlHeight, reason: label);
-      expect(rect.right, lessThanOrEqualTo(370.5), reason: label);
-      rowTop ??= rect.top;
-      expect(rect.top, closeTo(rowTop, 0.5), reason: label);
-      if (previousRight != null) {
-        expect(rect.left - previousRight, closeTo(Space.sm, 0.5));
-      }
-      previousRight = rect.right;
-
-      final AppIconAction icon = tester.widget<AppIconAction>(
-        find.byWidgetPredicate(
-          (Widget widget) => widget is AppIconAction && widget.label == label,
-        ),
-      );
-      expect(icon.primary, label == 'Add product', reason: label);
       expect(
-        tester
-            .widget<ShadButton>(
-              find.descendant(
-                of: find.byWidgetPredicate(
-                  (Widget widget) =>
-                      widget is AppIconAction && widget.label == label,
-                ),
-                matching: find.byType(ShadButton),
-              ),
-            )
-            .variant,
+        find.descendant(of: button, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+      final Rect rect = tester.getRect(button);
+      expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+      expect(rect.left, greaterThanOrEqualTo(19.5), reason: label);
+      expect(rect.right, lessThanOrEqualTo(370.5), reason: label);
+      rows.add(rect.top);
+
+      final ShadButton shadButton = tester.widget<ShadButton>(
+        find.descendant(of: button, matching: find.byType(ShadButton)),
+      );
+      expect(
+        shadButton.variant,
         label == 'Add product'
             ? ShadButtonVariant.primary
             : ShadButtonVariant.outline,
         reason: label,
       );
     }
-    expect(previousRight, closeTo(370, 0.5));
+    expect(rows.length, greaterThan(1));
     semantics.dispose();
   });
 
-  testWidgets('all five inventory icons still fit a 320 px phone', (
+  testWidgets('all five inventory actions still fit a 320 px phone', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(320, 1600);
@@ -270,10 +310,60 @@ void main() {
       'Stock ledger',
       'Add product',
     ]) {
-      final Rect rect = tester.getRect(find.bySemanticsLabel(label));
-      expect(rect.left, greaterThanOrEqualTo(20));
-      expect(rect.right, lessThanOrEqualTo(300.5));
-      expect(rect.height, AppTheme.controlHeight);
+      final Finder button = find.bySemanticsLabel(label);
+      expect(button, findsOneWidget, reason: label);
+      expect(
+        find.descendant(of: button, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+      final Rect rect = tester.getRect(button);
+      expect(rect.left, greaterThanOrEqualTo(19.5), reason: label);
+      expect(rect.right, lessThanOrEqualTo(300.5), reason: label);
+      expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('inventory actions keep their labels at 200 % text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 1800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SemanticsHandle semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      signedInApp(
+        ShadApp(theme: AppTheme.light(), home: const InventoryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final String label in <String>[
+      'Import',
+      'Labels',
+      'Prices',
+      'Stock ledger',
+      'Add product',
+    ]) {
+      final Finder button = find.bySemanticsLabel(label);
+      expect(button, findsOneWidget, reason: label);
+      expect(
+        find.descendant(of: button, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+      expect(
+        find.descendant(of: button, matching: find.byType(FittedBox)),
+        findsNothing,
+        reason: label,
+      );
+      expect(tester.getRect(button).height, greaterThanOrEqualTo(48));
     }
     semantics.dispose();
   });

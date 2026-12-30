@@ -2,9 +2,11 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../feedback.dart';
+import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../tenancy/tenancy_repository.dart';
 import '../theme/app_theme.dart';
@@ -23,6 +25,7 @@ import '../widgets/ui/page_action.dart';
 import '../widgets/ui/page_scaffold.dart';
 import '../widgets/ui/role_chip.dart';
 import '../widgets/ui/stat_tile.dart';
+import '../widgets/ui/wrapping_button.dart';
 import 'outlets_section.dart';
 
 /// Manage: people, outlets, keys and the two approval queues.
@@ -350,6 +353,10 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
           ),
       ],
       children: <Widget>[
+        if (widget.role == BusinessRole.owner) ...<Widget>[
+          _MoneyHelperRow(theme: theme),
+          const SizedBox(height: Space.lg),
+        ],
         StatStrip(
           tiles: <Widget>[
             StatTile(
@@ -664,6 +671,39 @@ class _ManageScreenState extends ConsumerState<ManageScreen> {
             busy: _businessActionBusy,
             onLeave: () => _requestLeave(owners),
           ),
+      ],
+    );
+  }
+}
+
+/// A compact pointer from Manage to the shop's customer and supplier lists.
+/// People often look for them under Manage, so the page names where they live
+/// and gives one labelled tap into each Money tab.
+class _MoneyHelperRow extends StatelessWidget {
+  const _MoneyHelperRow({required this.theme});
+
+  final ShadThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        Text('Customers & suppliers are in Money:', style: theme.tiny),
+        WrappingButton(
+          label: 'Customers & udhaar',
+          variant: AppButtonVariant.outline,
+          leading: const Icon(LucideIcons.handCoins, size: 16),
+          onPressed: () => context.go(AppPath.financeTab('udhaar')),
+        ),
+        WrappingButton(
+          label: 'Suppliers & bills',
+          variant: AppButtonVariant.outline,
+          leading: const Icon(LucideIcons.receiptText, size: 16),
+          onPressed: () => context.go(AppPath.financeTab('payables')),
+        ),
       ],
     );
   }

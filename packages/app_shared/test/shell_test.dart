@@ -50,7 +50,8 @@ void main() {
     expect(_destination('Team'), findsNothing);
     expect(_destination('Outlets'), findsNothing);
     expect(_destination('Sales'), findsNothing);
-    expect(_destination('Reports'), findsOneWidget);
+    expect(_destination('Money'), findsOneWidget);
+    expect(_destination('Reports'), findsNothing);
   });
 
   testWidgets(
@@ -64,6 +65,7 @@ void main() {
       await tester.pumpWidget(signedInApp(_app()));
       await tester.pumpAndSettle();
 
+      expect(_destination('Money'), findsOneWidget);
       expect(_destination('Manage'), findsOneWidget);
       expect(_destination('Sales'), findsNothing);
       expect(_destination('Team'), findsNothing);

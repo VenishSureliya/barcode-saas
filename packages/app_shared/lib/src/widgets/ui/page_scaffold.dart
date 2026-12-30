@@ -39,7 +39,7 @@ class CartStripInset extends InheritedWidget {
 ///
 /// On a phone the Back link and the desk hairline are dropped: the top bar
 /// names the page and the platform's back gesture already returns. Only true
-/// page actions appear there, as one consistent row of 48 px icon controls.
+/// page actions appear there, as a wrapping row of labelled 48 px buttons.
 /// Filters and sorts sit below it as quiet tabs; on a desk a page can ask for
 /// its filters to close the same row as its actions.
 ///
@@ -64,7 +64,7 @@ class PageScaffold extends StatelessWidget {
   final Widget? leading;
 
   /// The page's own actions: create, export, refresh and the like. On a phone
-  /// they become compact icon controls in one consistent row; filters never
+  /// they become labelled compact buttons in one wrapping row; filters never
   /// belong here.
   final List<Widget> actions;
 
@@ -149,7 +149,7 @@ class PageScaffold extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   if (leading case final Widget widget) ...<Widget>[
-                    Flexible(child: widget),
+                    widget,
                     const SizedBox(width: Space.sm),
                   ],
                   if (actions.isNotEmpty) actionsLeft,
@@ -197,15 +197,22 @@ class PageScaffold extends StatelessWidget {
             top.add(const SizedBox(height: Space.xl));
           }
         } else if (actions.isNotEmpty) {
-          // A phone has no back row and no hairline. Its page actions always
-          // take the same compact row, right aligned, before the page's
-          // content.
+          // A phone has no back row and no hairline. Its page actions keep
+          // their visible words in a full-width wrapping row, so several
+          // labelled buttons stack cleanly instead of clipping or hiding
+          // behind icons.
           top.add(
             PageActionScope(
               compact: true,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: actionsWrap,
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Space.sm,
+                  runSpacing: Space.sm,
+                  children: actions,
+                ),
               ),
             ),
           );
