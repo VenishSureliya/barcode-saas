@@ -89,7 +89,9 @@ class _QuickAddCustomerDialogState extends State<_QuickAddCustomerDialog> {
     final ShadThemeData theme = ShadTheme.of(context);
     return AppDialog(
       title: Semantics(header: true, child: const Text('New customer')),
-      description: const Text('Create a customer for this udhaar sale.'),
+      description: const Text(
+        'Save a customer and keep their udhaar bills in one place.',
+      ),
       actions: <Widget>[
         WrappingButton(
           label: 'Cancel',

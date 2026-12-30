@@ -357,14 +357,15 @@ class _TotalSalesSection extends ConsumerWidget {
                   runSpacing: 0,
                   children: <Widget>[
                     Text(
-                      '${formatPaise(receivables)} outstanding now',
+                      'Customers owe you ${formatPaise(receivables)}',
                       style: theme.tiny,
                     ),
                     Text('·', style: theme.tiny),
                     _QuietFinanceLink(
-                      label: 'View udhaar',
+                      label: 'Open',
                       semanticsLabel:
-                          'View udhaar, ${formatPaise(receivables)} outstanding now',
+                          'Open customers and udhaar, Customers owe you '
+                          '${formatPaise(receivables)}',
                       onTap: () => context.go(
                         AppPath.financeTab('udhaar'),
                         extra: AppPath.dashboard,
@@ -385,9 +386,10 @@ class _TotalSalesSection extends ConsumerWidget {
                     ),
                     Text('·', style: theme.tiny),
                     _QuietFinanceLink(
-                      label: 'View',
+                      label: 'Open',
                       semanticsLabel:
-                          'View supplier bills, ${formatPaise(payables)} owed',
+                          'Open suppliers to pay, You owe suppliers '
+                          '${formatPaise(payables)}',
                       onTap: () => context.go(
                         AppPath.financeTab('payables'),
                         extra: AppPath.dashboard,

@@ -62,7 +62,7 @@ void main() {
     for (final String label in <String>[
       'Dashboard',
       'Inventory',
-      'Reports',
+      'Money',
       'Manage',
       'Scan',
     ]) {
@@ -77,7 +77,7 @@ void main() {
     for (final String label in <String>[
       'Dashboard',
       'Inventory',
-      'Reports',
+      'Money',
       'Manage',
     ]) {
       final Finder target = find.bySemanticsLabel(label);
@@ -89,7 +89,7 @@ void main() {
     for (final IconData icon in <IconData>[
       LucideIcons.layoutDashboard,
       LucideIcons.boxes,
-      LucideIcons.chartColumn,
+      LucideIcons.wallet,
       LucideIcons.building2,
       LucideIcons.scanBarcode,
     ]) {
@@ -174,7 +174,7 @@ void main() {
       for (final String label in <String>[
         'Dashboard',
         'Inventory',
-        'Reports',
+        'Money',
         'More',
         'Scan',
       ]) {

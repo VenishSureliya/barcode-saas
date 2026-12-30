@@ -3,7 +3,6 @@ import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/widgets/inventory/product_detail_page.dart';
 import 'package:app_shared/src/widgets/shell/top_bar.dart';
 import 'package:app_shared/src/widgets/ui/app_back_button.dart';
-import 'package:app_shared/src/widgets/ui/app_icon_action.dart';
 import 'package:app_shared/src/widgets/ui/stat_tile.dart';
 import 'package:app_shared/testing.dart';
 import 'package:flutter/widgets.dart';
@@ -80,7 +79,7 @@ void main() {
     );
   });
 
-  testWidgets('product actions share the unified compact action row', (
+  testWidgets('product actions share the unified labelled action row', (
     WidgetTester tester,
   ) async {
     _size(tester, const Size(360, 1200));
@@ -100,36 +99,43 @@ void main() {
     expect(tester.widget<Text>(name).style?.fontSize, greaterThanOrEqualTo(24));
 
     final List<Rect> actions = <Rect>[];
-    for (final String label in <String>[
-      'Stock for Discount Prod',
-      'Edit Discount Prod',
-      'Remove Discount Prod',
-    ]) {
-      final Finder button = find.bySemanticsLabel(label);
-      expect(button, findsOneWidget, reason: label);
+    for (final (String semanticLabel, String visibleLabel)
+        in <(String, String)>[
+          ('Stock for Discount Prod', 'Stock'),
+          ('Edit Discount Prod', 'Edit'),
+          ('Remove Discount Prod', 'Remove'),
+        ]) {
+      final Finder button = find.bySemanticsLabel(semanticLabel);
+      expect(button, findsOneWidget, reason: semanticLabel);
+      expect(
+        find.descendant(of: button, matching: find.text(visibleLabel)),
+        findsOneWidget,
+        reason: visibleLabel,
+      );
+      expect(
+        find.descendant(of: button, matching: find.byType(FittedBox)),
+        findsNothing,
+        reason: visibleLabel,
+      );
       final Rect rect = tester.getRect(button);
-      expect(rect.width, AppTheme.controlHeight);
-      expect(rect.height, AppTheme.controlHeight);
-      expect(rect.right, lessThanOrEqualTo(360));
+      expect(rect.height, greaterThanOrEqualTo(AppTheme.controlHeight));
+      expect(rect.right, lessThanOrEqualTo(340.5));
       actions.add(rect);
     }
-    // All three sit on one line, above the product name, in the same compact
-    // action row every other page uses on a phone.
-    expect(actions[1].top, closeTo(actions[0].top, 0.5));
-    expect(actions[2].top, closeTo(actions[0].top, 0.5));
+    // All three labelled actions sit above the product name; they wrap onto
+    // another row rather than clipping when the phone is narrow.
+    final double actionsBottom = actions
+        .map((Rect rect) => rect.bottom)
+        .fold<double>(0, (double a, double b) => a > b ? a : b);
     expect(actions[2].right, closeTo(340, 0.5));
-    expect(tester.getRect(name).top, greaterThan(actions[0].bottom));
+    expect(tester.getRect(name).top, greaterThan(actionsBottom));
 
     // Trash is an outline action with a red border and icon, never a red fill.
-    final Finder remove = find.byWidgetPredicate(
-      (Widget widget) =>
-          widget is AppIconAction &&
-          widget.label == 'Remove Discount Prod' &&
-          widget.destructive,
-    );
-    expect(remove, findsOneWidget);
     final ShadButton removeButton = tester.widget<ShadButton>(
-      find.descendant(of: remove, matching: find.byType(ShadButton)),
+      find.descendant(
+        of: find.bySemanticsLabel('Remove Discount Prod'),
+        matching: find.byType(ShadButton),
+      ),
     );
     expect(removeButton.variant, ShadButtonVariant.outline);
     expect(removeButton.foregroundColor, isNotNull);
@@ -154,6 +160,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Discount Prod'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
     expect(find.bySemanticsLabel('Edit Discount Prod'), findsOneWidget);
   });
 }

@@ -53,6 +53,7 @@ void main() {
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
+    final Rect back = tester.getRect(find.widgetWithText(ShadButton, 'Money'));
     final Rect first = tester.getRect(
       find.widgetWithText(ShadButton, 'Sales history'),
     );
@@ -62,8 +63,9 @@ void main() {
     final Finder period = find.byType(ChoiceChips<ReportPeriod>);
     final Rect chips = tester.getRect(period);
 
-    // Buttons start at the page's left edge, not the right edge.
-    expect(first.left, closeTo(Space.huge, 1));
+    // Back to Money starts at the page's left edge, followed by the actions.
+    expect(back.left, closeTo(Space.huge, 1));
+    expect(first.left, greaterThan(back.right));
     expect(last.right, lessThan(chips.left));
 
     // Period chips occupy one compact row on the right, sharing the buttons'
@@ -274,7 +276,7 @@ void main() {
     expect(find.text('Dead stock'), findsOneWidget);
   });
 
-  testWidgets('reports offers Finance and a money owed bridge', (
+  testWidgets('reports offers a way back to Money and a money owed bridge', (
     WidgetTester tester,
   ) async {
     _sized(tester, const Size(1400, 2400));
@@ -284,15 +286,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(ShadButton, 'Finance'), findsOneWidget);
+    expect(find.widgetWithText(ShadButton, 'Money'), findsOneWidget);
+    expect(find.widgetWithText(ShadButton, 'Finance'), findsNothing);
     expect(find.text('Money owed'), findsOneWidget);
     expect(find.text('Customers owe you'), findsOneWidget);
     expect(find.text('₹750'), findsOneWidget);
     expect(find.text('You owe suppliers'), findsOneWidget);
     expect(find.text('₹2,500'), findsOneWidget);
-    expect(find.text('Open finance'), findsOneWidget);
-    expect(find.text('Open udhaar'), findsOneWidget);
-    expect(find.text('Open payables'), findsOneWidget);
+    expect(find.text('Open Money'), findsOneWidget);
+    expect(find.text('Open customers'), findsOneWidget);
+    expect(find.text('Open suppliers'), findsOneWidget);
     expect(
       find.bySemanticsLabel(RegExp(r'^Customers owe you, ₹750, ')),
       findsOneWidget,
@@ -310,7 +313,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('money owed links open the matching Finance section', (
+  testWidgets('money owed links open the matching Money section', (
     WidgetTester tester,
   ) async {
     _sized(tester, const Size(1400, 2400));
@@ -323,9 +326,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Open udhaar'));
+    await tester.ensureVisible(find.text('Open customers'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open udhaar'));
+    await tester.tap(find.text('Open customers'));
     await tester.pumpAndSettle();
     expect(find.text('Rohan Mehta'), findsOneWidget);
     expect(find.text('₹750 due'), findsOneWidget);
@@ -338,9 +341,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Open payables'));
+    await tester.ensureVisible(find.text('Open suppliers'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open payables'));
+    await tester.tap(find.text('Open suppliers'));
     await tester.pumpAndSettle();
     expect(find.text('Meridian Wholesale'), findsOneWidget);
     expect(find.text('You owe Meridian Wholesale ₹2,500'), findsOneWidget);
@@ -375,11 +378,11 @@ void main() {
     expect(find.text('—'), findsNWidgets(2));
     expect(find.text('₹0'), findsNothing);
     expect(find.text('All khatas are clear'), findsNothing);
-    expect(find.text('Open finance'), findsOneWidget);
+    expect(find.text('Open Money'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('employees do not get dead-end Finance links on Reports', (
+  testWidgets('employees do not get dead-end Money links on Reports', (
     WidgetTester tester,
   ) async {
     _sized(tester, const Size(1400, 2400));
@@ -394,10 +397,12 @@ void main() {
 
     expect(find.widgetWithText(ShadButton, 'Finance'), findsNothing);
     expect(find.text('Money owed'), findsNothing);
-    expect(find.text('Open finance'), findsNothing);
+    expect(find.text('Open Money'), findsNothing);
     expect(find.text('Customers owe you'), findsNothing);
     expect(find.text('You owe suppliers'), findsNothing);
     expect(find.text('What the shelves are worth'), findsOneWidget);
+    // Back still returns to Money, where the employee's own tabs live.
+    expect(find.widgetWithText(ShadButton, 'Money'), findsOneWidget);
   });
 
   testWidgets('reports copy has no mojibake separators', (

@@ -5,6 +5,7 @@ import 'package:app_shared/app_shared.dart';
 import 'package:app_shared/src/screens/finance/expense_form_page.dart';
 import 'package:app_shared/src/screens/finance/finance_screen.dart';
 import 'package:app_shared/src/screens/finance/payables_tab.dart';
+import 'package:app_shared/src/screens/inventory_screen.dart';
 import 'package:app_shared/src/widgets/finance/finance_format.dart';
 import 'package:app_shared/src/widgets/ui/app_text_field.dart';
 import 'package:app_shared/src/widgets/ui/choice_chips.dart';
@@ -236,6 +237,16 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
+Future<void> _tapTab(WidgetTester tester, String label) async {
+  final Finder tab = find.descendant(
+    of: find.byType(ChoiceChips<FinanceTab>),
+    matching: find.text(label),
+  );
+  expect(tab, findsOneWidget, reason: 'Money tab "$label"');
+  await _tap(tester, tab);
+  await tester.pumpAndSettle();
+}
+
 DashboardData _lowDashboard() {
   const BusinessSummary low = BusinessSummary(
     revenuePaise: 100000,
@@ -317,10 +328,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Money home'), findsOneWidget);
+      expect(find.text('Quick actions'), findsOneWidget);
       expect(find.text('Overview'), findsOneWidget);
-      expect(find.text('Udhaar'), findsOneWidget);
-      expect(find.text('To pay'), findsOneWidget);
+      expect(find.text('Customers'), findsOneWidget);
+      expect(find.text('Suppliers'), findsOneWidget);
       expect(find.text('Expenses'), findsWidgets);
+      expect(find.text('Reports'), findsNWidgets(2));
 
       // Default report period is the last 7 days.
       expect(find.text('Revenue'), findsOneWidget);
@@ -453,8 +467,9 @@ void main() {
 
     expect(find.text('My expenses'), findsWidgets);
     expect(find.text('Overview'), findsNothing);
-    expect(find.text('Udhaar'), findsNothing);
-    expect(find.text('To pay'), findsNothing);
+    expect(find.text('Customers'), findsNothing);
+    expect(find.text('Suppliers'), findsNothing);
+    expect(find.text('Reports'), findsOneWidget);
     expect(find.text('Rohan Mehta'), findsNothing);
     expect(find.text('Add expense'), findsOneWidget);
     expect(find.textContaining('wait for an owner'), findsOneWidget);
@@ -485,17 +500,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('No customers yet — sell on udhaar to add a khata'),
+      find.text('No customers yet — add your first customer'),
       findsOneWidget,
     );
+    expect(find.text('Add customer'), findsNWidgets(2));
 
-    await _tap(tester, find.text('To pay'));
-    await tester.pumpAndSettle();
+    await _tapTab(tester, 'Suppliers');
+    expect(find.text('Suppliers'), findsWidgets);
     expect(find.text('No supplier bills yet'), findsOneWidget);
     expect(
-      find.text('Supplier bills you add from stock purchases appear here.'),
-      findsOneWidget,
+      find.textContaining('Inventory → Stock → Add stock → Bought'),
+      findsWidgets,
     );
+    expect(find.text('Add stock on credit'), findsNWidgets(2));
   });
 
   testWidgets('udhaar says all clear when customers exist and nothing is due', (
@@ -1198,9 +1215,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    for (final String tab in <String>['Udhaar', 'To pay', 'Expenses']) {
-      await _tap(tester, find.text(tab).first);
-      await tester.pumpAndSettle();
+    for (final String tab in <String>['Customers', 'Suppliers', 'Expenses']) {
+      await _tapTab(tester, tab);
       expect(tester.takeException(), isNull, reason: tab);
     }
     expect(find.text('Waiting for approval'), findsOneWidget);
@@ -1229,5 +1245,161 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Enter the amount.'), findsOneWidget);
+  });
+
+  testWidgets('Money overview quick actions are labelled and add records', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1800));
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(_finance(at: AppPath.finance, store: store));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Money home'), findsOneWidget);
+    expect(find.text('Quick actions'), findsOneWidget);
+    for (final String label in <String>[
+      'Add expense',
+      'Add customer',
+      'Add supplier',
+      'Customers & udhaar',
+      'Suppliers to pay',
+      'Reports',
+    ]) {
+      final Finder button = find.widgetWithText(ShadButton, label);
+      expect(button, findsOneWidget, reason: label);
+      expect(
+        tester.getSize(button).height,
+        greaterThanOrEqualTo(AppTheme.controlHeight),
+        reason: label,
+      );
+    }
+
+    await _tap(tester, find.widgetWithText(ShadButton, 'Add customer'));
+    await tester.pumpAndSettle();
+    expect(find.text('New customer'), findsOneWidget);
+    await _enter(tester, 'Name (required)', 'Meena Kirana');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.widgetWithText(ShadButton, 'Add customer'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Customer added'), findsOneWidget);
+    expect(
+      store.customerList.any((Customer c) => c.name == 'Meena Kirana'),
+      isTrue,
+    );
+
+    await _tap(tester, find.widgetWithText(ShadButton, 'Add supplier'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a supplier'), findsOneWidget);
+    await _enter(tester, 'Supplier name', 'Sharma Traders');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.widgetWithText(ShadButton, 'Add supplier'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Supplier added'), findsOneWidget);
+    expect(
+      store.supplierBalanceList.any(
+        (SupplierBalance s) => s.name == 'Sharma Traders',
+      ),
+      isTrue,
+    );
+
+    await _tap(tester, find.widgetWithText(ShadButton, 'Customers & udhaar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Meena Kirana'), findsOneWidget);
+  });
+
+  testWidgets('Money quick actions reach the expense form and Reports', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1800));
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(_finance(at: AppPath.finance, store: store));
+    await tester.pumpAndSettle();
+
+    await _tap(tester, find.widgetWithText(ShadButton, 'Reports'));
+    await tester.pumpAndSettle();
+    expect(find.text('Outlet comparison'), findsOneWidget);
+
+    // Back returns to Money.
+    await _tap(tester, find.widgetWithText(ShadButton, 'Money'));
+    await tester.pumpAndSettle();
+    expect(find.text('Money home'), findsOneWidget);
+
+    await _tap(tester, find.widgetWithText(ShadButton, 'Add expense'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record what you paid for the shop.'), findsOneWidget);
+    expect(
+      find.text('Bought stock to sell? Use Add stock instead.'),
+      findsOneWidget,
+    );
+
+    // Back from the expense form returns to the Expenses tab under Money.
+    await _tap(tester, find.widgetWithText(ShadButton, 'Expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add expense'), findsOneWidget);
+    expect(find.text('Waiting for approval'), findsOneWidget);
+  });
+
+  testWidgets('Customers tab adds a customer and refreshes the list', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1600));
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(
+      _finance(at: AppPath.financeTab('udhaar'), store: store),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Customers'), findsWidgets);
+    expect(find.textContaining('udhaar (khata)'), findsOneWidget);
+    await _tap(tester, find.text('Add customer'));
+    await tester.pumpAndSettle();
+    expect(find.text('New customer'), findsOneWidget);
+    await _enter(tester, 'Name (required)', 'Meena Kirana');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.widgetWithText(ShadButton, 'Add customer'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Customer added'), findsOneWidget);
+    expect(find.text('Meena Kirana'), findsOneWidget);
+    expect(
+      store.customerList.any((Customer c) => c.name == 'Meena Kirana'),
+      isTrue,
+    );
+  });
+
+  testWidgets('Suppliers tab records purchases through Inventory', (
+    WidgetTester tester,
+  ) async {
+    _size(tester, const Size(1400, 1600));
+    final DemoStore store = DemoStore();
+    await tester.pumpWidget(
+      _finance(at: AppPath.financeTab('payables'), store: store),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Suppliers'), findsWidgets);
+    expect(find.textContaining('You owe suppliers'), findsOneWidget);
+    expect(find.text('Add supplier'), findsOneWidget);
+    expect(find.text('Add stock on credit'), findsOneWidget);
+    expect(
+      find.textContaining('Inventory → Stock → Add stock → Bought'),
+      findsOneWidget,
+    );
+
+    await _tap(tester, find.text('Add stock on credit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InventoryScreen), findsOneWidget);
   });
 }

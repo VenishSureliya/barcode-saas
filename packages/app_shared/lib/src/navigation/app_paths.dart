@@ -35,9 +35,9 @@ abstract final class AppPath {
   static const String restock = '/restock';
   static const String reports = '/reports';
 
-  /// Finance: customer udhaar, supplier bills and shop expenses. It sits under
-  /// Reports in the rail, so opening it keeps that tab lit and Back returns
-  /// there after a refresh or shared link.
+  /// Finance: customer udhaar, supplier bills, shop expenses and reports. It is
+  /// the Money destination at the top level, so opening it keeps that tab lit
+  /// and Back returns to Money after a refresh or shared link.
   static const String finance = '/finance';
 
   /// The full-page form for a new shop expense.
@@ -57,7 +57,7 @@ abstract final class AppPath {
   static const Map<NavSection, String> roots = <NavSection, String>{
     NavSection.dashboard: dashboard,
     NavSection.inventory: inventory,
-    NavSection.reports: reports,
+    NavSection.reports: finance,
     NavSection.manage: manage,
   };
 
@@ -77,7 +77,8 @@ abstract final class AppPath {
     if (clean == cart || clean == account || clean == manage) return dashboard;
     if (clean == salesHistory) return reports;
     if (clean.startsWith('/sales/bill/')) return salesHistory;
-    if (clean == finance) return reports;
+    if (clean == finance) return dashboard;
+    if (clean == reports) return finance;
     if (clean == newExpense) return financeTab('expenses');
     if (clean.startsWith('$finance/udhaar/')) return financeTab('udhaar');
     if (clean.startsWith('$finance/')) return finance;
@@ -130,17 +131,17 @@ abstract final class AppPath {
       return 'Product';
     }
     if (clean == reports) return 'Reports';
-    if (clean == finance) return 'Finance';
+    if (clean == finance) return 'Money';
     if (clean == newExpense) return 'Add expense';
     if (clean.startsWith('$finance/udhaar/')) return 'Khata';
-    if (clean.startsWith('$finance/')) return 'Finance';
+    if (clean.startsWith('$finance/')) return 'Money';
     if (clean == manage) return 'Manage';
     return 'GStock';
   }
 
   /// The tab a page belongs to, so the rail stays lit while a detail page is
-  /// open: a product is still Inventory, a stock ledger is still Reports, and
-  /// Finance and its pages stay under Reports.
+  /// open: a product is still Inventory, and Money, Reports and every Finance
+  /// page stay under the Money destination.
   ///
   /// Pages reached from the frame controls rather than a tab - Cart, Account,
   /// Sales history and a Bill - return null so no wrong tab is highlighted.

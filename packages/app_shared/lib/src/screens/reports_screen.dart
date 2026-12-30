@@ -8,6 +8,7 @@ import '../navigation/app_paths.dart';
 import '../tenancy/tenancy_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dashboard/metric_ledger.dart';
+import '../widgets/ui/app_back_button.dart';
 import '../widgets/ui/app_panel.dart';
 import '../widgets/ui/async_content.dart';
 import '../widgets/ui/button_label.dart';
@@ -51,6 +52,7 @@ class ReportsScreen extends ConsumerWidget {
             : Space.xl;
         return PageScaffold(
           gutter: gutter,
+          leading: const AppBackButton(label: 'Money'),
           onRefresh: () => reloadBusiness(ref, <PageRead>[
             () => ref.read(outletComparisonProvider.future),
             () => ref.read(deadStockProvider.future),
@@ -75,13 +77,6 @@ class ReportsScreen extends ConsumerWidget {
               onPressed: () =>
                   context.go(AppPath.restock, extra: AppPath.reports),
             ),
-            if (owner)
-              PageAction(
-                label: 'Finance',
-                icon: LucideIcons.wallet,
-                onPressed: () =>
-                    context.go(AppPath.finance, extra: AppPath.reports),
-              ),
           ],
           filters: <Widget>[
             ChoiceChips<ReportPeriod>(
@@ -174,7 +169,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
             : open == 1
             ? '1 customer has a balance'
             : '$open customers have a balance',
-        actionLabel: 'Open udhaar',
+        actionLabel: 'Open customers',
         onPressed: () =>
             context.go(AppPath.financeTab('udhaar'), extra: AppPath.reports),
       );
@@ -191,7 +186,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
         paise: 0,
         amountOverride: '—',
         memo: 'Reading udhaar…',
-        actionLabel: 'Open udhaar',
+        actionLabel: 'Open customers',
         onPressed: () =>
             context.go(AppPath.financeTab('udhaar'), extra: AppPath.reports),
       );
@@ -212,7 +207,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
             : open == 1
             ? '1 supplier to pay'
             : '$open suppliers to pay',
-        actionLabel: 'Open payables',
+        actionLabel: 'Open suppliers',
         onPressed: () =>
             context.go(AppPath.financeTab('payables'), extra: AppPath.reports),
       );
@@ -229,7 +224,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
         paise: 0,
         amountOverride: '—',
         memo: 'Reading supplier bills…',
-        actionLabel: 'Open payables',
+        actionLabel: 'Open suppliers',
         onPressed: () =>
             context.go(AppPath.financeTab('payables'), extra: AppPath.reports),
       );
@@ -243,7 +238,7 @@ class _MoneyOwedPanel extends ConsumerWidget {
         height: 48,
         leading: const Icon(LucideIcons.wallet, size: 15),
         onPressed: () => context.go(AppPath.finance, extra: AppPath.reports),
-        child: const ButtonLabel('Open finance'),
+        child: const ButtonLabel('Open Money'),
       ),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {

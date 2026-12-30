@@ -498,15 +498,14 @@ void main() {
     expect(find.text('Current stock value'), findsOneWidget);
     expect(find.text('Revenue'), findsOneWidget);
     expect(find.text('Sales activity'), findsOneWidget);
-    expect(find.text('₹750 outstanding now'), findsOneWidget);
-    expect(find.text('View udhaar'), findsOneWidget);
+    expect(find.text('Customers owe you ₹750'), findsOneWidget);
     expect(find.text('You owe suppliers ₹2,500'), findsOneWidget);
-    expect(find.text('View'), findsOneWidget);
+    expect(find.text('Open'), findsNWidgets(2));
 
     // Neither link is tucked inside a new card.
     expect(
       find.ancestor(
-        of: find.text('View udhaar'),
+        of: find.text('Open').first,
         matching: find.byType(AppSurface),
       ),
       findsNothing,
@@ -520,9 +519,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('View udhaar'));
+    final Finder openCustomers = find.bySemanticsLabel(
+      RegExp(r'^Open customers and udhaar, Customers owe you '),
+    );
+    expect(openCustomers, findsOneWidget);
+    await tester.ensureVisible(openCustomers);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View udhaar'));
+    await tester.tap(openCustomers);
     await tester.pumpAndSettle();
     expect(find.text('Rohan Mehta'), findsOneWidget);
     expect(find.text('₹750 due'), findsOneWidget);
@@ -535,9 +538,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('View'));
+    final Finder openSuppliers = find.bySemanticsLabel(
+      RegExp(r'^Open suppliers to pay, You owe suppliers '),
+    );
+    expect(openSuppliers, findsOneWidget);
+    await tester.ensureVisible(openSuppliers);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('View'));
+    await tester.tap(openSuppliers);
     await tester.pumpAndSettle();
     expect(find.text('Meridian Wholesale'), findsOneWidget);
   });
@@ -567,10 +574,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('View udhaar'), findsNothing);
-    expect(find.text('View'), findsNothing);
-    expect(find.textContaining('outstanding now'), findsNothing);
+    expect(find.textContaining('Customers owe you'), findsNothing);
     expect(find.textContaining('You owe suppliers'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Open (customers|suppliers)')),
+      findsNothing,
+    );
   });
 
   testWidgets('dashboard hides finance lines while loading or failed', (
@@ -595,10 +604,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Total sales'), findsOneWidget);
-    expect(find.textContaining('outstanding now'), findsNothing);
+    expect(find.textContaining('Customers owe you'), findsNothing);
     expect(find.textContaining('You owe suppliers'), findsNothing);
-    expect(find.text('View udhaar'), findsNothing);
-    expect(find.text('View'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Open (customers|suppliers)')),
+      findsNothing,
+    );
     expect(find.textContaining('internal secret'), findsNothing);
     expect(find.text('₹0'), findsNothing);
   });
